@@ -9,8 +9,16 @@ async function sendMessage(token: string, chatId: number, text: string) {
   })
 }
 
+// Bot banido pelo Telegram (conta invadida, ver CLAUDE.md histórico) — feature de
+// notificação pro usuário pausada até um bot novo ser criado e vinculado.
+const TELEGRAM_FEATURE_ENABLED = false
+
 export async function POST(request: Request) {
   try {
+    if (!TELEGRAM_FEATURE_ENABLED) {
+      return NextResponse.json({ ok: false, error: 'feature_disabled' }, { status: 503 })
+    }
+
     const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET
     const receivedSecret = request.headers.get('x-telegram-bot-api-secret-token')
     if (!expectedSecret || receivedSecret !== expectedSecret) {

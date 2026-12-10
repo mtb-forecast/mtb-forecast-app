@@ -467,7 +467,7 @@ export default function LandingPage() {
                   fontFamily: 'var(--font-barlow-condensed)', fontWeight: 700, fontSize: 20,
                   textTransform: 'uppercase', color: '#F4F3EF', margin: '0 0 8px',
                 }}>
-                  Alertas no Telegram
+                  Alertas por e-mail
                 </h3>
                 <p style={{ fontFamily: 'var(--font-dm-sans)', fontSize: 14, color: '#9AA093', lineHeight: 1.6, margin: 0 }}>
                   Sua trilha favorita virou DROP LIBERADO? Você fica sabendo antes do grupo.

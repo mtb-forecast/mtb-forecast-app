@@ -16,6 +16,10 @@ from datetime import datetime, timezone, timedelta
 
 # ─── Config ───────────────────────────────────────────────────────────────────
 
+# Bot banido pelo Telegram (conta invadida, ver CLAUDE.md histórico) — feature de
+# notificação diária pausada até um bot novo ser criado e vinculado.
+TELEGRAM_FEATURE_ENABLED = False
+
 SUPABASE_URL    = os.getenv("SUPABASE_URL", "https://eydlkvrjopffyqpdstzh.supabase.co")
 SUPABASE_KEY    = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_SERVICE_KEY")
 TELEGRAM_TOKEN  = os.getenv("TELEGRAM_BOT_TOKEN", "")
@@ -233,6 +237,9 @@ def _montar_mensagens(nome: str, trails: list, datas: dict, hoje_str: str) -> li
 # ─── Main ─────────────────────────────────────────────────────────────────────
 
 def main() -> None:
+    if not TELEGRAM_FEATURE_ENABLED:
+        print("[Telegram] Feature desativada (TELEGRAM_FEATURE_ENABLED=False) — abortando")
+        return
     if not SUPABASE_KEY:
         print("[Telegram] SUPABASE_SERVICE_ROLE_KEY ausente — abortando")
         return

@@ -19,7 +19,7 @@ const TOPO_DATA_URI = `url("data:image/svg+xml,${TOPO_SVG}")`
 const FEATURES = [
   { icon: IconMap2, text: (<><b style={{ color: '#F4F3EF', fontWeight: 500 }}>Trilhas</b> com veredicto de condição em tempo real</>) },
   { icon: IconSun, text: (<><b style={{ color: '#F4F3EF', fontWeight: 500 }}>Pump Tracks</b> com previsão de chuva</>) },
-  { icon: IconBellRinging, text: (<><b style={{ color: '#F4F3EF', fontWeight: 500 }}>Alertas Telegram</b> no momento que a trilha liberar</>) },
+  { icon: IconBellRinging, text: (<><b style={{ color: '#F4F3EF', fontWeight: 500 }}>Alertas por e-mail</b> no momento que a trilha liberar</>) },
   { icon: IconBolt, text: (<>Veredicto <b style={{ color: '#F4F3EF', fontWeight: 500 }}>DROP LIBERADO</b> ou <b style={{ color: '#F4F3EF', fontWeight: 500 }}>MELHOR ESPERAR</b></>) },
 ]
 

@@ -17,6 +17,10 @@ import EquipamentoTab from '@/components/EquipamentoTab'
 
 type Tab = 'conta' | 'alertas' | 'plano' | 'integracoes' | 'equipamento'
 type SheetField = 'telegram' | null
+
+// Bot do Telegram banido pelo Telegram (conta invadida, ver CLAUDE.md histórico) — feature
+// pausada até um bot novo ser criado e vinculado. Reativar: virar true aqui.
+const TELEGRAM_FEATURE_ENABLED = false
 type TrilhaCadastrada = {
   id: string; name: string; regiao: string; created_at: string
 }
@@ -784,7 +788,22 @@ export default function PerfilPage() {
       )}
 
       {/* ── Telegram ── */}
-      {(() => {
+      {!TELEGRAM_FEATURE_ENABLED ? (
+        <ProfileSection title="Telegram">
+          <div style={{ padding: '16px 0', display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div style={{
+              width: 40, height: 40, borderRadius: 12, flexShrink: 0,
+              background: 'rgba(0,0,0,.05)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <IconBrandTelegram size={18} style={{ color: T.muted }} />
+            </div>
+            <div style={{ flex: 1 }}>
+              <span style={{ fontSize: 14, fontWeight: 600, color: T.text }}>Notificações via Telegram</span>
+              <div style={{ fontSize: 12, color: T.muted }}>Temporariamente indisponível — voltamos em breve</div>
+            </div>
+          </div>
+        </ProfileSection>
+      ) : (() => {
         const hasUsername = !!telegram
         const isLinked    = !!profile?.telegram_chat_id
         const isAtivo     = !!profile?.telegram_ativo
@@ -980,7 +999,7 @@ export default function PerfilPage() {
       {!isPago && (
         <div style={{ background: T.card, borderRadius: 20, border: `1px solid ${T.border}`, padding: '20px 24px' }}>
           <p style={{ fontSize: 13, fontWeight: 700, color: T.text, margin: '0 0 14px' }}>Com o upgrade você ganha:</p>
-          {['Alertas Telegram em tempo real', 'Escolha o horário do report', 'Integração com Strava', 'Histórico de condições'].map(item => (
+          {[...(TELEGRAM_FEATURE_ENABLED ? ['Alertas Telegram em tempo real'] : []), 'Escolha o horário do report', 'Integração com Strava', 'Histórico de condições'].map(item => (
             <div key={item} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '5px 0' }}>
               <IconCircleCheck size={15} style={{ color: T.primary, flexShrink: 0 }} />
               <span style={{ fontSize: 13, color: T.muted }}>{item}</span>
