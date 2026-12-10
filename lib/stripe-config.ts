@@ -9,7 +9,7 @@ export const PLANOS = {
     descricao: 'Para quem pedala todo final de semana',
     em_construcao: false,
     features: [
-      'Notificação via Telegram',
+      'Notificação por e-mail',
       'Monitoramento de trilhas públicas',
       `Reports: ${HORARIOS_RESUMO}`,
       'Receba o email do report diário',
@@ -23,7 +23,7 @@ export const PLANOS = {
     descricao: 'Para riders dedicados',
     em_construcao: true,
     features: [
-      'Notificação Telegram + WhatsApp',
+      'Notificação por e-mail + WhatsApp',
       'Monitoramento de trilhas públicas',
       'Integração com Strava (segmentos favoritos)',
       `Reports: ${HORARIOS_RESUMO}`,
@@ -38,7 +38,7 @@ export const PLANOS = {
     descricao: 'Para equipes e coaches',
     em_construcao: true,
     features: [
-      'Notificação Telegram + WhatsApp',
+      'Notificação por e-mail + WhatsApp',
       'Monitoramento de trilhas públicas',
       'Integração com Strava (segmentos favoritos)',
       `Reports: ${HORARIOS_RESUMO}`,

@@ -7,14 +7,6 @@ on:
         description: 'UUID da trilha (ex: 6ea9272a-fbaf-4f86-aaad-46d7ba75b8dd)'
         required: true
         type: string
-      send_telegram:
-        description: 'Enviar resultado no Telegram'
-        required: false
-        default: 'true'
-        type: choice
-        options:
-          - 'true'
-          - 'false'
 
 jobs:
   analyze:
@@ -22,10 +14,7 @@ jobs:
     env:
       SUPABASE_URL:          https://eydlkvrjopffyqpdstzh.supabase.co
       SUPABASE_KEY:          ${{ secrets.SUPABASE_SERVICE_KEY }}
-      TELEGRAM_BOT_TOKEN:    ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      ADMIN_TELEGRAM_CHAT_ID: ${{ secrets.ADMIN_TELEGRAM_CHAT_ID }}
       TRILHA_ID:             ${{ github.event.inputs.trilha_id }}
-      SEND_TELEGRAM:         ${{ github.event.inputs.send_telegram }}
 
     steps:
       - name: Analisar trilha
@@ -37,9 +26,6 @@ jobs:
           SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
           SUPABASE_KEY = os.environ["SUPABASE_KEY"]
           TRILHA_ID    = os.environ["TRILHA_ID"].strip()
-          TG_TOKEN     = os.getenv("TELEGRAM_BOT_TOKEN", "")
-          TG_CHAT      = os.getenv("ADMIN_TELEGRAM_CHAT_ID", "")
-          SEND_TG      = os.getenv("SEND_TELEGRAM", "true").lower() == "true"
           BRT          = timezone(timedelta(hours=-3))
 
           # ── Helpers ────────────────────────────────────────────────────────
@@ -314,55 +300,4 @@ jobs:
 
           report = "\n".join(lines)
           print(report)
-
-          # ── 10. Telegram ───────────────────────────────────────────────────
-
-          if not (SEND_TG and TG_TOKEN and TG_CHAT):
-              print("\n[Telegram] não configurado ou desativado — pulando.")
-              exit(0)
-
-          # Veredicto emoji
-          v = (cond.get("veredicto") or "").upper()
-          v_emoji = "✅" if "LIBERADO" in v and "ESPERAR" not in v else ("🛑" if "ESPERAR" in v else "⚠️")
-          a = (cond.get("aderencia_status") or "").upper()
-          a_emoji = "🟢" if a in ("GRIP PERFEITO","SECO") else ("🟠" if "BOA" in a else "🔴")
-
-          delta_mv = round(mv_pipeline - now_mv, 1)
-          mv_arrow = f"↓ {delta_mv}h mais rápido" if delta_mv > 0 else (f"↑ {abs(delta_mv)}h mais lento" if delta_mv < 0 else "inalterada")
-
-          msg = (
-              f"<b>🏔️ Análise: {trilha['name']}</b>\n"
-              f"<i>{trilha.get('trail_type','?').upper()} · {trilha.get('solo_type','?')} · {trilha.get('exposicao','?')} · {trilha.get('regiao','?')}</i>\n\n"
-              f"🕐 Report: <code>{hora_brt}</code> ({horas_since:.1f}h atrás)\n\n"
-              f"<b>📊 Condições agora</b>\n"
-              f"  🌡️ Temp: {f'{live_temp:.1f}°C' if live_temp else '—'}   (era {f'{pip_temp_c:.1f}°C' if pip_temp_c else '—'})\n"
-              f"  💧 Umid: {f'{live_hum:.0f}%' if live_hum else '—'}   (era {f'{pip_hum:.0f}%' if pip_hum else '—'})\n"
-              f"  ☁️ Nuvem: {f'{live_cloud:.0f}%' if live_cloud is not None else '—'}   (era {f'{pip_cloud:.0f}%' if pip_cloud is not None else '—'})\n"
-              f"  🌧️ Chuva: {f'{live_precip:.1f}mm' if live_precip else '0mm'}\n\n"
-              f"<b>⏱️ Meia-vida de secagem</b>\n"
-              f"  Pipeline: <code>{mv_pipeline}h</code>\n"
-              f"  Agora:    <code>{now_mv}h</code>  ({mv_arrow})\n\n"
-              f"<b>💧 Acúmulo ef agora</b>  <code>{ef_agora_now:.2f}mm</code>  (limiar {limiar:.1f}mm)\n"
-              f"→ {fmt_h(h_liberado_now)} para LIBERADO (mv atual)\n\n"
-              f"<b>📅 Projeção (mv atual {now_mv}h)</b>\n"
-              f"  12h: {proj_12:.2f}mm  |  24h: {proj_24:.2f}mm\n"
-              f"  48h: {proj_48:.2f}mm  |  72h: {proj_72:.2f}mm\n\n"
-              f"{v_emoji} <b>{cond.get('veredicto','')}</b>   {a_emoji} {cond.get('aderencia_status','')}"
-          )
-
-          payload = json.dumps({
-              "chat_id": TG_CHAT, "text": msg,
-              "parse_mode": "HTML", "disable_web_page_preview": True,
-          }).encode()
-          tg_req = urllib.request.Request(
-              f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage",
-              data=payload,
-              headers={"Content-Type": "application/json"},
-          )
-          try:
-              with urllib.request.urlopen(tg_req, timeout=10) as r:
-                  print(f"\n[Telegram] ✅ Enviado para chat {TG_CHAT}")
-          except Exception as exc:
-              print(f"\n[Telegram] ⚠️ Falha: {exc}")
-
           PYEOF

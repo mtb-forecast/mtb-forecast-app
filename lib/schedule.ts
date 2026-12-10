@@ -3,7 +3,7 @@
 //
 //   cron: "7 8 * * *"      → dispara 05h07 BRT, janela de notificação continua "06h" (Seg–Dom)
 //                             minuto deslocado p/ evitar congestionamento do :00; ver notif_horarios (CHECK
-//                             constraint no banco + mtb_telegram.py/mtb_email_html.py) — não renomear a janela
+//                             constraint no banco + mtb_email_html.py) — não renomear a janela
 //   cron: "0 19 * * *"     → 16h BRT — todos os dias (captura chuvas da tarde)
 //   cron: "0 15 * * 5,6,0" → 12h BRT — Sex, Sáb, Dom
 //   cron: "0 23 * * 5,6"   → 20h BRT — Sex e Sáb

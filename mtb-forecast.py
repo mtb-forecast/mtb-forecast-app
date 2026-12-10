@@ -3584,7 +3584,7 @@ def _gerar_narrativa_claude(r: dict) -> tuple:
 
 
 def _disparar_workflows_notificacao() -> None:
-    """Dispara mtb-email.yml e mtb-telegram.yml via GitHub Actions API."""
+    """Dispara mtb-email.yml via GitHub Actions API."""
     token = os.getenv("GH_DISPATCH_TOKEN")
     repo  = os.getenv("GITHUB_REPOSITORY")
     ref   = os.getenv("GITHUB_REF_NAME", "main")
@@ -3594,7 +3594,7 @@ def _disparar_workflows_notificacao() -> None:
         return
 
     print(f"\n[MTBForecaster] Disparando workflows de notificação (ref={ref})...")
-    for workflow in ("mtb-email.yml", "mtb-telegram.yml"):
+    for workflow in ("mtb-email.yml",):
         url     = f"https://api.github.com/repos/{repo}/actions/workflows/{workflow}/dispatches"
         payload = json.dumps({"ref": ref}).encode("utf-8")
         req     = urllib.request.Request(
@@ -3831,20 +3831,6 @@ def _pipeline_health_check() -> None:
         if horas > 8:
             msg = f"⚠️ MTB Forecaster: pipeline sem execução bem-sucedida há {horas:.1f}h (última: {ultima.strftime('%d/%m %H:%M')} UTC)"
             print(f"[Health] ALERTA — {msg}")
-            tg_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
-            chat_id  = os.getenv("ADMIN_TELEGRAM_CHAT_ID", "")
-            if tg_token and chat_id:
-                try:
-                    tg_payload = json.dumps({"chat_id": chat_id, "text": msg}).encode("utf-8")
-                    tg_req = urllib.request.Request(
-                        f"https://api.telegram.org/bot{tg_token}/sendMessage",
-                        data=tg_payload,
-                        headers={"Content-Type": "application/json"},
-                    )
-                    with urllib.request.urlopen(tg_req, timeout=10):
-                        pass
-                except Exception as exc:
-                    print(f"[Health] Falha ao enviar alerta Telegram: {exc}")
     except Exception as exc:
         print(f"[Health] Falha ao verificar health: {exc}")
 

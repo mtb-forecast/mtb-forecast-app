@@ -22,8 +22,8 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      # GH_DISPATCH_TOKEN, TELEGRAM_BOT_TOKEN e SEND_EMAIL_SECRET ausentes
-      # intencionalmente — nenhuma notificação será disparada
+      # GH_DISPATCH_TOKEN e SEND_EMAIL_SECRET ausentes intencionalmente —
+      # nenhuma notificação será disparada
       OPENWEATHER_API_KEY:       ${{ secrets.OPENWEATHER_API_KEY }}
       ANTHROPIC_API_KEY:         ${{ secrets.ANTHROPIC_API_KEY }}
       DEEPSEEK_API_KEY:          ${{ secrets.DEEPSEEK_API_KEY }}

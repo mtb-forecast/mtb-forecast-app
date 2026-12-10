@@ -154,9 +154,6 @@ export type Profile = {
   cidade?: string
   telefone?: string
   telefone_whatsapp?: boolean
-  telegram_username?: string
-  telegram_chat_id?: string | null
-  telegram_ativo?: boolean
   instagram?: string
   facebook?: string
   strava_id?: string

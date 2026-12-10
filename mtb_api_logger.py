@@ -120,30 +120,11 @@ def _sb_patch(path_qs: str, supabase_url: str, supabase_key: str, payload: dict)
         pass
 
 
-def _alertar_telegram_admin(mensagem: str) -> None:
-    token   = os.getenv("TELEGRAM_BOT_TOKEN", "")
-    chat_id = os.getenv("ADMIN_TELEGRAM_CHAT_ID", "")
-    if not token or not chat_id:
-        print("[API Logger] TELEGRAM_BOT_TOKEN/ADMIN_TELEGRAM_CHAT_ID ausente — alerta de limite não enviado")
-        return
-    try:
-        payload = json.dumps({"chat_id": chat_id, "text": mensagem}).encode("utf-8")
-        req = urllib.request.Request(
-            f"https://api.telegram.org/bot{token}/sendMessage",
-            data=payload,
-            headers={"Content-Type": "application/json"},
-        )
-        with urllib.request.urlopen(req, timeout=10):
-            pass
-    except Exception as exc:
-        print(f"[API Logger] Falha ao enviar alerta Telegram: {exc}")
-
-
 def _verificar_limites_e_alertar() -> None:
     """Compara o consumo acumulado do período (dia/mês corrente) com os limites
-    cadastrados em `api_limits` e dispara um alerta Telegram para o admin quando
-    algum é estourado. Deduplica por `ultimo_alerta_em` — só realerta no próximo
-    período. Nunca lança exceção: falha aqui não pode derrubar o pipeline."""
+    cadastrados em `api_limits` e loga um alerta quando algum é estourado.
+    Deduplica por `ultimo_alerta_em` — só realerta no próximo período. Nunca
+    lança exceção: falha aqui não pode derrubar o pipeline."""
     supabase_url = os.getenv("SUPABASE_URL", "") or os.getenv("NEXT_PUBLIC_SUPABASE_URL", "")
     supabase_key = os.getenv("SUPABASE_SERVICE_KEY", "") or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     if not supabase_url or not supabase_key:
@@ -199,7 +180,6 @@ def _verificar_limites_e_alertar() -> None:
                 f"Consumo: {detalhe}"
             )
             print(f"[API Logger] ALERTA — {msg}")
-            _alertar_telegram_admin(msg)
             try:
                 _sb_patch(f"api_limits?id=eq.{lim['id']}", supabase_url, supabase_key,
                           {"ultimo_alerta_em": agora.isoformat()})
