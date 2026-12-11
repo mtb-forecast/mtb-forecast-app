@@ -40,7 +40,7 @@ export default async function DashboardPage() {
   const [{ data: profileData }, { data: favIds }] = await Promise.all([
     supabase
       .from('profiles')
-      .select('id, email, is_admin, nome, apelido, telefone, regiao, receber_email, telegram_username, telegram_chat_id, telegram_ativo')
+      .select('id, email, is_admin, nome, apelido, telefone, regiao, receber_email')
       .eq('id', user.id)
       .single(),
     supabase.from('favoritos').select('trilha_id').eq('user_id', user.id),
@@ -119,7 +119,7 @@ export default async function DashboardPage() {
       )}
 
       {/* Banner de notificações desativadas */}
-      {profile && !profile.receber_email && !(profile.telegram_chat_id && profile.telegram_ativo) && (
+      {profile && !profile.receber_email && (
         <div style={{ background: '#171914', borderBottom: '1px solid rgba(109,116,95,.25)', padding: '12px 28px' }}>
           <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: 13, alignItems: 'flex-start' }}>
@@ -135,7 +135,7 @@ export default async function DashboardPage() {
                   Você não está recebendo notificações
                 </p>
                 <p style={{ fontFamily: 'var(--font-dm-sans)', fontSize: 11, color: '#9AA093', margin: 0, lineHeight: 1.5 }}>
-                  Ative o e-mail ou conecte o Telegram para saber quando suas trilhas estão liberadas — antes de acordar cedo à toa.
+                  Ative o e-mail para saber quando suas trilhas estão liberadas — antes de acordar cedo à toa.
                 </p>
                 <div style={{ display: 'flex', gap: 12, marginTop: 6, flexWrap: 'wrap' }}>
                   {['Report diário de condições', 'Alerta de trilha liberada', 'Horário personalizável'].map(txt => (

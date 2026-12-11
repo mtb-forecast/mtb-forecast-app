@@ -149,7 +149,7 @@ export default function ApiUsagePage() {
             Limites de consumo
           </h1>
           <p style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 12, color: 'rgba(154,160,147,.7)', marginTop: 8 }}>
-            Dia/mês em curso — alerta via Telegram ao estourar
+            Dia/mês em curso — registrado no log do pipeline ao estourar
           </p>
         </div>
       </div>
@@ -210,7 +210,7 @@ export default function ApiUsagePage() {
             )}
 
             {report.limites.length === 0 ? (
-              <p style={{ fontSize: 13, color: '#9AA093' }}>Nenhum limite cadastrado. Um alerta via Telegram é disparado ao admin quando um limite cadastrado for estourado.</p>
+              <p style={{ fontSize: 13, color: '#9AA093' }}>Nenhum limite cadastrado. Um alerta é registrado no log do pipeline quando um limite cadastrado for estourado.</p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {report.limites.map(lim => {

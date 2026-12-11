@@ -34,30 +34,13 @@ export async function POST(request: Request) {
 
     const { data: profile } = await supabase
       .from('profiles')
-      .select('nome, apelido, email, receber_email, telegram_chat_id, telegram_ativo')
+      .select('nome, apelido, email, receber_email')
       .eq('id', user_id)
       .single()
 
     if (!profile) return NextResponse.json({ ok: true })
 
     const nome = profile.apelido || profile.nome || 'ciclista'
-
-    if (profile.telegram_ativo && profile.telegram_chat_id) {
-      const token = process.env.TELEGRAM_BOT_TOKEN
-      if (token) {
-        const tgRes = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            chat_id: profile.telegram_chat_id,
-            text: `✅ *Trilha aprovada!*\n\nOlá, ${nome}! Sua trilha *${trail_name}* foi aprovada e já está disponível no MTB Forecaster. 🚵\n\n🔗 mtbforecaster.com.br/trilhas`,
-            parse_mode: 'Markdown',
-            disable_web_page_preview: true,
-          }),
-        })
-        await logApiUsage('telegram', 'sendMessage', { sucesso: tgRes.ok ? 1 : 0, falhas: tgRes.ok ? 0 : 1 })
-      }
-    }
 
     if (profile.receber_email && profile.email) {
       const resendKey = process.env.RESEND_API_KEY

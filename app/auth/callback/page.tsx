@@ -36,7 +36,6 @@ export default function AuthCallbackPage() {
               regiao: meta.regiao || null,
               telefone: meta.telefone || null,
               telefone_whatsapp: meta.telefone_whatsapp ?? true,
-              telegram_username: meta.telegram_username || null,
               plano: 'plano_a',
               is_admin: false,
             })
@@ -48,7 +47,6 @@ export default function AuthCallbackPage() {
               regiao: meta.regiao || null,
               telefone: meta.telefone || null,
               telefone_whatsapp: meta.telefone_whatsapp ?? true,
-              telegram_username: meta.telegram_username || null,
             }).eq('id', session.user.id)
           }
 

@@ -15,7 +15,6 @@ type FormData = {
   telefone: string
   telefone_whatsapp: boolean
   regiao: string
-  telegram: string
 }
 
 type Errors = Partial<Record<keyof FormData, string>>
@@ -88,7 +87,7 @@ const CHEVRON_DATA_URI = `url("data:image/svg+xml,${CHEVRON_SVG.replace(/\s+/g, 
 const FEATURES = [
   { icon: IconMap2, text: 'Trilhas MTB com <b>modelo de solo por meia-vida</b>' },
   { icon: IconSun, text: 'Pump Tracks com <b>previsão de chuva</b> e reviews' },
-  { icon: IconBellRinging, text: '<b>Alertas Telegram</b> quando sua trilha liberar' },
+  { icon: IconBellRinging, text: '<b>Alertas por e-mail</b> quando sua trilha liberar' },
   { icon: IconBolt, text: 'Veredicto <b>DROP LIBERADO / MELHOR ESPERAR</b>' },
 ]
 
@@ -148,7 +147,6 @@ function CadastroContent() {
     telefone: '',
     telefone_whatsapp: true,
     regiao: '',
-    telegram: '',
   })
   const [errors, setErrors] = useState<Errors>({})
   const [touched, setTouched] = useState<Partial<Record<keyof FormData, boolean>>>({})
@@ -202,7 +200,6 @@ function CadastroContent() {
           regiao: form.regiao,
           telefone: form.telefone,
           telefone_whatsapp: form.telefone_whatsapp,
-          telegram_username: form.telegram || null,
         },
       },
     })
@@ -226,7 +223,6 @@ function CadastroContent() {
         apelido: form.apelido,
         telefone: form.telefone,
         telefone_whatsapp: form.telefone_whatsapp,
-        telegram_username: form.telegram || null,
         regiao: form.regiao,
         is_admin: false,
         plano: 'plano_a',
@@ -594,27 +590,6 @@ function CadastroContent() {
               <FieldError msg={(submitted || touched.regiao) ? errors.regiao : undefined} />
             </div>
 
-            {/* Telegram */}
-            <div>
-              <label style={fieldLabelStyle()}>
-                Telegram <span style={{ color: 'rgba(154,160,147,.5)', textTransform: 'none', letterSpacing: 0 }}>(opcional)</span>
-              </label>
-              <input
-                type="text"
-                value={form.telegram}
-                onChange={e => {
-                  const v = e.target.value
-                  set('telegram', v && !v.startsWith('@') ? '@' + v : v)
-                }}
-                placeholder="@seu_usuario"
-                style={inputBaseStyle}
-                onFocus={e => { e.currentTarget.style.borderColor = 'rgba(244,243,239,.45)' }}
-                onBlurCapture={e => { e.currentTarget.style.borderColor = 'rgba(109,116,95,.28)' }}
-              />
-              <p style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 11, color: 'rgba(154,160,147,.55)', marginTop: 5 }}>
-                Para receber alertas de trilhas
-              </p>
-            </div>
 
             <button
               type="submit"

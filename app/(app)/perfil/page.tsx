@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
   IconLock, IconChevronRight, IconAlertTriangle, IconExternalLink,
-  IconBrandInstagram, IconBrandTelegram, IconSettings, IconBrandFacebook,
+  IconBrandInstagram, IconBrandFacebook,
   IconBrandStrava, IconMail, IconCircleCheck, IconRocket, IconUser,
   IconMapPin, IconDeviceMobile, IconArrowRight, IconLogout, IconDeviceFloppy,
   IconHeart, IconBell, IconCreditCard, IconPlug, IconPlus, IconShieldCheck, IconBike,
@@ -16,7 +16,6 @@ import { REPORT_SCHEDULE } from '@/lib/schedule'
 import EquipamentoTab from '@/components/EquipamentoTab'
 
 type Tab = 'conta' | 'alertas' | 'plano' | 'integracoes' | 'equipamento'
-type SheetField = 'telegram' | null
 type TrilhaCadastrada = {
   id: string; name: string; regiao: string; created_at: string
 }
@@ -140,37 +139,6 @@ function ProfileSection({ title, children }: { title?: string; children: React.R
   )
 }
 
-// ── Bottom Sheet (edit drawer) ────────────────────────────────────────────────
-function EditSheet({
-  open, title, onClose, children,
-}: { open: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
-  return (
-    <>
-      <div
-        onClick={onClose}
-        style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.72)',
-          zIndex: 98, transition: 'opacity 0.22s',
-          opacity: open ? 1 : 0, pointerEvents: open ? 'auto' : 'none',
-        }}
-      />
-      <div style={{
-        position: 'fixed', bottom: 0, left: 0, right: 0, maxWidth: 640,
-        margin: '0 auto', zIndex: 99,
-        background: '#FFFFFF', border: '1px solid rgba(0,0,0,.08)', borderBottom: 'none',
-        borderRadius: '24px 24px 0 0', padding: '0 20px 40px',
-        maxHeight: '88vh', overflowY: 'auto',
-        transition: 'transform 0.28s cubic-bezier(0.32,0.72,0,1)',
-        transform: open ? 'translateY(0)' : 'translateY(110%)',
-      }}>
-        <div style={{ width: 36, height: 4, background: 'rgba(0,0,0,.1)', borderRadius: 2, margin: '12px auto 20px' }} />
-        <div style={{ fontSize: 16, fontWeight: 700, color: '#1A1D18', marginBottom: 20 }}>{title}</div>
-        {children}
-      </div>
-    </>
-  )
-}
-
 // ── Input style (dark) ────────────────────────────────────────────────────────
 const inp: React.CSSProperties = {
   width: '100%', boxSizing: 'border-box',
@@ -181,31 +149,11 @@ const inp: React.CSSProperties = {
 }
 const sel: React.CSSProperties = { ...inp, cursor: 'pointer' }
 
-// ── Save button inside sheet ──────────────────────────────────────────────────
-function SheetSaveBtn({ onClick, loading }: { onClick: () => void; loading?: boolean }) {
-  return (
-    <button type="button" onClick={onClick} disabled={loading}
-      style={{
-        width: '100%', marginTop: 20,
-        background: loading ? 'rgba(0,0,0,.08)' : '#6d745f',
-        color: loading ? '#9AA093' : '#fff',
-        border: 'none', borderRadius: 12, padding: '15px',
-        fontSize: 15, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer',
-        transition: 'background 0.15s',
-        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-      }}>
-      {loading && <Spinner size={14} />}
-      {loading ? 'Salvando…' : 'Salvar'}
-    </button>
-  )
-}
-
 // ── Main component ────────────────────────────────────────────────────────────
 export default function PerfilPage() {
   const [tab, setTab] = useState<Tab>('conta')
   const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
-  const [sheetField, setSheetField] = useState<SheetField>(null)
   // Form state
   const [nome, setNome] = useState('')
   const [apelido, setApelido] = useState('')
@@ -214,7 +162,6 @@ export default function PerfilPage() {
   const [telefone, setTelefone] = useState('')
   const [telefoneWhatsapp, setTelefoneWhatsapp] = useState(true)
   const [regiao, setRegiao] = useState('')
-  const [telegram, setTelegram] = useState('')
   const [instagram, setInstagram] = useState('')
   const [facebook, setFacebook] = useState('')
   const [stravaId, setStravaId] = useState('')
@@ -227,7 +174,7 @@ export default function PerfilPage() {
   // Notification
   const [receberEmail, setReceberEmail] = useState(false)
 
-  // Preferências de dia/horário (compartilhadas entre email e Telegram)
+  // Preferências de dia/horário (do report por e-mail)
   const [notifDias, setNotifDias] = useState<number[]>(DIAS_SEMANA.map(d => d.value))
   const [notifHorarios, setNotifHorarios] = useState<string[]>(REPORT_SCHEDULE.map(s => s.hora))
   const [alertsSaving, setAlertsSaving] = useState(false)
@@ -260,7 +207,6 @@ export default function PerfilPage() {
         setTelefone(p.telefone || '')
         setTelefoneWhatsapp(p.telefone_whatsapp ?? true)
         setRegiao(p.regiao || '')
-        setTelegram(p.telegram_username || '')
         setInstagram(p.instagram || '')
         setFacebook(p.facebook || '')
         setStravaId(p.strava_id || '')
@@ -298,7 +244,6 @@ export default function PerfilPage() {
     telefone !== (profile.telefone || '') ||
     telefoneWhatsapp !== (profile.telefone_whatsapp ?? true) ||
     regiao !== (profile.regiao || '') ||
-    telegram !== (profile.telegram_username || '') ||
     instagram !== (profile.instagram || '') ||
     facebook !== (profile.facebook || '') ||
     stravaId !== (profile.strava_id || '')
@@ -326,7 +271,7 @@ export default function PerfilPage() {
     const { error } = await supabase.from('profiles').update({
       nome, apelido, data_nascimento: dataNascimento || null, cidade,
       telefone, telefone_whatsapp: telefoneWhatsapp,
-      regiao, telegram_username: telegram ? telegram.toLowerCase() : null,
+      regiao,
       instagram: instagram || null, facebook: facebook || null, strava_id: stravaId || null,
     }).eq('id', profile.id)
     setSaving(false)
@@ -334,7 +279,7 @@ export default function PerfilPage() {
       setProfile(prev => prev ? {
         ...prev, nome, apelido, data_nascimento: dataNascimento || null, cidade,
         telefone, telefone_whatsapp: telefoneWhatsapp, regiao,
-        telegram_username: telegram ? telegram.toLowerCase() : undefined, instagram: instagram || undefined,
+        instagram: instagram || undefined,
         facebook: facebook || undefined, strava_id: stravaId || undefined,
       } : prev)
       setSaveOk(true); setTimeout(() => setSaveOk(false), 3000)
@@ -533,29 +478,6 @@ export default function PerfilPage() {
             )}
           </div>
 
-          {/* Telegram */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, alignItems: 'end' }}>
-            <div>
-              <label style={lbl}>
-                <IconBrandTelegram size={14} style={{ marginRight: 5, color: '#26A5E4' }} />Telegram
-              </label>
-              <input style={inpForm} type="text" value={telegram}
-                onChange={e => { const v = e.target.value; setTelegram(v && !v.startsWith('@') ? '@' + v : v) }}
-                placeholder="@seu_username" />
-            </div>
-            {telegram ? (
-              <a href={`https://t.me/${telegram.replace('@', '')}`} target="_blank" rel="noopener noreferrer"
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, background: 'rgba(0,0,0,.04)', borderRadius: 12, color: '#26A5E4', textDecoration: 'none', flexShrink: 0 }}>
-                <IconExternalLink size={16} />
-              </a>
-            ) : (
-              <button type="button" onClick={() => setSheetField('telegram')}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, background: 'rgba(0,0,0,.04)', borderRadius: 12, border: 'none', cursor: 'pointer', flexShrink: 0 }}>
-                <IconSettings size={16} style={{ color: T.muted }} />
-              </button>
-            )}
-          </div>
-
           {/* Facebook */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, alignItems: 'end' }}>
             <div>
@@ -705,8 +627,8 @@ export default function PerfilPage() {
         </p>
       )}
 
-      {/* ── Preferências de dia/horário (vale para email e Telegram) ── */}
-      {(receberEmail || profile?.telegram_ativo) && (
+      {/* ── Preferências de dia/horário do report por e-mail ── */}
+      {receberEmail && (
         <ProfileSection title="Quando você quer receber">
           <div style={{ padding: '16px 0' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
@@ -753,7 +675,7 @@ export default function PerfilPage() {
               })}
             </div>
             <p style={{ fontSize: 11, color: T.dim, marginTop: 14, lineHeight: 1.6 }}>
-              Vale para e-mail e Telegram. O sistema só gera reports nessas janelas — fora delas você não recebe nada mesmo com o dia/horário marcado.
+              O sistema só gera reports nessas janelas — fora delas você não recebe nada mesmo com o dia/horário marcado.
             </p>
 
             {(notifDias.length === 0 || notifHorarios.length === 0) && (
@@ -783,126 +705,6 @@ export default function PerfilPage() {
         </ProfileSection>
       )}
 
-      {/* ── Telegram ── */}
-      {(() => {
-        const hasUsername = !!telegram
-        const isLinked    = !!profile?.telegram_chat_id
-        const isAtivo     = !!profile?.telegram_ativo
-
-        return (
-          <ProfileSection title="Telegram">
-            <div style={{ padding: '16px 0' }}>
-
-              {/* Status header */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 16 }}>
-                <div style={{
-                  width: 40, height: 40, borderRadius: 12, flexShrink: 0,
-                  background: isAtivo ? 'rgba(38,165,228,0.12)' : !hasUsername ? 'rgba(0,0,0,.05)' : 'rgba(251,191,36,0.12)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  transition: 'background 0.2s',
-                }}>
-                  <IconBrandTelegram size={18} style={{ color: isAtivo ? '#26A5E4' : !hasUsername ? T.muted : '#f59e0b' }} />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 14, fontWeight: 600, color: T.text }}>Notificações via Telegram</span>
-                    {isAtivo && (
-                      <span style={{ fontSize: 10, fontWeight: 700, background: 'rgba(74,222,128,0.15)', color: '#16a34a', borderRadius: 20, padding: '2px 8px' }}>ATIVO</span>
-                    )}
-                    {hasUsername && !isLinked && (
-                      <span style={{ fontSize: 10, fontWeight: 700, background: 'rgba(251,191,36,0.15)', color: '#d97706', borderRadius: 20, padding: '2px 8px' }}>PENDENTE</span>
-                    )}
-                  </div>
-                  <span style={{ fontSize: 12, color: T.muted }}>
-                    {isAtivo
-                      ? `${telegram} — recebendo alertas nos horários do report`
-                      : hasUsername
-                        ? `${telegram} salvo — bot ainda não iniciado`
-                        : 'Receba alertas das suas trilhas direto no Telegram'}
-                  </span>
-                </div>
-              </div>
-
-              {/* State: not configured */}
-              {!hasUsername && (
-                <div style={{ background: '#F8F9F5', borderRadius: 12, padding: '16px', border: '1px solid rgba(0,0,0,.06)' }}>
-                  <p style={{ fontSize: 13, fontWeight: 600, color: T.text, margin: '0 0 8px' }}>Como configurar</p>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {[
-                      { step: '1', done: false, text: 'Salve seu @username do Telegram no perfil' },
-                      { step: '2', done: false, text: 'Abra o bot @mtbforecaster_bot e envie /start' },
-                    ].map(s => (
-                      <div key={s.step} style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                        <span style={{ width: 20, height: 20, borderRadius: '50%', background: T.primary, color: '#fff', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 1 }}>{s.step}</span>
-                        <span style={{ fontSize: 13, color: T.muted, lineHeight: 1.5 }}>{s.text}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSheetField('telegram')}
-                    style={{
-                      marginTop: 14, width: '100%', background: T.primary, color: '#fff',
-                      border: 'none', borderRadius: 12, padding: '12px', fontSize: 13, fontWeight: 700,
-                      cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                    }}>
-                    <IconBrandTelegram size={16} />
-                    Adicionar meu @username
-                  </button>
-                </div>
-              )}
-
-              {/* State: username saved, bot not started */}
-              {hasUsername && !isLinked && (
-                <div style={{ background: 'rgba(251,191,36,0.08)', borderRadius: 12, padding: '16px', border: '1px solid rgba(251,191,36,0.3)' }}>
-                  <p style={{ fontSize: 13, fontWeight: 600, color: T.text, margin: '0 0 10px' }}>Falta só um passo!</p>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <span style={{ width: 20, height: 20, borderRadius: '50%', background: '#16a34a', color: '#fff', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>✓</span>
-                      <span style={{ fontSize: 13, color: T.muted }}><strong style={{ color: T.text }}>{telegram}</strong> salvo no perfil</span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                      <span style={{ width: 20, height: 20, borderRadius: '50%', background: '#f59e0b', color: '#fff', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 1 }}>2</span>
-                      <span style={{ fontSize: 13, color: T.muted, lineHeight: 1.5 }}>
-                        Abra o Telegram e envie <strong style={{ color: T.text }}>/start</strong> para <strong style={{ color: T.text }}>@mtbforecaster_bot</strong>
-                      </span>
-                    </div>
-                  </div>
-                  <a
-                    href="https://t.me/mtbforecaster_bot?start=activate"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                      background: '#26A5E4', color: '#fff', borderRadius: 12,
-                      padding: '12px', fontSize: 13, fontWeight: 700,
-                      textDecoration: 'none', width: '100%', boxSizing: 'border-box',
-                    }}>
-                    <IconBrandTelegram size={16} />
-                    Abrir @mtbforecaster_bot no Telegram
-                  </a>
-                </div>
-              )}
-
-              {/* State: active */}
-              {isAtivo && (
-                <div style={{ background: 'rgba(74,222,128,0.08)', borderRadius: 12, padding: '14px 16px', border: '1px solid rgba(74,222,128,0.25)' }}>
-                  <p style={{ fontSize: 12, color: T.muted, margin: 0, lineHeight: 1.7 }}>
-                    <span style={{ color: '#16a34a', fontWeight: 700 }}>✓ Tudo certo!</span> Você vai receber notificações nos horários do report:<br />
-                    {REPORT_SCHEDULE.map((s, i) => (
-                      <span key={s.hora}>
-                        {s.dias} às <strong style={{ color: T.text }}>{s.hora}</strong>
-                        {i < REPORT_SCHEDULE.length - 1 ? ' · ' : ''}
-                      </span>
-                    ))}
-                  </p>
-                </div>
-              )}
-
-            </div>
-          </ProfileSection>
-        )
-      })()}
     </div>
   )
 
@@ -980,7 +782,7 @@ export default function PerfilPage() {
       {!isPago && (
         <div style={{ background: T.card, borderRadius: 20, border: `1px solid ${T.border}`, padding: '20px 24px' }}>
           <p style={{ fontSize: 13, fontWeight: 700, color: T.text, margin: '0 0 14px' }}>Com o upgrade você ganha:</p>
-          {['Alertas Telegram em tempo real', 'Escolha o horário do report', 'Integração com Strava', 'Histórico de condições'].map(item => (
+          {['Escolha o horário do report', 'Integração com Strava', 'Histórico de condições'].map(item => (
             <div key={item} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '5px 0' }}>
               <IconCircleCheck size={15} style={{ color: T.primary, flexShrink: 0 }} />
               <span style={{ fontSize: 13, color: T.muted }}>{item}</span>
@@ -1094,79 +896,6 @@ export default function PerfilPage() {
   ]
 
   // ─────────────────────────────────────────────────────────────────────────────
-  // SHEET CONTENT
-  // ─────────────────────────────────────────────────────────────────────────────
-
-  function renderSheet() {
-    if (!sheetField) return null
-
-    if (sheetField === 'telegram') return (
-      <EditSheet open title="Configurar Telegram" onClose={() => setSheetField(null)}>
-        <div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-
-            {/* Passo 1 */}
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                <span style={{ width: 22, height: 22, borderRadius: '50%', background: telegram ? '#16a34a' : T.primary, color: '#fff', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  {telegram ? '✓' : '1'}
-                </span>
-                <label style={{ fontSize: 13, color: T.text, fontWeight: 600 }}>Seu @username do Telegram</label>
-              </div>
-              <input style={inp} type="text" value={telegram}
-                onChange={e => { const v = e.target.value; setTelegram(v && !v.startsWith('@') ? '@' + v : v) }}
-                placeholder="@seu_username" autoFocus />
-              <p style={{ fontSize: 11, color: T.muted, marginTop: 6, lineHeight: 1.5 }}>
-                Encontre em Configurações → Nome de usuário no app do Telegram.
-              </p>
-            </div>
-
-            {/* Passo 2 */}
-            <div style={{ background: '#F8F9F5', borderRadius: 12, padding: '14px 16px', border: '1px solid rgba(0,0,0,.06)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                <span style={{ width: 22, height: 22, borderRadius: '50%', background: profile?.telegram_chat_id ? '#16a34a' : '#f59e0b', color: '#fff', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  {profile?.telegram_chat_id ? '✓' : '2'}
-                </span>
-                <span style={{ fontSize: 13, color: T.text, fontWeight: 600 }}>
-                  {profile?.telegram_chat_id ? 'Bot vinculado!' : 'Inicie o bot no Telegram'}
-                </span>
-              </div>
-              {profile?.telegram_chat_id ? (
-                <p style={{ fontSize: 12, color: '#16a34a', margin: 0, fontWeight: 600 }}>
-                  ✓ Tudo configurado — você já recebe notificações pelo Telegram.
-                </p>
-              ) : (
-                <>
-                  <p style={{ fontSize: 12, color: T.muted, margin: '0 0 10px', lineHeight: 1.6 }}>
-                    Após salvar seu username, abra o Telegram e envie <strong style={{ color: T.text }}>/start</strong> para <strong style={{ color: T.text }}>@mtbforecaster_bot</strong>.
-                  </p>
-                  <a
-                    href="https://t.me/mtbforecaster_bot?start=activate"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                      background: '#26A5E4', color: '#fff', borderRadius: 10,
-                      padding: '10px 14px', fontSize: 13, fontWeight: 600,
-                      textDecoration: 'none',
-                    }}>
-                    <IconBrandTelegram size={15} />
-                    Abrir @mtbforecaster_bot
-                  </a>
-                </>
-              )}
-            </div>
-          </div>
-
-          <SheetSaveBtn onClick={async () => { await handleSave(); setSheetField(null) }} loading={saving} />
-        </div>
-      </EditSheet>
-    )
-
-    return null
-  }
-
-  // ─────────────────────────────────────────────────────────────────────────────
   // RENDER
   // ─────────────────────────────────────────────────────────────────────────────
   return (
@@ -1268,7 +997,7 @@ export default function PerfilPage() {
             {[
               { label: 'Favoritas',    value: trilhasFavoritas.length, href: '/trilhas' },
               { label: 'Cadastradas',  value: minhasTrilhas.length,    href: '/perfil/minhas-trilhas' },
-              { label: 'Alertas ativos', value: (receberEmail ? 1 : 0) + (profile?.telegram_ativo ? 1 : 0), href: undefined },
+              { label: 'Alertas ativos', value: receberEmail ? 1 : 0, href: undefined },
               { label: 'Segmentos',    value: 0,                       href: undefined },
             ].map(s => {
               const inner = (
@@ -1355,9 +1084,9 @@ export default function PerfilPage() {
       <div style={{
         position: 'fixed', bottom: 80, left: 0, right: 0,
         display: 'flex', justifyContent: 'center',
-        padding: '0 16px', zIndex: 30, pointerEvents: (isDirty && !sheetField) ? 'auto' : 'none',
-        opacity: (isDirty && !sheetField) ? 1 : 0,
-        transform: (isDirty && !sheetField) ? 'translateY(0)' : 'translateY(20px)',
+        padding: '0 16px', zIndex: 30, pointerEvents: isDirty ? 'auto' : 'none',
+        opacity: isDirty ? 1 : 0,
+        transform: isDirty ? 'translateY(0)' : 'translateY(20px)',
         transition: 'opacity 0.25s, transform 0.25s',
       }}>
         <button
@@ -1382,7 +1111,6 @@ export default function PerfilPage() {
       </div>
 
       {/* ── EDIT SHEETS ── */}
-      {renderSheet()}
     </div>
   )
 }
