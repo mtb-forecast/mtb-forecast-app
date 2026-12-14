@@ -8,6 +8,7 @@ import {
   IconBrandStrava, IconMail, IconCircleCheck, IconRocket, IconUser,
   IconMapPin, IconDeviceMobile, IconArrowRight, IconLogout, IconDeviceFloppy,
   IconHeart, IconBell, IconCreditCard, IconPlug, IconPlus, IconShieldCheck, IconBike,
+  IconSparkles,
 } from '@tabler/icons-react'
 import { supabase, getClientUser } from '@/lib/supabase'
 import { Profile, Trilha, ESTADOS_BRASIL } from '@/lib/types'
@@ -618,6 +619,37 @@ export default function PerfilPage() {
               ))}
             </p>
           </div>
+        )}
+
+        {receberEmail && (
+          <Link href="/muse" style={{
+            display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none',
+            background: 'rgba(124,58,237,.06)', border: '1px solid rgba(124,58,237,.25)',
+            borderRadius: 12, padding: '14px 16px',
+          }}>
+            <div style={{
+              width: 36, height: 36, borderRadius: 10, flexShrink: 0,
+              background: 'rgba(124,58,237,.15)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <IconSparkles size={17} style={{ color: '#7C3AED' }} />
+            </div>
+            <div style={{ flex: 1 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 13, fontWeight: 700, color: T.text }}>Novo: conecte o Muse</span>
+                <span style={{
+                  fontSize: 9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.5px',
+                  color: '#7C3AED', background: 'rgba(124,58,237,.15)', padding: '2px 7px', borderRadius: 999,
+                }}>
+                  IA
+                </span>
+              </div>
+              <span style={{ fontSize: 12, color: T.muted }}>
+                Transforme esse report num painel com resumo em áudio
+              </span>
+            </div>
+            <IconChevronRight size={16} style={{ color: T.muted, flexShrink: 0 }} />
+          </Link>
         )}
       </ProfileSection>
 
