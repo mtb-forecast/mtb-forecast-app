@@ -5,6 +5,7 @@ import {
   IconBellRinging,
   IconCalendarTime,
   IconMap2,
+  IconSparkles,
 } from '@tabler/icons-react'
 
 const TOPO_SVG = `
@@ -527,6 +528,42 @@ export default function LandingPage() {
                   Previsão de chuva, fotos e reviews pros principais pump tracks — pins roxos
                   no mapa.
                 </p>
+              </div>
+            </div>
+
+            <div className="lp-feature-strip" style={{
+              display: 'grid', gridTemplateColumns: '1.3fr 0.7fr', gap: 24,
+              background: '#171914', border: '1px solid rgba(124,58,237,.35)',
+              borderRadius: 16, padding: '40px 44px', alignItems: 'center',
+              marginBottom: 16,
+            }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
+                  <h3 style={{
+                    fontFamily: 'var(--font-barlow-condensed)', fontWeight: 800, fontSize: 28,
+                    textTransform: 'uppercase', color: '#F4F3EF', margin: 0, lineHeight: 1.1,
+                  }}>
+                    Seu report virou painel + áudio
+                  </h3>
+                  <span style={{
+                    fontFamily: 'var(--font-dm-mono)', fontSize: 10, textTransform: 'uppercase',
+                    color: '#A78BFA', background: 'rgba(124,58,237,.25)',
+                    padding: '3px 8px', borderRadius: 999,
+                  }}>
+                    Novo
+                  </span>
+                </div>
+                <p style={{ fontFamily: 'var(--font-dm-sans)', fontSize: 15, color: '#9AA093', lineHeight: 1.65, margin: 0 }}>
+                  Conecte o <strong style={{ color: '#F4F3EF', fontWeight: 700 }}>Muse</strong> (agente
+                  de IA da Meta) ao seu Gmail e transforme o report por e-mail num dashboard pessoal
+                  das suas trilhas, com resumo em áudio toda vez que chegar um novo.
+                </p>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+                <Link href="/muse" className="lp-btn-bone" style={{ padding: '14px 30px', fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <IconSparkles size={16} stroke={2.2} />
+                  Ver como conectar
+                </Link>
               </div>
             </div>
 
