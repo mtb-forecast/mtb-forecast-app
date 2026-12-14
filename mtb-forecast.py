@@ -610,10 +610,21 @@ def fetch_onecall_historico(trail: dict) -> dict:
     # umidade de hoje vindas do batch de forecast (que já cobre o dia atual),
     # cortando no mesmo agora_str.
     fc_hourly = (_CACHE_OM_FORECAST.get(lk, {}) or {}).get("hourly", {}) if lk else {}
-    fc_times  = fc_hourly.get("time", [])
-    fc_temp   = fc_hourly.get("temperature_2m", [])
-    fc_cloud  = fc_hourly.get("cloud_cover", [])
-    fc_hum    = fc_hourly.get("relative_humidity_2m", [])
+    fc_times   = fc_hourly.get("time", [])
+    fc_temp    = fc_hourly.get("temperature_2m", [])
+    fc_cloud   = fc_hourly.get("cloud_cover", [])
+    fc_hum     = fc_hourly.get("relative_humidity_2m", [])
+    fc_precip  = fc_hourly.get("precipitation", [])
+    fc_weather = fc_hourly.get("weather_code", [])
+
+    # Horas de hoje (fora do batch histórico) também completam os arrays brutos
+    # usados pela detecção de garoa abaixo — mesmo motivo: sem isso, garoa de
+    # hoje nunca é detectada porque times_cl para em anteontem/ontem.
+    times_hoje     = []
+    humidity_hoje  = []
+    clouds_hoje    = []
+    precip_hoje    = []
+    weather_hoje   = []
 
     for i, t in enumerate(fc_times):
         if t > agora_str:
@@ -632,6 +643,19 @@ def fetch_onecall_historico(trail: dict) -> dict:
             amostras_humidity.append(fc_hum[i])
             if eh_diurno: amostras_humidity_dia.append(fc_hum[i])
 
+        times_hoje.append(t)
+        humidity_hoje.append(fc_hum[i]    if i < len(fc_hum)    else None)
+        clouds_hoje.append(fc_cloud[i]    if i < len(fc_cloud)  else None)
+        precip_hoje.append(fc_precip[i]   if i < len(fc_precip) else None)
+        weather_hoje.append(fc_weather[i] if i < len(fc_weather) else None)
+
+    # Arrays completos (histórico + hoje) pra detecção de garoa mais abaixo.
+    times_garoa    = times_cl + times_hoje
+    humidity_garoa = humidity + humidity_hoje
+    clouds_garoa   = clouds + clouds_hoje
+    weather_garoa  = weather_codes + weather_hoje
+    precip_garoa   = (_CACHE_OM_CHUVA_RAW.get(lk, ([], []))[1] if lk and lk in _CACHE_OM_CHUVA_RAW else []) + precip_hoje
+
     print(f"  [OM hist clima] {trail['name']}: {len(amostras_temp)} amostras horárias "
           f"({len(amostras_temp_dia)} diurnas 8h-18h, inclui hoje via forecast) temp/vento/nuvens/umidade/dewpoint")
 
@@ -644,26 +668,27 @@ def fetch_onecall_historico(trail: dict) -> dict:
     dew_point_media = round(sum(amostras_dew)     / len(amostras_dew),      1) if amostras_dew      else None
 
     # WMO weather_code nas últimas 4h: 45/48=névoa, 51-57=garoa/drizzle
+    # Usa times_garoa/weather_garoa (histórico + hoje) — times_cl sozinho nunca
+    # cobre as últimas 4h reais, porque o batch histórico para em ontem 23h.
     _WMO_GAROA = {45, 48, 51, 53, 55, 56, 57}
     agora_m4h_str = (agora - timedelta(hours=4)).strftime("%Y-%m-%dT%H:00")
     is_garoa_wmo = any(
         wc is not None and int(wc) in _WMO_GAROA
-        for i, t in enumerate(times_cl)
+        for i, t in enumerate(times_garoa)
         if agora_m4h_str <= t <= agora_str
-        for wc in [weather_codes[i] if i < len(weather_codes) else None]
+        for wc in [weather_garoa[i] if i < len(weather_garoa) else None]
     )
 
     # Garoa persistente: padrão de 48h com chuva leve acumulada em condições saturadas.
     # Captura o cenário frio+nublado+garoando que o acumulo_ef (filtrado por chuva_penetracao) não enxerga.
     # Conta horas passadas com umidade ≥ 85%, nuvens ≥ 70% e precipitação > 0.05mm/h simultaneamente.
-    _precips_48h = (_CACHE_OM_CHUVA_RAW.get(lk, ([], []))[1]
-                    if lk and lk in _CACHE_OM_CHUVA_RAW else [])
+    # Mesma correção: times_garoa/humidity_garoa/clouds_garoa/precip_garoa incluem hoje.
     garoa_horas_hist = sum(
-        1 for i, t in enumerate(times_cl)
+        1 for i, t in enumerate(times_garoa)
         if t <= agora_str
-        and i < len(humidity)    and humidity[i]    is not None and float(humidity[i])    >= 85
-        and i < len(clouds)      and clouds[i]      is not None and float(clouds[i])      >= 70
-        and i < len(_precips_48h) and _precips_48h[i] is not None and float(_precips_48h[i]) > 0.05
+        and i < len(humidity_garoa) and humidity_garoa[i] is not None and float(humidity_garoa[i]) >= 85
+        and i < len(clouds_garoa)   and clouds_garoa[i]   is not None and float(clouds_garoa[i])   >= 70
+        and i < len(precip_garoa)  and precip_garoa[i]  is not None and float(precip_garoa[i])  > 0.05
     )
     is_garoa_persistente = garoa_horas_hist >= 6
 
@@ -920,7 +945,7 @@ def fetch_openmeteo(trail: dict) -> dict | None:
     url = (
         "https://api.open-meteo.com/v1/forecast"
         f"?latitude={trail['lat']}&longitude={trail['lon']}"
-        "&hourly=precipitation,windspeed_10m,windgusts_10m,precipitation_probability,temperature_2m,cloud_cover,relative_humidity_2m"
+        "&hourly=precipitation,windspeed_10m,windgusts_10m,precipitation_probability,temperature_2m,cloud_cover,relative_humidity_2m,weather_code"
         "&forecast_days=4&timezone=America%2FSao_Paulo"
     )
     resultado = None
@@ -3701,7 +3726,7 @@ def prefetch_om_batch(trails: list) -> None:
     url_fc = (
         "https://api.open-meteo.com/v1/forecast"
         f"?latitude={lat_s}&longitude={lon_s}"
-        "&hourly=precipitation,windspeed_10m,windgusts_10m,precipitation_probability,temperature_2m,cloud_cover,relative_humidity_2m"
+        "&hourly=precipitation,windspeed_10m,windgusts_10m,precipitation_probability,temperature_2m,cloud_cover,relative_humidity_2m,weather_code"
         "&forecast_days=4&timezone=America%2FSao_Paulo"
     )
     try:
