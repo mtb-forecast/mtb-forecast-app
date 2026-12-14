@@ -1625,16 +1625,35 @@ def _carregar_biomas() -> list:
         ]
 
 
+# Bioma dominante por macro-região, usado só quando trilhas.bioma vem nulo/desconhecido.
+# Geografia padrão do Brasil: nunca deve substituir um bioma explicitamente cadastrado.
+_MACRO_BIOMA_DEFAULT = {
+    "SUDESTE": "Mata Atlântica",
+    "SUL": "Mata Atlântica",
+    "CENTRO-OESTE": "Cerrado",
+    "NORDESTE": "Caatinga",
+    "NORTE": "Amazônia",
+}
+
+
 def _lookup_bioma(trail: dict, mes: int = None) -> dict:
     """Retorna coeficientes do bioma para a trilha, aplicando sazonalidade se aplicável.
     Prioridade: override de cidade (mais específico) > altitude_min preenchida > NULL (geral).
     Fallback: sem interceptação (coeficientes = 1.0).
-    mista/semi-aberta → usa 'fechada' como proxy conservador (biomas não tem essas linhas)."""
-    bioma     = trail.get("bioma", "Desconhecido")
+    mista/semi-aberta → usa 'fechada' como proxy conservador (biomas não tem essas linhas).
+    bioma nulo/desconhecido → tenta o bioma dominante da macro-região da UF antes de cair
+    no fallback neutro (evitar tratar trilha sem bioma cadastrado como se não tivesse
+    dossel nenhum, que é o cenário MAIS leniente do sistema, não o mais conservador)."""
+    bioma     = trail.get("bioma") or "Desconhecido"
     exposicao = trail.get("exposicao", "fechada")
     altitude  = trail.get("altitude_m", 0) or 0
     cidade    = trail.get("cidade")
     lookup_exposicao = "fechada" if exposicao in ("mista", "semi-aberta") else exposicao
+
+    biomas_conhecidos = {row["bioma"] for row in _carregar_biomas()}
+    if bioma not in biomas_conhecidos:
+        macro = _macro_regiao(trail.get("regiao") or "")
+        bioma = _MACRO_BIOMA_DEFAULT.get(macro, bioma)
 
     candidatos = []
     for row in _carregar_biomas():

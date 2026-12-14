@@ -2,7 +2,7 @@
   "name": "MTB Forecaster",
   "short_name": "MTB",
   "description": "Condições de trilhas DH e Enduro em tempo real",
-  "start_url": "/dashboard",
+  "start_url": "/feed",
   "display": "standalone",
   "background_color": "#111111",
   "theme_color": "#111111",

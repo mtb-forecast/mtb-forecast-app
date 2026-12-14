@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import {
   IconBolt,
   IconClock,
@@ -7,6 +8,7 @@ import {
   IconMap2,
   IconSparkles,
 } from '@tabler/icons-react'
+import { createSupabaseServerClient } from '@/lib/supabase-server'
 
 const TOPO_SVG = `
 <svg xmlns='http://www.w3.org/2000/svg' width='900' height='900' viewBox='0 0 900 900'>
@@ -78,7 +80,13 @@ const TICKER_ITEMS = [
 
 const BAR_HEIGHTS = [28, 40, 32, 50, 38, 60, 78, 52]
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  const supabase = await createSupabaseServerClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (user) {
+    redirect('/feed')
+  }
+
   return (
     <div style={{ position: 'relative', minHeight: '100vh', background: '#0E0F0D', overflowX: 'hidden' }}>
       <style>{`
