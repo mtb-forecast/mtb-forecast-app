@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
+import { IconSparkles, IconChevronRight, IconPinned } from '@tabler/icons-react'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import FeedEventCard from '@/components/FeedEventCard'
 import FeedLoadMore from './FeedLoadMore'
@@ -64,6 +65,38 @@ export default async function FeedPage() {
 
       {/* ── Conteúdo ── */}
       <div style={{ padding: '24px 28px 48px', maxWidth: 760, margin: '0 auto' }}>
+
+        {/* ── Fixado: integração com o Muse ── */}
+        <Link href="/muse" style={{
+          display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none',
+          background: '#FFFFFF', border: '1px solid #bfdbfe', borderLeft: '3px solid #2563EB',
+          borderRadius: 16, padding: '14px 16px', marginBottom: 16,
+          boxShadow: '0 2px 10px rgba(0,0,0,.05)',
+        }}>
+          <div style={{
+            width: 36, height: 36, borderRadius: 10, flexShrink: 0,
+            background: '#DBEAFE',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}>
+            <IconSparkles size={17} style={{ color: '#2563EB' }} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+              <IconPinned size={11} style={{ color: '#2563EB' }} />
+              <span style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.5px', color: '#2563EB' }}>
+                Fixado
+              </span>
+            </div>
+            <span style={{ fontSize: 13, fontWeight: 700, color: '#1A1D18', display: 'block' }}>
+              Conecte o Muse ao seu report
+            </span>
+            <span style={{ fontSize: 12, color: '#9AA093' }}>
+              Painel pessoal das suas trilhas com resumo em áudio
+            </span>
+          </div>
+          <IconChevronRight size={16} style={{ color: '#2563EB', flexShrink: 0 }} />
+        </Link>
+
         {semRelacionamentos && todayItems.length === 0 ? (
           <div style={{
             background: '#FFFFFF', border: '1px solid rgba(0,0,0,.07)', borderRadius: 16,
