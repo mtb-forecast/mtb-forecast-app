@@ -579,21 +579,68 @@ def fetch_onecall_historico(trail: dict) -> dict:
     amostras_humidity = []
     amostras_dew      = []
 
+    # Amostras diurnas (8h-18h local): usadas pra temp/nuvens/umidade em vez da
+    # média das 48h cheias, que dilui sol forte de meio-dia com madrugadas/noites
+    # nubladas e dias de chuva anteriores — mascarando o efeito de secagem do sol.
+    amostras_temp_dia     = []
+    amostras_cloud_dia    = []
+    amostras_humidity_dia = []
+    JANELA_DIURNA = range(8, 19)  # 8h-18h inclusive
+
     for i, t in enumerate(times_cl):
         if t > agora_str:
             continue
-        if i < len(temps)       and temps[i]       is not None: amostras_temp.append(temps[i])
+        hora_local = int(t[11:13])
+        eh_diurno = hora_local in JANELA_DIURNA
+        if i < len(temps)       and temps[i]       is not None:
+            amostras_temp.append(temps[i])
+            if eh_diurno: amostras_temp_dia.append(temps[i])
         if i < len(wind_speeds) and wind_speeds[i]  is not None: amostras_wind_ms.append(wind_speeds[i] / 3.6)
-        if i < len(clouds)      and clouds[i]       is not None: amostras_cloud.append(clouds[i])
-        if i < len(humidity)    and humidity[i]     is not None: amostras_humidity.append(humidity[i])
+        if i < len(clouds)      and clouds[i]       is not None:
+            amostras_cloud.append(clouds[i])
+            if eh_diurno: amostras_cloud_dia.append(clouds[i])
+        if i < len(humidity)    and humidity[i]     is not None:
+            amostras_humidity.append(humidity[i])
+            if eh_diurno: amostras_humidity_dia.append(humidity[i])
         if i < len(dew_points)  and dew_points[i]   is not None: amostras_dew.append(dew_points[i])
 
-    print(f"  [OM hist clima] {trail['name']}: {len(amostras_temp)} amostras horárias (temp/vento/nuvens/umidade/dewpoint)")
+    # O batch "histórico" (past_days=2&forecast_days=0) só cobre ontem e
+    # anteontem — HOJE nunca aparece em times_cl. Sem isso, sol forte de hoje
+    # não tem como entrar na média diurna acima: completamos com temp/nuvens/
+    # umidade de hoje vindas do batch de forecast (que já cobre o dia atual),
+    # cortando no mesmo agora_str.
+    fc_hourly = (_CACHE_OM_FORECAST.get(lk, {}) or {}).get("hourly", {}) if lk else {}
+    fc_times  = fc_hourly.get("time", [])
+    fc_temp   = fc_hourly.get("temperature_2m", [])
+    fc_cloud  = fc_hourly.get("cloud_cover", [])
+    fc_hum    = fc_hourly.get("relative_humidity_2m", [])
 
-    temp_media     = round(sum(amostras_temp)     / len(amostras_temp),     1) if amostras_temp     else None
+    for i, t in enumerate(fc_times):
+        if t > agora_str:
+            continue
+        if times_cl and t <= times_cl[-1]:
+            continue  # já coberto pelo batch histórico, evita contar a mesma hora 2x
+        hora_local = int(t[11:13])
+        eh_diurno = hora_local in JANELA_DIURNA
+        if i < len(fc_temp)  and fc_temp[i]  is not None:
+            amostras_temp.append(fc_temp[i])
+            if eh_diurno: amostras_temp_dia.append(fc_temp[i])
+        if i < len(fc_cloud) and fc_cloud[i] is not None:
+            amostras_cloud.append(fc_cloud[i])
+            if eh_diurno: amostras_cloud_dia.append(fc_cloud[i])
+        if i < len(fc_hum)   and fc_hum[i]   is not None:
+            amostras_humidity.append(fc_hum[i])
+            if eh_diurno: amostras_humidity_dia.append(fc_hum[i])
+
+    print(f"  [OM hist clima] {trail['name']}: {len(amostras_temp)} amostras horárias "
+          f"({len(amostras_temp_dia)} diurnas 8h-18h, inclui hoje via forecast) temp/vento/nuvens/umidade/dewpoint")
+
+    # Diurna tem prioridade (reflete o sol que realmente bate na trilha); cai pra
+    # média das 48h cheias só se não houver nenhuma amostra diurna na janela.
+    temp_media     = round(sum(amostras_temp_dia)     / len(amostras_temp_dia),     1) if amostras_temp_dia     else (round(sum(amostras_temp)     / len(amostras_temp),     1) if amostras_temp     else None)
     vento_medio    = round(sum(amostras_wind_ms)  / len(amostras_wind_ms),  1) if amostras_wind_ms  else None
-    nublado_medio  = round(sum(amostras_cloud)    / len(amostras_cloud),    1) if amostras_cloud    else None
-    umidade_media  = round(sum(amostras_humidity) / len(amostras_humidity), 1) if amostras_humidity else None
+    nublado_medio  = round(sum(amostras_cloud_dia)    / len(amostras_cloud_dia),    1) if amostras_cloud_dia    else (round(sum(amostras_cloud)    / len(amostras_cloud),    1) if amostras_cloud    else None)
+    umidade_media  = round(sum(amostras_humidity_dia) / len(amostras_humidity_dia), 1) if amostras_humidity_dia else (round(sum(amostras_humidity) / len(amostras_humidity), 1) if amostras_humidity else None)
     dew_point_media = round(sum(amostras_dew)     / len(amostras_dew),      1) if amostras_dew      else None
 
     # WMO weather_code nas últimas 4h: 45/48=névoa, 51-57=garoa/drizzle
@@ -873,7 +920,7 @@ def fetch_openmeteo(trail: dict) -> dict | None:
     url = (
         "https://api.open-meteo.com/v1/forecast"
         f"?latitude={trail['lat']}&longitude={trail['lon']}"
-        "&hourly=precipitation,windspeed_10m,windgusts_10m,precipitation_probability,temperature_2m"
+        "&hourly=precipitation,windspeed_10m,windgusts_10m,precipitation_probability,temperature_2m,cloud_cover,relative_humidity_2m"
         "&forecast_days=4&timezone=America%2FSao_Paulo"
     )
     resultado = None
@@ -3654,7 +3701,7 @@ def prefetch_om_batch(trails: list) -> None:
     url_fc = (
         "https://api.open-meteo.com/v1/forecast"
         f"?latitude={lat_s}&longitude={lon_s}"
-        "&hourly=precipitation,windspeed_10m,windgusts_10m,precipitation_probability,temperature_2m"
+        "&hourly=precipitation,windspeed_10m,windgusts_10m,precipitation_probability,temperature_2m,cloud_cover,relative_humidity_2m"
         "&forecast_days=4&timezone=America%2FSao_Paulo"
     )
     try:
