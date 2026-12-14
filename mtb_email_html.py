@@ -60,11 +60,32 @@ _VERD_DEFAULT = {
 }
 
 _SOLO_LABEL = {
-    "GRIP PERFEITO":  "SECO",
-    "SECO":           "SECO",
-    "BOA ADERÊNCIA":  "ÚMIDO",
-    "BAIXA ADERÊNCIA":"SATURADO",
+    # GRIP PERFEITO fica de fora de propósito: o app esconde o badge nesse caso
+    # (badgeSolo retorna null — ver CLAUDE.md, seção de badge de solo).
+    "SECO":                    "SECO",
+    "BOA ADERÊNCIA - ÚMIDO":   "ÚMIDO",
+    "BAIXA ADERÊNCIA":         "SATURADO",
 }
+
+# Espelha veredictoSeverity()/selecionarVeredicto() de lib/veredicto.ts — nunca
+# reimplementar como "prefira o 12h só porque existe" (ver CLAUDE.md).
+def _veredicto_severity(v: str) -> int:
+    u = (v or "").upper()
+    if "ESPERAR" in u or "EVITAR" in u:
+        return 2
+    if "ALERTA" in u:
+        return 1
+    return 0
+
+
+def _selecionar_veredicto(veredicto: str | None, veredicto_12h: str | None) -> str:
+    v48 = (veredicto or "").strip()
+    v12 = (veredicto_12h or "").strip()
+    if not v12:
+        return v48
+    if not v48:
+        return v12
+    return v12 if _veredicto_severity(v12) >= _veredicto_severity(v48) else v48
 
 _VERD_ORDER = {
     "DROP LIBERADO": 0,
@@ -143,7 +164,7 @@ def _card(row: dict) -> str:
     is_strava  = row.get("strava", False)
     trilha_id  = row.get("trilha_id")
 
-    verd = ((row.get("veredicto_12h") or row.get("veredicto")) or "").strip()
+    verd = _selecionar_veredicto(row.get("veredicto"), row.get("veredicto_12h"))
     vs   = _VERD_STYLE.get(verd, _VERD_DEFAULT)
 
     adh        = (row.get("aderencia_status") or "").strip()
