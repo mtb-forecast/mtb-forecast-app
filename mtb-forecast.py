@@ -976,6 +976,8 @@ def fator_tolerancia(trail: dict) -> float:
 def _meia_vida(trail: dict) -> float:
     solo  = trail.get("solo_type", "terra")
     expo  = trail.get("exposicao", "fechada")
+    if expo == "semi-aberta":
+        expo = "mista"  # meia_vida_secagem não tem semi-aberta; 'mista' é o proxy mais próximo
     macro = _macro_regiao(trail.get("regiao") or "")   # 'SUL', 'SUDESTE', etc.
     tabela_mv = _carregar_meia_vida()
     return float(
@@ -1599,7 +1601,7 @@ def _carregar_biomas() -> list:
     try:
         url = (
             f"{SUPABASE_URL}/rest/v1/biomas"
-            f"?select=bioma,exposicao,altitude_min,chuva_penetracao,vento_penetracao,sol_penetracao"
+            f"?select=bioma,exposicao,altitude_min,cidade,chuva_penetracao,vento_penetracao,sol_penetracao"
             f",mes_sazonal_inicio,mes_sazonal_fim"
             f",chuva_penetracao_sazonal,vento_penetracao_sazonal,sol_penetracao_sazonal"
             f",tolerancia_bioma"
@@ -1625,39 +1627,53 @@ def _carregar_biomas() -> list:
 
 def _lookup_bioma(trail: dict, mes: int = None) -> dict:
     """Retorna coeficientes do bioma para a trilha, aplicando sazonalidade se aplicável.
-    Prioridade: altitude_min preenchida (mais específico) antes de NULL (geral).
+    Prioridade: override de cidade (mais específico) > altitude_min preenchida > NULL (geral).
     Fallback: sem interceptação (coeficientes = 1.0).
-    mista → usa 'fechada' como proxy conservador (biomas não tem linha mista)."""
+    mista/semi-aberta → usa 'fechada' como proxy conservador (biomas não tem essas linhas)."""
     bioma     = trail.get("bioma", "Desconhecido")
     exposicao = trail.get("exposicao", "fechada")
     altitude  = trail.get("altitude_m", 0) or 0
-    lookup_exposicao = "fechada" if exposicao == "mista" else exposicao
+    cidade    = trail.get("cidade")
+    lookup_exposicao = "fechada" if exposicao in ("mista", "semi-aberta") else exposicao
 
+    candidatos = []
     for row in _carregar_biomas():
         if row["bioma"] != bioma or row["exposicao"] != lookup_exposicao:
+            continue
+        row_cidade = row.get("cidade")
+        if row_cidade and row_cidade != cidade:
             continue
         alt_min = row.get("altitude_min")
         if alt_min is not None and altitude < alt_min:
             continue
-        # Aplica sazonalidade se estiver no período de dossel aberto.
-        # ini <= fim: intervalo normal (ex: 4-9). ini > fim: intervalo cruza a
-        # virada do ano (ex: 11-2 = nov,dez,jan,fev) -- nenhum bioma usa isso
-        # hoje, mas o cascateamento cobre o caso pra nao quebrar silenciosamente
-        # se uma calibracao futura precisar.
-        ini = row.get("mes_sazonal_inicio")
-        fim = row.get("mes_sazonal_fim")
-        em_periodo = bool(mes and ini and fim and (
-            ini <= mes <= fim if ini <= fim else (mes >= ini or mes <= fim)
-        ))
-        if em_periodo:
-            return {**row,
-                "chuva_penetracao": row["chuva_penetracao_sazonal"],
-                "vento_penetracao": row["vento_penetracao_sazonal"],
-                "sol_penetracao":   row["sol_penetracao_sazonal"],
-            }
-        return row
+        candidatos.append(row)
 
-    return {"chuva_penetracao": 1.0, "vento_penetracao": 1.0, "sol_penetracao": 1.0, "tolerancia_bioma": 1.0}
+    if not candidatos:
+        return {"chuva_penetracao": 1.0, "vento_penetracao": 1.0, "sol_penetracao": 1.0, "tolerancia_bioma": 1.0}
+
+    # Override de cidade vence qualquer faixa de altitude genérica (ex: Jundiaí/Serra
+    # do Japi não segue a calibração de altitude pensada para Mantiqueira/Campos do
+    # Jordão — solo granítico local drena rápido mesmo em altitude).
+    candidatos.sort(key=lambda r: (0 if r.get("cidade") else 1, 0 if r.get("altitude_min") is not None else 1))
+    row = candidatos[0]
+
+    # Aplica sazonalidade se estiver no período de dossel aberto.
+    # ini <= fim: intervalo normal (ex: 4-9). ini > fim: intervalo cruza a
+    # virada do ano (ex: 11-2 = nov,dez,jan,fev) -- nenhum bioma usa isso
+    # hoje, mas o cascateamento cobre o caso pra nao quebrar silenciosamente
+    # se uma calibracao futura precisar.
+    ini = row.get("mes_sazonal_inicio")
+    fim = row.get("mes_sazonal_fim")
+    em_periodo = bool(mes and ini and fim and (
+        ini <= mes <= fim if ini <= fim else (mes >= ini or mes <= fim)
+    ))
+    if em_periodo:
+        return {**row,
+            "chuva_penetracao": row["chuva_penetracao_sazonal"],
+            "vento_penetracao": row["vento_penetracao_sazonal"],
+            "sol_penetracao":   row["sol_penetracao_sazonal"],
+        }
+    return row
 
 
 def _carregar_trail_type_config() -> list:
