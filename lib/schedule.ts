@@ -1,18 +1,19 @@
-// Mirrors .github/workflows/mtb-forecast-workflow.yml — schedule section.
-// Update this file whenever the workflow cron is changed.
+// Mirrors os jobs do cron-job.org que disparam mtb-forecast-workflow.yml via workflow_dispatch
+// (ver project_github_actions_cron_instabilidade em memória do usuário — schedule nativo do
+// GitHub Actions descartava ~80% dos ticks, migrado em 23/12/2026).
+// Update this file whenever os horários no cron-job.org forem alterados.
 //
-//   cron: "7 8 * * *"      → dispara 05h07 BRT, janela de notificação continua "06h" (Seg–Dom)
-//                             minuto deslocado p/ evitar congestionamento do :00; ver notif_horarios (CHECK
+//   cron: "0 6 * * *"      → 06h BRT — todos os dias; ver notif_horarios (CHECK
 //                             constraint no banco + mtb_email_html.py) — não renomear a janela
-//   cron: "0 19 * * *"     → 16h BRT — todos os dias (captura chuvas da tarde)
-//   cron: "0 15 * * 5,6,0" → 12h BRT — Sex, Sáb, Dom
-//   cron: "0 23 * * 5,6"   → 20h BRT — Sex e Sáb
+//   cron: "0 16 * * *"     → 16h BRT — todos os dias (captura chuvas da tarde)
+//   cron: "0 12 * * 5,6,0" → 12h BRT — Sex, Sáb, Dom
+//   cron: "0 20 * * 5,6"   → 20h BRT — Sex e Sáb
 
 export const REPORT_SCHEDULE = [
-  { hora: '06h', dias: 'Seg–Dom', cron: '7 8 * * *'      },
-  { hora: '12h', dias: 'Sex–Dom', cron: '0 15 * * 5,6,0' },
-  { hora: '16h', dias: 'Seg–Dom', cron: '0 19 * * *'     },
-  { hora: '20h', dias: 'Sex–Sáb', cron: '0 23 * * 5,6'   },
+  { hora: '06h', dias: 'Seg–Dom', cron: '0 6 * * *'      },
+  { hora: '12h', dias: 'Sex–Dom', cron: '0 12 * * 5,6,0' },
+  { hora: '16h', dias: 'Seg–Dom', cron: '0 16 * * *'     },
+  { hora: '20h', dias: 'Sex–Sáb', cron: '0 20 * * 5,6'   },
 ] as const
 
 // "06h, 12h, 16h e 20h"

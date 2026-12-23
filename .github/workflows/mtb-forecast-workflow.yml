@@ -1,14 +1,11 @@
 name: Agent MTB Forecaster
 
 on:
-  schedule:
-  # Ao alterar horários aqui, atualize também lib/schedule.ts (usado na UI do site)
-  - cron: "7 8 * * *"      # dispara 05h07 BRT (Seg–Dom); minuto deslocado p/ evitar congestionamento do :00.
-                            # Janela de notificação continua "06h" (ver lib/schedule.ts) — não renomear.
-  - cron: "0 19 * * *"     # 16h BRT — todos os dias (captura chuvas da tarde)
-  - cron: "0 15 * * 5,6,0" # 12h BRT — Sex, Sáb, Dom
-  - cron: "0 23 * * 5,6"   # 20h BRT — Sex e Sáb
-    
+  # Disparo via cron-job.org chamando workflow_dispatch (ver project_github_actions_cron_instabilidade
+  # em memória do usuário): schedule nativo do GitHub descartava ~80% dos ticks de cron.
+  # Horários atuais (configurados no cron-job.org, timezone America/Sao_Paulo):
+  #   06h BRT (todo dia), 16h BRT (todo dia), 12h BRT (Sex/Sáb/Dom), 20h BRT (Sex/Sáb)
+  # Ao alterar horários, atualize também lib/schedule.ts (usado na UI do site)
   workflow_dispatch:
     inputs:
       debug_model:
