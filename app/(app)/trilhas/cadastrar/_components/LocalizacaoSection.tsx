@@ -1,7 +1,7 @@
 import { IconRoute, IconMap2, IconExternalLink, IconDownload } from '@tabler/icons-react'
 import type { GeoResult } from '@/lib/geocoding'
 import { SectionCard, Field, inputStyle } from './ui'
-import { isWikiloc, wikilockGpxUrl } from './mapsUrl'
+import { wikilocLink, wikilockGpxUrl } from './mapsUrl'
 
 type SetStr = (v: string) => void
 
@@ -103,7 +103,7 @@ export default function LocalizacaoSection({
         </p>
 
         {/* Banner Wikiloc */}
-        {isWikiloc(mapsUrl) && (
+        {wikilocLink(mapsUrl) && (
           <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '14px 16px', marginTop: 8 }}>
             <p style={{ fontSize: 12, fontWeight: 700, color: '#92400e', margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: 6 }}>
               <IconMap2 size={14} />
@@ -119,7 +119,7 @@ export default function LocalizacaoSection({
             </ol>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <a
-                href={mapsUrl}
+                href={wikilocLink(mapsUrl)!}
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{
