@@ -60,6 +60,13 @@ export default function PerfilPage() {
   // Portal
   const [portalLoading, setPortalLoading] = useState(false)
 
+  // ?aba=alertas (link do rodapé do report por e-mail) abre direto na aba pedida.
+  useEffect(() => {
+    const aba = new URLSearchParams(window.location.search).get('aba')
+    const validas: Tab[] = ['conta', 'alertas', 'plano', 'integracoes', 'equipamento']
+    if (aba && (validas as string[]).includes(aba)) setTab(aba as Tab)
+  }, [])
+
   // ── Load profile ────────────────────────────────────────────────────────────
   useEffect(() => {
     async function load() {
