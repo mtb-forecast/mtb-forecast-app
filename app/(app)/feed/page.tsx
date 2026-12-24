@@ -1,9 +1,11 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
+import { Suspense } from 'react'
 import { IconSparkles, IconChevronRight, IconPinned } from '@tabler/icons-react'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import FeedEventCard from '@/components/FeedEventCard'
 import FeedLoadMore from './FeedLoadMore'
+import SuasTrilhasAgora, { SuasTrilhasAgoraSkeleton } from '@/components/SuasTrilhasAgora'
 import { getFeedContext, fetchFeedItems, brtDayRange } from '@/lib/feed'
 
 const TOPO_SVG = `
@@ -57,7 +59,7 @@ export default async function FeedPage() {
             Feed
           </h1>
           <p style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 12, color: 'rgba(154,160,147,.7)', marginTop: 8, marginBottom: 0 }}>
-            Atividade das suas trilhas favoritas e de quem você segue
+            Como estão suas trilhas e o que rola com quem você segue
           </p>
           <div style={{ height: 1, background: 'rgba(109,116,95,.25)', marginTop: 20 }} />
         </div>
@@ -65,6 +67,14 @@ export default async function FeedPage() {
 
       {/* ── Conteúdo ── */}
       <div style={{ padding: '24px 28px 48px', maxWidth: 760, margin: '0 auto' }}>
+
+        {/* ── Condição atual das favoritas (substitui o antigo /dashboard) ──
+            Sem favoritas e sem seguidos, o estado vazio do feed abaixo já convida. */}
+        {!semRelacionamentos && (
+          <Suspense fallback={trilhaIds.length ? <SuasTrilhasAgoraSkeleton /> : null}>
+            <SuasTrilhasAgora favTrilhaIds={trilhaIds} />
+          </Suspense>
+        )}
 
         {/* ── Fixado: integração com o Muse ── */}
         <Link href="/muse" style={{
