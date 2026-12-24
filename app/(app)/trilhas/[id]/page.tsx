@@ -200,91 +200,64 @@ export default async function TrilhaDetalhe({
 
         <div style={{ position: 'relative', zIndex: 1, maxWidth: 720, margin: '0 auto' }}>
 
-          {/* Nome + ações */}
+          {/* Local (eyebrow) + nome + ações */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-            <h1 style={{
-              fontFamily: 'var(--font-barlow-condensed)', fontSize: 'clamp(26px, 5vw, 40px)',
-              fontWeight: 800, textTransform: 'uppercase', color: '#F4F3EF',
-              lineHeight: 0.95, flex: 1, margin: 0,
-            }}>
-              {trilha.name}
-            </h1>
-            <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-              <TrilhaAcoes
-                trilhaId={id}
-                trilhaNome={trilha.name}
-                initialIsFavorito={isFavorito}
-                userId={userId}
-              />
-              <FavoritosTrigger trilhaId={id} trilhaNome={trilha.name} count={favoritosCount ?? 0} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{
+                fontFamily: 'var(--font-dm-mono)', fontSize: 11, letterSpacing: '1.2px',
+                textTransform: 'uppercase', color: '#9AA093', marginBottom: 8,
+              }}>
+                {formatLocalidade(trilha.localidades, trilha.regiao)}
+              </div>
+              <h1 style={{
+                fontFamily: 'var(--font-barlow-condensed)', fontSize: 'clamp(30px, 6vw, 44px)',
+                fontWeight: 800, textTransform: 'uppercase', color: '#F4F3EF',
+                lineHeight: 0.95, margin: 0,
+              }}>
+                {trilha.name}
+              </h1>
             </div>
+            <TrilhaAcoes
+              trilhaId={id}
+              trilhaNome={trilha.name}
+              initialIsFavorito={isFavorito}
+              userId={userId}
+            />
           </div>
 
-          {/* Tags */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 14 }}>
-            <span style={{
-              fontSize: 11, fontFamily: 'var(--font-dm-mono)', color: 'rgba(209,213,219,.75)',
-              background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.1)',
-              borderRadius: 999, padding: '3px 10px',
-            }}>
-              {trilha.trail_type === 'bikepark' ? 'Bike Park' : 'Natural'}
-            </span>
-            <span style={{
-              fontSize: 11, fontFamily: 'var(--font-dm-mono)', color: 'rgba(209,213,219,.75)',
-              background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.1)',
-              borderRadius: 999, padding: '3px 10px',
-            }}>
-              {formatLocalidade(trilha.localidades, trilha.regiao)}
-            </span>
-            {trilha.bioma && (
-              <span style={{
-                fontSize: 11, fontFamily: 'var(--font-dm-mono)', color: 'rgba(209,213,219,.75)',
-                background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.1)',
-                borderRadius: 999, padding: '3px 10px',
-              }}>
-                {trilha.bioma}
+          {/* Tipo, bioma e dados físicos numa linha só (sem pílulas) */}
+          <div style={{
+            display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 14px', marginTop: 12,
+            fontFamily: 'var(--font-dm-mono)', fontSize: 11.5, color: 'rgba(209,213,219,.8)',
+          }}>
+            <span>{trilha.trail_type === 'bikepark' ? 'Bike Park' : 'Trilha natural'}</span>
+            {trilha.bioma && <span>{trilha.bioma}</span>}
+            {isQuadrilatero && <span style={{ color: '#c4b5fd' }}>⛏ Quadrilátero Ferrífero</span>}
+            {trilha.desnivel_m != null && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <IconArrowsUpDown size={12} strokeWidth={2} color="#9AA093" />
+                {trilha.desnivel_m}m
               </span>
             )}
-            {isQuadrilatero && (
-              <span style={{
-                fontSize: 11, fontFamily: 'var(--font-dm-mono)', color: '#c4b5fd',
-                background: 'rgba(196,181,253,.1)', border: '1px solid rgba(196,181,253,.2)',
-                borderRadius: 999, padding: '3px 10px',
-              }}>
-                ⛏ Quadrilátero Ferrífero
+            {trilha.extensao_km != null && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <IconRoute size={12} strokeWidth={2} color="#9AA093" />
+                {trilha.extensao_km}km
+              </span>
+            )}
+            {clay != null && c?.texture_class && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <IconLayersSubtract size={12} strokeWidth={2} color="#9AA093" />
+                {c.texture_class} (arg {clay}%)
               </span>
             )}
           </div>
 
-          {/* Mantenedor */}
-          {trilha.mantenedor && (
-            <LogoMantenedor mantenedor={trilha.mantenedor} contexto="pagina" />
-          )}
-
-          {/* Dados físicos */}
-          {(trilha.desnivel_m != null || trilha.extensao_km != null || (clay != null && c?.texture_class)) && (
-            <div style={{
-              fontSize: 12, fontFamily: 'var(--font-dm-mono)', color: '#9AA093',
-              marginTop: 10, display: 'flex', gap: 16, flexWrap: 'wrap',
-            }}>
-              {trilha.desnivel_m != null && (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <IconArrowsUpDown size={12} strokeWidth={2} color="#9AA093" />
-                  {trilha.desnivel_m}m desnível
-                </span>
-              )}
-              {trilha.extensao_km != null && (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <IconRoute size={12} strokeWidth={2} color="#9AA093" />
-                  {trilha.extensao_km}km
-                </span>
-              )}
-              {clay != null && c?.texture_class && (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <IconLayersSubtract size={12} strokeWidth={2} color="#9AA093" />
-                  {c.texture_class} (arg {clay}%)
-                </span>
-              )}
+          {/* Mantenedor + quem favoritou, sem divisória */}
+          {(trilha.mantenedor || (favoritosCount ?? 0) > 0) && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 16px', marginTop: 10 }}>
+              {trilha.mantenedor && <LogoMantenedor mantenedor={trilha.mantenedor} contexto="pagina" />}
+              <FavoritosTrigger trilhaId={id} trilhaNome={trilha.name} count={favoritosCount ?? 0} />
             </div>
           )}
 

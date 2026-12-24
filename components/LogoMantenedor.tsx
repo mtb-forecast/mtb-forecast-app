@@ -59,8 +59,7 @@ function LogoMantenedorInner({ mantenedor, contexto }: Props) {
     const { site_url } = mantenedor
     return (
       <div style={{
-        display: 'flex', alignItems: 'center', gap: 8,
-        paddingTop: 12, borderTop: '0.5px solid #3a3f30',
+        display: 'inline-flex', alignItems: 'center', gap: 8,
         flexWrap: 'wrap',
       }}>
         {label}
