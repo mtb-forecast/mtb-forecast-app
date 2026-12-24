@@ -189,7 +189,7 @@ removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
   24/12/2026). Mudança de visual/regra de cor/ordem vale pra todos — não duplicar.
   `/trilhas` (24/12/2026) abre no estado do perfil (`profiles.regiao`) quando não há `?estado=`,
   mostra no hero uma tag de local (nome do estado por extenso), o resumo por cor (liberadas / com alerta / esperar, via `resumirTrilha`; tocar
-  filtra o grid) e usa chips de filtro `FiltroChip` (ícone + rótulo + valor, `<select>` nativo transparente por cima; busca em cima). `/trilhas` e mantenedor ordenam com `desempate="entrada"` (mantém o ranking por grip / nome
+  filtra o grid) e usa chips de filtro `FiltroChip` (ícone + rótulo + valor; com mouse abre popover próprio `position:fixed` com busca acima de 8 opções, no toque usa o `<select>` nativo transparente por cima; busca em cima). Pump tracks usam `PumpTrackCard` no mesmo padrão/grid do `CardTrilhaAgora` (brilho roxo, detalhes em `/pump-track/[id]`). `/trilhas` e mantenedor ordenam com `desempate="entrada"` (mantém o ranking por grip / nome
   dentro de cada cor); sem `onToggleFavorito` (visitante deslogado) a estrela some.
 - **Limite de 10 trilhas monitoradas (favoritas) por usuário, todos os planos (24/12/2026)**:
   `LIMITE_FAVORITAS` em `lib/limites.ts` + trigger `favoritos_limite` no banco (migration
@@ -460,14 +460,17 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
   o prompt do Muse usa — não renomear sem atualizar `app/muse/page.tsx`.
 - **Tamanho**: Gmail corta acima de ~102 KB. Estilos em classes no `<style>`; 25 trilhas ≈ 80 KB.
 - **Report ligado por padrão, com opt-out (24/12/2026)**: `receber_email` default true (todos
-  os perfis foram marcados true); o script envia a `receber_email=eq.true` com e-mail (quem não
-  tem favoritas é pulado). A aba Alertas do `/perfil` saiu: o report é o card
-  `_components/ReportEmailCard.tsx` dentro da aba Conta, com botão explícito "Desativar/Reativar
-  report por e-mail" que salva na hora e dias/janelas recolhidos (mínimo 1 de cada). O rodapé
-  do e-mail linka `/perfil?aba=report` (abre a Conta rolada até o card; `?aba=alertas` também).
-  O card do Muse fica em Integrações. E-mail é obrigatório no cadastro e `profiles.email` é
-  NOT NULL (migration `20261224130000_email_report_obrigatorio.sql`). Não remover o opt-out
-  (LGPD + reputação do domínio no Resend).
+  os perfis foram marcados true); o script envia a `receber_email=eq.true` com e-mail em TODA
+  rodada do pipeline (quem não tem favoritas é pulado). Não há mais escolha de dias/janelas:
+  `notif_dias`/`notif_horarios` ficam no banco mas não filtram. A aba Alertas do `/perfil` saiu:
+  o report é o card `_components/ReportEmailCard.tsx` na aba Conta, com o quadro "Quando chega"
+  (lido de `lib/schedule.ts` `REPORT_SCHEDULE`, que espelha o cron-job.org) e o botão
+  "Desativar/Reativar report por e-mail", que salva na hora. O rodapé do e-mail linka
+  `/perfil?aba=report` (abre a Conta rolada até o card). O Muse fica em Integrações; a página
+  `/muse` vive em `app/(app)/muse` (BackButton, hero escuro + cartões brancos). E-mail é
+  obrigatório no cadastro e `profiles.email` é NOT NULL (migration
+  `20261224130000_email_report_obrigatorio.sql`). Não remover o opt-out (LGPD + reputação do
+  domínio no Resend).
 - Teste: `--preview pasta/` (não envia) e `--somente email` (só esse destinatário).
 - O workflow `mtb-email.yml` faz checkout do `main`: mudança no e-mail só vale após o merge.
 

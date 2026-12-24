@@ -7,9 +7,8 @@ import {
 import { supabase, getClientUser } from '@/lib/supabase'
 import { Profile, Trilha } from '@/lib/types'
 import { PLANOS } from '@/lib/stripe-config'
-import { REPORT_SCHEDULE } from '@/lib/schedule'
 import EquipamentoTab from '@/components/EquipamentoTab'
-import { Tab, TrilhaCadastrada, DIAS_SEMANA, T, Spinner } from './_components/ui'
+import { Tab, TrilhaCadastrada, T, Spinner } from './_components/ui'
 import ContaTab from './_components/ContaTab'
 import ReportEmailCard from './_components/ReportEmailCard'
 import PlanoTab from './_components/PlanoTab'
@@ -43,10 +42,6 @@ export default function PerfilPage() {
   const [seguidores, setSeguidores] = useState<number | null>(null)
 
   // Preferências de dia/horário (do report por e-mail)
-  const [notifDias, setNotifDias] = useState<number[]>(DIAS_SEMANA.map(d => d.value))
-  const [notifHorarios, setNotifHorarios] = useState<string[]>(REPORT_SCHEDULE.map(s => s.hora))
-  const [alertsSaving, setAlertsSaving] = useState(false)
-  const [alertsSaved, setAlertsSaved] = useState(false)
   // Report por e-mail: ligado por padrão para todos; o usuário pode desligar (opt-out).
   const [receberEmail, setReceberEmail] = useState(true)
   const [emailToggleSaving, setEmailToggleSaving] = useState(false)
@@ -98,8 +93,6 @@ export default function PerfilPage() {
         setFacebook(p.facebook || '')
         setStravaId(p.strava_id || '')
         setReceberEmail(p.receber_email ?? true)
-        setNotifDias(p.notif_dias ?? DIAS_SEMANA.map(d => d.value))
-        setNotifHorarios(p.notif_horarios ?? REPORT_SCHEDULE.map(s => s.hora))
         setAvatarUrl(p.avatar_url || null)
       }
       const [{ data: minhas }, { data: favIds }, { count: nSeguidores }] = await Promise.all([
@@ -138,10 +131,6 @@ export default function PerfilPage() {
     facebook !== (profile.facebook || '') ||
     stravaId !== (profile.strava_id || '')
   ))
-  const isAlertasDirty = !!(profile && (
-    JSON.stringify([...notifDias].sort()) !== JSON.stringify([...(profile.notif_dias ?? DIAS_SEMANA.map(d => d.value))].sort()) ||
-    JSON.stringify([...notifHorarios].sort()) !== JSON.stringify([...(profile.notif_horarios ?? REPORT_SCHEDULE.map(s => s.hora))].sort())
-  ))
 
   // ── Actions ─────────────────────────────────────────────────────────────────
   async function handleSave() {
@@ -175,14 +164,6 @@ export default function PerfilPage() {
     }
   }
 
-  function handleToggleDia(dia: number) {
-    setNotifDias(notifDias.includes(dia) ? notifDias.filter(d => d !== dia) : [...notifDias, dia].sort())
-  }
-
-  function handleToggleHorario(hora: string) {
-    setNotifHorarios(notifHorarios.includes(hora) ? notifHorarios.filter(h => h !== hora) : [...notifHorarios, hora])
-  }
-
   // Ligar/desligar o report salva na hora (não espera o botão de preferências).
   async function handleReceberEmail(v: boolean) {
     if (!profile || emailToggleSaving) return
@@ -195,23 +176,6 @@ export default function PerfilPage() {
     if (!error) {
       setReceberEmail(v)
       setProfile(prev => prev ? { ...prev, receber_email: v } : prev)
-    }
-  }
-
-  async function handleSaveAlertas() {
-    if (!profile) return
-    // Com o report ligado, precisa sobrar pelo menos um dia e uma janela.
-    if (notifDias.length === 0 || notifHorarios.length === 0) return
-    setAlertsSaving(true)
-    const { error } = await supabase.from('profiles').update({
-      notif_dias: notifDias,
-      notif_horarios: notifHorarios,
-    }).eq('id', profile.id)
-    setAlertsSaving(false)
-    if (!error) {
-      setProfile(prev => prev ? { ...prev, notif_dias: notifDias, notif_horarios: notifHorarios } : prev)
-      setAlertsSaved(true)
-      setTimeout(() => setAlertsSaved(false), 2200)
     }
   }
 
@@ -255,7 +219,7 @@ export default function PerfilPage() {
   const tabContent: Record<Tab, React.ReactNode> = {
     conta: (
       <ContaTab profile={profile} nome={nome} setNome={setNome} apelido={apelido} setApelido={setApelido} dataNascimento={dataNascimento} setDataNascimento={setDataNascimento} cidade={cidade} setCidade={setCidade} telefone={telefone} setTelefone={setTelefone} telefoneWhatsapp={telefoneWhatsapp} setTelefoneWhatsapp={setTelefoneWhatsapp} regiao={regiao} setRegiao={setRegiao} instagram={instagram} setInstagram={setInstagram} facebook={facebook} setFacebook={setFacebook} stravaId={stravaId} setStravaId={setStravaId} formError={formError} saving={saving} saveOk={saveOk} handleSave={handleSave} trilhasFavoritas={trilhasFavoritas} minhasTrilhas={minhasTrilhas}
-        reportEmail={<ReportEmailCard email={profile?.email ?? ''} receberEmail={receberEmail} emailToggleSaving={emailToggleSaving} handleReceberEmail={handleReceberEmail} alertsSaving={alertsSaving} alertsSaved={alertsSaved} notifDias={notifDias} notifHorarios={notifHorarios} handleToggleDia={handleToggleDia} handleToggleHorario={handleToggleHorario} handleSaveAlertas={handleSaveAlertas} isAlertasDirty={isAlertasDirty} />} />
+        reportEmail={<ReportEmailCard email={profile?.email ?? ''} receberEmail={receberEmail} emailToggleSaving={emailToggleSaving} handleReceberEmail={handleReceberEmail} />} />
     ),
     plano: <PlanoTab isPago={isPago} plano={plano} handlePortal={handlePortal} portalLoading={portalLoading} />,
     integracoes: <IntegracoesTab />,

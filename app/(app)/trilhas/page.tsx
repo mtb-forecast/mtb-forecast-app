@@ -1,6 +1,6 @@
 ﻿'use client'
 
-import { useEffect, useState, useCallback, useMemo, Suspense } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { supabase, getClientUser } from '@/lib/supabase'
@@ -11,12 +11,12 @@ import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
 import { condicoesArray } from '@/lib/display'
 import GridTrilhasAgora from '@/components/GridTrilhasAgora'
 import AvisoLimiteFavoritas from '@/components/AvisoLimiteFavoritas'
-import { resumirTrilha, type Tom } from '@/components/CardTrilhaAgora'
+import { resumirTrilha, CardTrilhaEstilos, type Tom } from '@/components/CardTrilhaAgora'
 import PumpTrackCard from '@/components/PumpTrackCard'
 import {
   IconChevronDown, IconSearch, IconRoute, IconShieldCheck,
   IconMap2, IconStar, IconMessageStar, IconPlus, IconX,
-  IconMapPin, IconBuilding, IconTrees, IconTool, type Icon as TablerIcon,
+  IconMapPin, IconBuilding, IconTrees, IconTool, IconCheck, type Icon as TablerIcon,
 } from '@tabler/icons-react'
 import { SIGLA_PARA_ESTADO_NOME } from '@/lib/geocoding'
 
@@ -328,6 +328,10 @@ function TrilhasContent() {
         .trilhas-chip:hover { border-color: rgba(0,0,0,.22) !important; box-shadow: 0 2px 8px rgba(0,0,0,.07) !important; }
         .trilhas-chip[data-ativo="1"]:hover { border-color: #1A1D18 !important; }
         .trilhas-chip:focus-within { box-shadow: 0 0 0 3px rgba(109,116,95,.25) !important; }
+        .trilhas-pop-item:hover { background: #F2F3EE !important; }
+        .trilhas-pop-item[aria-selected="true"]:hover { background: rgba(109,116,95,.16) !important; }
+        @keyframes trilhasPop { from { opacity: 0; transform: translateY(-4px) } to { opacity: 1; transform: none } }
+        .trilhas-pop { animation: trilhasPop .12s ease-out; }
         .trilhas-cadastrar { transition: background .15s, transform .15s; }
         .trilhas-cadastrar:hover { background: #FFFFFF !important; transform: translateY(-1px); }
         @media (max-width: 640px) { .trilhas-cadastrar-txt { display: none; } }
@@ -475,20 +479,18 @@ function TrilhasContent() {
               value={estadoSelecionado} onChange={handleEstadoChange}
               texto={estadoSelecionado ? (SIGLA_PARA_ESTADO_NOME[estadoSelecionado] ?? estadoSelecionado) : 'Escolher'}
               ativo={!!estadoSelecionado}
-            >
-              <option value="">Escolher estado</option>
-              {estados.map(e => <option key={e} value={e}>{SIGLA_PARA_ESTADO_NOME[e] ? `${SIGLA_PARA_ESTADO_NOME[e]} (${e})` : e}</option>)}
-            </FiltroChip>
+              vazio="Escolher estado"
+              opcoes={estados.map(e => ({ value: e, label: SIGLA_PARA_ESTADO_NOME[e] ? `${SIGLA_PARA_ESTADO_NOME[e]} (${e})` : e }))}
+            />
 
             {estadoSelecionado && cidades.length > 0 && (
               <FiltroChip
                 Icon={IconBuilding} rotulo="Cidade" ariaLabel="Cidade"
                 value={cidadeSelecionada} onChange={setCidadeSelecionada}
                 texto={cidadeSelecionada || 'Todas'} ativo={!!cidadeSelecionada}
-              >
-                <option value="">Todas as cidades</option>
-                {cidades.map(c => <option key={c} value={c}>{c}</option>)}
-              </FiltroChip>
+                vazio="Todas as cidades"
+                opcoes={cidades.map(c => ({ value: c, label: c }))}
+              />
             )}
 
             {cidadeSelecionada && localidadesOpts.length > 0 && (
@@ -496,10 +498,9 @@ function TrilhasContent() {
                 Icon={IconTrees} rotulo="Local" ariaLabel="Localidade"
                 value={localidadeSelecionada} onChange={setLocalidadeSelecionada}
                 texto={localidadeSelecionada || 'Todos'} ativo={!!localidadeSelecionada}
-              >
-                <option value="">Todas as localidades</option>
-                {localidadesOpts.map(l => <option key={l} value={l}>{l}</option>)}
-              </FiltroChip>
+                vazio="Todas as localidades"
+                opcoes={localidadesOpts.map(l => ({ value: l, label: l }))}
+              />
             )}
 
             {/* Mantenedor / Bike Park — navega pra página do mantenedor */}
@@ -508,13 +509,11 @@ function TrilhasContent() {
                 Icon={IconTool} rotulo="Mantenedor" ariaLabel="Mantenedores e Bike Parks"
                 value="" onChange={v => { if (v) router.push(`/mantenedores/${v}`) }}
                 texto="Bike parks e grupos" ativo={false}
-              >
-                <option value="">Mantenedores / Bike Park</option>
-                {mantenedoresList.map(m => {
-                  const label = [m.nome_primario || m.nome, m.nome_secundario].filter(Boolean).join(' ')
-                  return <option key={m.id} value={m.id}>{label}</option>
-                })}
-              </FiltroChip>
+                rotuloNativo="Mantenedores / Bike Park"
+                opcoes={mantenedoresList.map(m => ({
+                  value: m.id, label: [m.nome_primario || m.nome, m.nome_secundario].filter(Boolean).join(' '),
+                }))}
+              />
             )}
           </div>
         </div>
@@ -700,9 +699,13 @@ function TrilhasContent() {
                     {pumptracks.length} local{pumptracks.length !== 1 ? 'is' : ''}
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {/* Mesmo grid e card do padrão das trilhas (CardTrilhaAgora) */}
+                <CardTrilhaEstilos />
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
                   {pumptracks.map(pt => (
-                    <PumpTrackCard key={pt.id} pt={pt} />
+                    <div key={pt.id} className="sta-cel" style={{ display: 'flex' }}>
+                      <PumpTrackCard pt={pt} />
+                    </div>
                   ))}
                 </div>
               </div>
@@ -722,9 +725,25 @@ export default function TrilhasPage() {
   )
 }
 
-// Chip de filtro: visual próprio (ícone + rótulo + valor) com o <select> nativo
-// transparente por cima — o toque abre o seletor do sistema no celular.
-function FiltroChip({ Icon, rotulo, texto, ativo, value, onChange, ariaLabel, children }: {
+// Chip de filtro: visual próprio (ícone + rótulo + valor). No toque (celular) o
+// <select> nativo fica transparente por cima e abre o seletor do sistema; com mouse
+// (desktop) abre um popover no mesmo estilo, com busca quando a lista é longa.
+// O popover é position:fixed para não ser cortado pelo trilho com overflow-x.
+type OpcaoFiltro = { value: string; label: string }
+
+function useMouseFino() {
+  const [fino, setFino] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia('(hover: hover) and (pointer: fine)')
+    const atualizar = () => setFino(mq.matches)
+    atualizar()
+    mq.addEventListener('change', atualizar)
+    return () => mq.removeEventListener('change', atualizar)
+  }, [])
+  return fino
+}
+
+function FiltroChip({ Icon, rotulo, texto, ativo, value, onChange, ariaLabel, opcoes, vazio, rotuloNativo }: {
   Icon: TablerIcon
   rotulo: string
   texto: string
@@ -732,17 +751,71 @@ function FiltroChip({ Icon, rotulo, texto, ativo, value, onChange, ariaLabel, ch
   value: string
   onChange: (v: string) => void
   ariaLabel: string
-  children: React.ReactNode
+  opcoes: OpcaoFiltro[]
+  /** Opção "todas" (valor vazio). Sem ela, a lista só tem as opções (ex.: mantenedor). */
+  vazio?: string
+  /** Texto da opção vazia no select nativo quando não há `vazio` selecionável. */
+  rotuloNativo?: string
 }) {
+  const mouse = useMouseFino()
+  const chipRef = useRef<HTMLDivElement>(null)
+  const painelRef = useRef<HTMLDivElement>(null)
+  const [aberto, setAberto] = useState(false)
+  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null)
+  const [busca, setBusca] = useState('')
+  const comBusca = opcoes.length > 8
+
+  const lista = useMemo(() => {
+    const todas = vazio ? [{ value: '', label: vazio }, ...opcoes] : opcoes
+    const q = busca.trim().toLowerCase()
+    return q ? todas.filter(o => o.value === '' || o.label.toLowerCase().includes(q)) : todas
+  }, [opcoes, vazio, busca])
+
+  function abrir() {
+    const r = chipRef.current?.getBoundingClientRect()
+    if (!r) return
+    const width = Math.min(Math.max(r.width, 240), 320)
+    const left = Math.max(12, Math.min(r.left, window.innerWidth - width - 12))
+    setPos({ top: r.bottom + 6, left, width })
+    setBusca('')
+    setAberto(true)
+  }
+  function escolher(v: string) {
+    setAberto(false)
+    if (v !== value) onChange(v)
+  }
+
+  // Fecha com clique fora, Esc, scroll da página ou resize.
+  useEffect(() => {
+    if (!aberto) return
+    const fora = (e: MouseEvent) => {
+      const alvo = e.target as Node
+      if (!painelRef.current?.contains(alvo) && !chipRef.current?.contains(alvo)) setAberto(false)
+    }
+    const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') setAberto(false) }
+    const fechar = (e: Event) => { if (!painelRef.current?.contains(e.target as Node)) setAberto(false) }
+    document.addEventListener('mousedown', fora)
+    document.addEventListener('keydown', tecla)
+    window.addEventListener('scroll', fechar, true)
+    window.addEventListener('resize', fechar)
+    return () => {
+      document.removeEventListener('mousedown', fora)
+      document.removeEventListener('keydown', tecla)
+      window.removeEventListener('scroll', fechar, true)
+      window.removeEventListener('resize', fechar)
+    }
+  }, [aberto])
+
   return (
     <div
+      ref={chipRef}
       className="trilhas-chip"
       data-ativo={ativo ? '1' : '0'}
       style={{
         position: 'relative', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 9,
         height: 44, padding: '0 12px 0 6px', borderRadius: 14, boxSizing: 'border-box', maxWidth: 260,
         background: ativo ? '#1A1D18' : '#FFFFFF',
-        border: `1px solid ${ativo ? '#1A1D18' : 'rgba(0,0,0,.09)'}`,
+        border: `1px solid ${ativo ? '#1A1D18' : aberto ? 'rgba(109,116,95,.55)' : 'rgba(0,0,0,.09)'}`,
         boxShadow: ativo ? '0 4px 12px rgba(20,22,18,.18)' : '0 1px 4px rgba(0,0,0,.04)',
       }}
     >
@@ -756,8 +829,7 @@ function FiltroChip({ Icon, rotulo, texto, ativo, value, onChange, ariaLabel, ch
       </span>
       <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, lineHeight: 1.15 }}>
         <span style={{
-          fontFamily: 'var(--font-dm-mono)', fontSize: 9, letterSpacing: '1px', textTransform: 'uppercase',
-          color: '#9AA093',
+          fontFamily: 'var(--font-dm-mono)', fontSize: 9, letterSpacing: '1px', textTransform: 'uppercase', color: '#9AA093',
         }}>
           {rotulo}
         </span>
@@ -768,20 +840,102 @@ function FiltroChip({ Icon, rotulo, texto, ativo, value, onChange, ariaLabel, ch
           {texto}
         </span>
       </span>
-      <span style={{ display: 'inline-flex', flexShrink: 0, color: '#9AA093', marginLeft: 2 }}>
+      <span style={{
+        display: 'inline-flex', flexShrink: 0, color: '#9AA093', marginLeft: 2,
+        transform: aberto ? 'rotate(180deg)' : 'none', transition: 'transform .15s',
+      }}>
         <IconChevronDown size={14} />
       </span>
-      <select
-        value={value}
-        onChange={e => onChange(e.target.value)}
-        aria-label={ariaLabel}
-        style={{
-          position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0,
-          cursor: 'pointer', appearance: 'none', WebkitAppearance: 'none', border: 0, fontSize: 16,
-        }}
-      >
-        {children}
-      </select>
+
+      {mouse ? (
+        <button
+          type="button"
+          aria-label={ariaLabel}
+          aria-haspopup="listbox"
+          aria-expanded={aberto}
+          onClick={() => (aberto ? setAberto(false) : abrir())}
+          style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', border: 0, background: 'none' }}
+        />
+      ) : (
+        <select
+          value={value}
+          onChange={e => onChange(e.target.value)}
+          aria-label={ariaLabel}
+          style={{
+            position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0,
+            cursor: 'pointer', appearance: 'none', WebkitAppearance: 'none', border: 0, fontSize: 16,
+          }}
+        >
+          <option value="">{vazio ?? rotuloNativo ?? rotulo}</option>
+          {opcoes.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      )}
+
+      {aberto && pos && (
+        <div
+          ref={painelRef}
+          role="listbox"
+          aria-label={ariaLabel}
+          className="trilhas-pop"
+          style={{
+            position: 'fixed', top: pos.top, left: pos.left, width: pos.width, zIndex: 60,
+            background: '#FFFFFF', borderRadius: 14, border: '1px solid rgba(0,0,0,.08)',
+            boxShadow: '0 12px 32px rgba(20,22,18,.16), 0 2px 6px rgba(20,22,18,.06)',
+            overflow: 'hidden', display: 'flex', flexDirection: 'column',
+          }}
+        >
+          {comBusca && (
+            <div style={{ position: 'relative', padding: 8, borderBottom: '1px solid rgba(0,0,0,.06)' }}>
+              <IconSearch size={14} style={{ position: 'absolute', left: 19, top: '50%', transform: 'translateY(-50%)', color: '#9AA093', pointerEvents: 'none' }} />
+              <input
+                autoFocus
+                value={busca}
+                onChange={e => setBusca(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') {
+                    const primeira = lista.find(o => o.value !== '') ?? lista[0]
+                    if (primeira) escolher(primeira.value)
+                  }
+                }}
+                placeholder={`Buscar ${rotulo.toLowerCase()}…`}
+                style={{
+                  width: '100%', boxSizing: 'border-box', height: 34, padding: '0 10px 0 30px',
+                  borderRadius: 9, border: '1px solid rgba(0,0,0,.09)', background: '#F8F9F5',
+                  fontSize: 13, color: '#1A1D18', outline: 'none',
+                }}
+              />
+            </div>
+          )}
+          <div style={{ maxHeight: 300, overflowY: 'auto', padding: 6 }}>
+            {lista.map(o => {
+              const sel = o.value === value && (o.value !== '' || !!vazio)
+              return (
+                <button
+                  key={o.value || '__vazio'}
+                  type="button"
+                  role="option"
+                  aria-selected={sel}
+                  onClick={() => escolher(o.value)}
+                  className="trilhas-pop-item"
+                  style={{
+                    width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+                    textAlign: 'left', border: 0, borderRadius: 9, padding: '9px 10px', cursor: 'pointer',
+                    background: sel ? 'rgba(109,116,95,.12)' : 'transparent',
+                    fontSize: 13, fontWeight: sel ? 700 : 500,
+                    color: o.value === '' ? '#6B7066' : '#1A1D18',
+                  }}
+                >
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{o.label}</span>
+                  {sel && <span style={{ display: 'inline-flex', color: '#6d745f', flexShrink: 0 }}><IconCheck size={15} /></span>}
+                </button>
+              )
+            })}
+            {lista.length === 0 && (
+              <div style={{ padding: '12px 10px', fontSize: 12, color: '#9AA093' }}>Nada encontrado</div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

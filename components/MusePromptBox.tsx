@@ -18,8 +18,9 @@ export default function MusePromptBox({ prompt }: { prompt: string }) {
 
   return (
     <div style={{
-      background: '#171914', border: '1px solid rgba(109,116,95,.28)',
-      borderRadius: 16, padding: 24, position: 'relative',
+      background: '#1A1D18', border: '1px solid #1A1D18',
+      borderRadius: 18, padding: '20px 20px 22px', position: 'relative',
+      boxShadow: '0 2px 10px rgba(0,0,0,.08)',
     }}>
       <button
         type="button"

@@ -38,13 +38,11 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "https://eydlkvrjopffyqpdstzh.supabase.
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_SERVICE_KEY")
 SEND_SECRET  = os.getenv("SEND_EMAIL_SECRET")
 APP_URL      = "https://www.mtbforecaster.com.br"
-PREFS_URL    = f"{APP_URL}/perfil?aba=report"  # rodapé: dias/horários ou desativar o report
+PREFS_URL    = f"{APP_URL}/perfil?aba=report"  # rodapé: desativar o report
 BRT          = timezone(timedelta(hours=-3))
 
 # Janelas fixas de envio do pipeline (ver lib/schedule.ts / mtb-forecast-workflow.yml)
-_JANELAS = (6, 12, 16, 20)
-_TODOS_DIAS     = [0, 1, 2, 3, 4, 5, 6]
-_TODAS_JANELAS  = ["06h", "12h", "16h", "20h"]
+_JANELAS = (6, 12)
 
 # Espelha lib/display.ts DISPLAY_THR
 _RAJADA_ALERTA = {"aberta": 25, "fechada": 30}
@@ -66,11 +64,8 @@ def _janela_atual(agora: datetime) -> str:
     mais_proxima = min(_JANELAS, key=lambda h: abs(h - agora.hour))
     return f"{mais_proxima:02d}h"
 
-
-def _usuario_quer_receber_agora(u: dict, weekday_atual: int, janela_atual: str) -> bool:
-    dias      = u.get("notif_dias") or _TODOS_DIAS
-    horarios  = u.get("notif_horarios") or _TODAS_JANELAS
-    return weekday_atual in dias and janela_atual in horarios
+# Desde 24/12/2026 não há mais escolha de dias/janelas: quem tem o report ligado recebe em
+# toda rodada do pipeline. notif_dias/notif_horarios ficam no banco, mas não filtram mais.
 
 # ─── Regras de exibição (espelham o app) ──────────────────────────────────────
 
@@ -281,7 +276,7 @@ def _get(path: str) -> list:
 def _buscar_usuarios() -> list:
     return _get(
         "profiles"
-        "?select=id,email,apelido,nome,regiao,notif_dias,notif_horarios"
+        "?select=id,email,apelido,nome,regiao"
         "&email=not.is.null&receber_email=eq.true"
     )  # ligado por padrão (default true); o usuário pode desligar no /perfil
 
@@ -459,7 +454,7 @@ def _gerar_texto(apelido: str, fichas: list, data_hora: str) -> str:
         ]
     linhas += [
         f"App: {APP_URL}",
-        f"Escolher dias e horários ou desativar o report: {PREFS_URL}",
+        f"Para desativar o report: {PREFS_URL}",
     ]
     return "\n".join(linhas)
 
@@ -586,7 +581,7 @@ def _gerar_html(apelido: str, fichas: list, data_hora: str) -> str:
 </td></tr>
 <tr><td style="background:#141612;border-radius:0 0 18px 18px;padding:14px 20px;text-align:center">
 <div class="m" style="font-size:11px;color:#9AA093">mtbforecaster.com.br</div>
-<div style="font-size:11px;margin-top:6px"><a href="{PREFS_URL}" style="color:#C9CDC4;text-decoration:underline">Escolher dias e horários ou desativar o report</a></div>
+<div style="font-size:11px;margin-top:6px"><a href="{PREFS_URL}" style="color:#C9CDC4;text-decoration:underline">Desativar o report por e-mail</a></div>
 </td></tr>
 </table></td></tr></table>
 </body></html>"""
@@ -647,7 +642,6 @@ def main() -> None:
         return
 
     agora         = datetime.now(BRT)
-    weekday_atual = agora.weekday()
     janela_atual  = _janela_atual(agora)
     print(f"\n[MTB Email] {agora:%d-%m-%Y %H:%M} — janela {janela_atual} — iniciando...")
 
@@ -671,9 +665,6 @@ def main() -> None:
         uid   = u.get("id")
         email = u.get("email")
         if not uid or not email:
-            continue
-        if not args.somente and not _usuario_quer_receber_agora(u, weekday_atual, janela_atual):
-            print(f"  {email}: fora da preferência de dia/horário — pulando")
             continue
 
         apelido = u.get("apelido") or u.get("nome") or email.split("@")[0]
