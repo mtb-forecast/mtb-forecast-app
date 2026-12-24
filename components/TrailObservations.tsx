@@ -7,6 +7,8 @@ import { favoritarTrilha } from '@/lib/favoritos'
 import { Observacao } from '@/lib/types'
 import FavoritoButton from '@/components/FavoritoButton'
 import { STATUS_TRILHA_OPTIONS, STATUS_TRILHA_MAX_SELECAO, statusTrilhaLabel } from '@/lib/statusTrilha'
+import { CARD, SEC } from '@/components/condicao/helpers'
+import { IconPencil } from '@tabler/icons-react'
 
 type Props = {
   trilhaId: string
@@ -126,6 +128,8 @@ export default function TrailObservations({ trilhaId, veredictoAtual, isOwner }:
   const [publishing, setPublishing] = useState(false)
   const [publishSuccess, setPublishSuccess] = useState(false)
   const [publishError, setPublishError] = useState<string | null>(null)
+  // Formulário recolhido atrás do botão "Avaliar a trilha" — a lista vem primeiro.
+  const [formAberto, setFormAberto] = useState(false)
 
 
   const load = useCallback(async () => {
@@ -198,6 +202,7 @@ export default function TrailObservations({ trilhaId, veredictoAtual, isOwner }:
       setTexto('')
       setCondicaoEncontrada(null)
       setStatusTrilha([])
+      setFormAberto(false)
       setPublishSuccess(true)
       setTimeout(() => setPublishSuccess(false), 3000)
     }
@@ -212,11 +217,11 @@ export default function TrailObservations({ trilhaId, veredictoAtual, isOwner }:
   if (loading) return null
 
   return (
-    <div style={{ background: '#fff', border: '0.5px solid #e5e5e5', borderRadius: 8, padding: 20, marginBottom: 12 }}>
+    <section style={{ ...CARD, padding: '16px 18px 18px', marginBottom: 12 }}>
 
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-        <p style={{ fontSize: 11, fontWeight: 500, letterSpacing: '1.5px', color: '#888', textTransform: 'uppercase', margin: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+        <p style={{ ...SEC, margin: 0 }}>
           Avaliações dos riders
         </p>
         {media && (
@@ -252,7 +257,7 @@ export default function TrailObservations({ trilhaId, veredictoAtual, isOwner }:
                 }} />
 
                 {/* Card */}
-                <div style={{ background: '#f4f5f0', borderRadius: 6, padding: '10px 12px' }}>
+                <div style={{ background: '#F8F9F5', border: '1px solid rgba(0,0,0,.05)', borderRadius: 12, padding: '10px 12px' }}>
 
                   {/* Top row: avatar + name + stars */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
@@ -286,7 +291,7 @@ export default function TrailObservations({ trilhaId, veredictoAtual, isOwner }:
                       })}
                     </div>
                   )}
-                  <p style={{ fontSize: 12, color: '#444', lineHeight: 1.5, marginBottom: 6 }}>{obs.texto}</p>
+                  <p style={{ fontSize: 13, color: '#2A2E25', lineHeight: 1.5, marginBottom: 6 }}>{obs.texto}</p>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 11, color: '#aaa' }}>{formatDate(obs.created_at)}</span>
                     {vBadge && obs.veredicto_sistema && (
@@ -308,8 +313,14 @@ export default function TrailObservations({ trilhaId, veredictoAtual, isOwner }:
         </p>
       )}
 
+      {publishSuccess && (
+        <div style={{ background: '#dcfce7', border: '1px solid #86efac', color: '#166534', borderRadius: 10, padding: '8px 12px', marginTop: 12, fontSize: 12 }}>
+          Avaliação publicada!
+        </div>
+      )}
+
       {/* Form area */}
-      <div style={{ borderTop: '1px solid #f0f0f0', marginTop: 16, paddingTop: 16 }}>
+      <div style={{ borderTop: '1px solid rgba(0,0,0,.06)', marginTop: 14, paddingTop: 14 }}>
         {!podeComentar ? (
           <>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -333,9 +344,22 @@ export default function TrailObservations({ trilhaId, veredictoAtual, isOwner }:
               </p>
             )}
           </>
+        ) : !formAberto ? (
+          <button
+            type="button"
+            onClick={() => setFormAberto(true)}
+            style={{
+              width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 7,
+              background: '#1A1D18', color: '#F4F3EF', border: 'none', borderRadius: 12,
+              padding: '11px 16px', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+            }}
+          >
+            <span style={{ display: 'inline-flex' }}><IconPencil size={15} /></span>
+            Avaliar a trilha
+          </button>
         ) : (
           <>
-            <p style={{ fontSize: 11, fontWeight: 500, letterSpacing: '1.5px', color: '#888', textTransform: 'uppercase', marginBottom: 8 }}>
+            <p style={{ ...SEC, marginBottom: 8 }}>
               Condição da trilha
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
@@ -356,7 +380,7 @@ export default function TrailObservations({ trilhaId, veredictoAtual, isOwner }:
               ))}
             </div>
 
-            <p style={{ fontSize: 11, fontWeight: 500, letterSpacing: '1.5px', color: '#888', textTransform: 'uppercase', marginBottom: 8 }}>
+            <p style={{ ...SEC, marginBottom: 8 }}>
               Status da trilha <span style={{ textTransform: 'none', fontWeight: 400, letterSpacing: 0 }}>(opcional, até 2)</span>
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
@@ -384,15 +408,9 @@ export default function TrailObservations({ trilhaId, veredictoAtual, isOwner }:
               })}
             </div>
 
-            <p style={{ fontSize: 11, fontWeight: 500, letterSpacing: '1.5px', color: '#888', textTransform: 'uppercase', marginBottom: 8 }}>
+            <p style={{ ...SEC, marginBottom: 8 }}>
               Sua experiência
             </p>
-
-            {publishSuccess && (
-              <div style={{ background: '#dcfce7', border: '1px solid #86efac', color: '#166534', borderRadius: 4, padding: '8px 12px', marginBottom: 12, fontSize: 12 }}>
-                Avaliação publicada!
-              </div>
-            )}
 
             {publishError && (
               <div style={{ background: '#fee2e2', border: '1px solid #fca5a5', color: '#991b1b', borderRadius: 4, padding: '8px 12px', marginBottom: 12, fontSize: 12 }}>
@@ -410,7 +428,7 @@ export default function TrailObservations({ trilhaId, veredictoAtual, isOwner }:
                 placeholder="Como estava a trilha hoje? Ex: Solo perfeito na descida principal, rock garden ainda úmido na entrada..."
                 className="obs-textarea"
                 style={{
-                  width: '100%', border: '1px solid #e5e5e5', borderRadius: 4,
+                  width: '100%', border: '1px solid #e5e5e5', borderRadius: 10,
                   padding: '10px 12px', fontSize: 13, minHeight: 72,
                   resize: 'none', fontFamily: 'inherit', boxSizing: 'border-box',
                   outline: 'none', color: '#2a2e25',
@@ -423,13 +441,20 @@ export default function TrailObservations({ trilhaId, veredictoAtual, isOwner }:
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', marginTop: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 14, marginTop: 10 }}>
+              <button
+                type="button"
+                onClick={() => setFormAberto(false)}
+                style={{ background: 'none', border: 'none', padding: 0, fontSize: 13, color: '#6B7066', cursor: 'pointer' }}
+              >
+                Cancelar
+              </button>
               <button
                 onClick={handlePublish}
                 disabled={!canPublish || publishing}
                 style={{
-                  background: '#6d745f', color: '#fff',
-                  border: 'none', borderRadius: 4,
+                  background: '#1A1D18', color: '#F4F3EF',
+                  border: 'none', borderRadius: 10,
                   padding: '8px 18px', fontSize: 13, fontWeight: 500,
                   cursor: canPublish && !publishing ? 'pointer' : 'not-allowed',
                   opacity: canPublish && !publishing ? 1 : 0.5,
@@ -442,6 +467,6 @@ export default function TrailObservations({ trilhaId, veredictoAtual, isOwner }:
           </>
         )}
       </div>
-    </div>
+    </section>
   )
 }

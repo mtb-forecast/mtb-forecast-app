@@ -87,9 +87,6 @@ input, select, textarea, button { font-family: inherit; }
   /* Mapa menor */
   .trilha-mapa-iframe { height: 180px !important; }
 
-  /* Próximos 3 dias: stack vertical */
-  .fds-grid { grid-template-columns: 1fr !important; }
-
   /* Avaliações */
   .obs-textarea        { min-height: 60px !important; }
   .star-selector-star  { font-size: 20px !important; }

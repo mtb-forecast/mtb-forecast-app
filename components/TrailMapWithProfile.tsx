@@ -415,9 +415,9 @@ export default function TrailMapWithProfile({
           padding: '10px 16px', borderTop: '1px solid rgba(0,0,0,.07)',
           display: 'flex', gap: 16, justifyContent: 'center', background: '#FAFAF8',
         }}>
-          <Stat label="Desnível" value={desnivel_m != null ? `${Math.round(desnivel_m)}m` : '—'} />
-          <Stat label="Distância" value={extensao_km != null ? `${extensao_km}km` : '—'} />
-          <Stat label="Alt. máx." value={altitude_m != null ? `${altitude_m}m` : '—'} />
+          {desnivel_m != null && <Stat label="Desnível" value={`${Math.round(desnivel_m)}m`} />}
+          {extensao_km != null && <Stat label="Distância" value={`${extensao_km}km`} />}
+          {altitude_m != null && <Stat label="Alt. máx." value={`${altitude_m}m`} />}
         </div>
       )}
     </div>

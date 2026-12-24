@@ -13,24 +13,10 @@ export function nowMinBRT(): number {
   return h * 60 + m
 }
 
-export function verdictBadge(v: string): { bg: string; color: string } {
-  if (v.trim() === 'DROP LIBERADO') return { bg: '#DCFCE7', color: '#15803D' }
-  if (v.includes('MELHOR ESPERAR')) return { bg: '#FEE2E2', color: '#B91C1C' }
-  return { bg: '#FEF9C3', color: '#A16207' }
-}
-
 export function verdictBorderColor(v: string): string {
   if (v.trim() === 'DROP LIBERADO') return '#22C55E'
   if (v.includes('MELHOR ESPERAR')) return '#EF4444'
   return '#F59E0B'
-}
-
-export function aderenciaBadge(a: string): { bg: string; color: string } {
-  if (a === 'SECO')                  return { bg: '#FEF9C3', color: '#A16207' }   // amarelo
-  if (a === 'GRIP PERFEITO')         return { bg: '#DCFCE7', color: '#15803D' }   // verde
-  if (a === 'BOA ADERÊNCIA - ÚMIDO') return { bg: '#F7FEE7', color: '#4D7C0F' }   // lima
-  if (a === 'BAIXA ADERÊNCIA')       return { bg: '#FEE2E2', color: '#B91C1C' }   // vermelho
-  return { bg: '#F9FAFB', color: '#9CA3AF' }
 }
 
 export function aderSev(s: string | null | undefined): number {
@@ -122,21 +108,20 @@ export function fmtHAposChuva(h: number): string {
   return hrs > 0 ? `~${dias}d ${hrs}h após chuva` : `~${dias}d após chuva`
 }
 
-export function fmtUltimaChuva(h: number): string {
-  const hrs = Math.round(h)
-  if (h < 24) return `${hrs}h atrás`
-  const dias = Math.floor(h / 24)
-  const resto = Math.round(h % 24)
-  return `${hrs}h atrás · ${dias}d${resto > 0 ? ` ${resto}h` : ''}`
-}
-
 // ── Estilos compartilhados entre as seções ────────────────────────────────────
 
+// Rótulo de seção no padrão dos cards novos (DM Mono, oliva claro)
 export const SEC: React.CSSProperties = {
-  fontSize: 10, color: '#9CA3AF', textTransform: 'uppercase',
-  letterSpacing: '0.06em', fontWeight: 500,
+  fontFamily: 'var(--font-dm-mono)', fontSize: 10, color: '#9AA093', textTransform: 'uppercase',
+  letterSpacing: '1.2px', fontWeight: 500,
 }
 
-export const DIV: React.CSSProperties = { borderTop: '0.5px solid #E5E7EB' }
+export const DIV: React.CSSProperties = { borderTop: '1px solid rgba(0,0,0,.06)' }
+
+// Cartão de seção da página /trilhas/[id] (condição, previsão, dias, luz, mapa, avaliações).
+export const CARD: React.CSSProperties = {
+  background: '#FFFFFF', borderRadius: 18, border: '1px solid rgba(0,0,0,.07)',
+  boxShadow: '0 2px 10px rgba(0,0,0,.05)',
+}
 
 export type TablerIcon = React.ComponentType<{ size?: number | string; style?: React.CSSProperties; className?: string }>

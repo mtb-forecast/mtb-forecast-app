@@ -12,7 +12,7 @@ import { formatLocalidade } from '@/lib/geocoding'
 // em todos. Sem hooks: serve a server e client.
 
 export type Tom = 'verde' | 'amarelo' | 'vermelho' | 'cinza'
-type SoloChave = 'seco' | 'umido' | 'escorregadio'
+export type SoloChave = 'seco' | 'umido' | 'escorregadio'
 
 export type CardTrilha = {
   id: string; nome: string; local: string; tom: Tom; status: string
@@ -38,13 +38,13 @@ const BRILHO: Record<Tom, string> = {
   verde: 'rgba(34,197,94,.16)', amarelo: 'rgba(245,158,11,.17)', vermelho: 'rgba(239,68,68,.13)', cinza: 'rgba(0,0,0,.035)',
 }
 
-const SOLO_CURTO: Record<string, { chave: SoloChave; texto: string }> = {
+export const SOLO_CURTO: Record<string, { chave: SoloChave; texto: string }> = {
   'SECO': { chave: 'seco', texto: 'Solo seco' },
   'GRIP PERFEITO': { chave: 'seco', texto: 'Grip perfeito' },
   'BOA ADERÊNCIA - ÚMIDO': { chave: 'umido', texto: 'Solo úmido' },
   'BAIXA ADERÊNCIA': { chave: 'escorregadio', texto: 'Escorregadio' },
 }
-const SOLO_ICON: Record<SoloChave, typeof IconSun> = {
+export const SOLO_ICON: Record<SoloChave, typeof IconSun> = {
   seco: IconSun, umido: IconDroplet, escorregadio: IconDropletFilled,
 }
 
@@ -52,7 +52,7 @@ const SOLO_ICON: Record<SoloChave, typeof IconSun> = {
 const CHUVA_MIN_MM = 1
 
 // Prioridade EVITAR/ESPERAR > ALERTA > LIBERADO (CLAUDE.md) — nunca match exato.
-function classificar(v: string | null): { tom: Tom; label: string } {
+export function classificarVeredicto(v: string | null): { tom: Tom; label: string } {
   if (!v) return { tom: 'cinza', label: 'Aguardando dados' }
   const u = v.toUpperCase()
   if (u.includes('ESPERAR') || u.includes('EVITAR')) return { tom: 'vermelho', label: 'Melhor esperar' }
@@ -83,7 +83,7 @@ export function resumirTrilha(
 ): CardTrilha {
   const base = cond ? selecionarVeredicto(cond.veredicto, cond.veredicto_12h) : null
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let { tom, label } = classificar(veredictoComAlerta(base, cond as any, t.exposicao))
+  let { tom, label } = classificarVeredicto(veredictoComAlerta(base, cond as any, t.exposicao))
 
   const st = status ?? []
   if (st.includes('fechada')) {
