@@ -2,6 +2,12 @@
 const nextConfig = {
   compress: true,
   poweredByHeader: false,
+  async redirects() {
+    return [
+      // Telas removidas em dez/2026 — mantém links salvos funcionando
+      { source: '/gravar', destination: '/trilhas/cadastrar', permanent: true },
+    ]
+  },
   images: {
     remotePatterns: [
       {

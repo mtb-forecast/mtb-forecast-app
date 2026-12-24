@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
-  IconRss, IconLayoutDashboard, IconMap2, IconPlayerRecord, IconMapPin, IconUser,
+  IconRss, IconLayoutDashboard, IconMap2, IconMapPin, IconUser,
   type TablerIcon,
 } from '@tabler/icons-react'
 
@@ -11,7 +11,6 @@ const NAV_ITEMS: { href: string; label: string; Icon: TablerIcon }[] = [
   { href: '/feed',      label: 'Feed',      Icon: IconRss             },
   { href: '/dashboard', label: 'Dashboard', Icon: IconLayoutDashboard },
   { href: '/trilhas',   label: 'Trilhas',   Icon: IconMap2            },
-  { href: '/gravar',    label: 'Gravar',    Icon: IconPlayerRecord    },
   { href: '/mapa',      label: 'Mapa',      Icon: IconMapPin          },
   { href: '/perfil',    label: 'Perfil',    Icon: IconUser            },
 ]
