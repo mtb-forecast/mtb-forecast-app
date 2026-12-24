@@ -48,7 +48,7 @@ export default function IntegracoesTab() {
           key={integ.nome}
           style={{
             background: '#FFFFFF',
-            borderRadius: 16,
+            borderRadius: 18, boxShadow: '0 2px 10px rgba(0,0,0,.05)',
             border: '1px solid rgba(0,0,0,.07)',
             padding: '18px 20px',
             display: 'flex',

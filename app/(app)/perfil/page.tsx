@@ -39,6 +39,8 @@ export default function PerfilPage() {
   // Counters
   const [minhasTrilhas, setMinhasTrilhas] = useState<TrilhaCadastrada[]>([])
   const [trilhasFavoritas, setTrilhasFavoritas] = useState<Trilha[]>([])
+  const [totalFavoritos, setTotalFavoritos] = useState(0)
+  const [seguidores, setSeguidores] = useState<number | null>(null)
 
   // Notification
   const [receberEmail, setReceberEmail] = useState(false)
@@ -84,11 +86,14 @@ export default function PerfilPage() {
         setNotifHorarios(p.notif_horarios ?? REPORT_SCHEDULE.map(s => s.hora))
         setAvatarUrl(p.avatar_url || null)
       }
-      const [{ data: minhas }, { data: favIds }] = await Promise.all([
+      const [{ data: minhas }, { data: favIds }, { count: nSeguidores }] = await Promise.all([
         supabase.from('trilhas').select('id,name,regiao,created_at').eq('created_by', user.id).order('created_at', { ascending: false }),
         supabase.from('favoritos').select('trilha_id').eq('user_id', user.id),
+        supabase.from('seguidores').select('id', { count: 'exact', head: true }).eq('following_id', user.id),
       ])
       if (minhas) setMinhasTrilhas(minhas)
+      setTotalFavoritos(favIds?.length ?? 0)
+      setSeguidores(nSeguidores ?? null)
       if (favIds?.length) {
         const ids = favIds.map((f: { trilha_id: string }) => f.trilha_id)
         const { data: favs } = await supabase.from('trilhas').select('*').in('id', ids).eq('aprovada', true)
@@ -257,9 +262,9 @@ export default function PerfilPage() {
         .perfil-tab-btn:active { opacity: 0.75; }
       `}</style>
 
-      <div style={{ maxWidth: 640, margin: '0 auto' }}>
+      <PerfilHero profile={profile} displayName={displayName} initials={initials} avatarUrl={avatarUrl} avatarUploading={avatarUploading} avatarError={avatarError} handleAvatarUpload={handleAvatarUpload} regiao={regiao} totalFavoritos={totalFavoritos} totalCadastradas={minhasTrilhas.length} seguidores={seguidores} />
 
-        <PerfilHero profile={profile} displayName={displayName} initials={initials} avatarUrl={avatarUrl} avatarUploading={avatarUploading} avatarError={avatarError} handleAvatarUpload={handleAvatarUpload} nome={nome} regiao={regiao} telefone={telefone} telefoneWhatsapp={telefoneWhatsapp} instagram={instagram} trilhasFavoritas={trilhasFavoritas} minhasTrilhas={minhasTrilhas} receberEmail={receberEmail} />
+      <div style={{ maxWidth: 640, margin: '0 auto' }}>
 
 
         {/* ── SEGMENTED CONTROL ── */}
@@ -279,12 +284,12 @@ export default function PerfilPage() {
               onClick={() => setTab(t.id)}
               style={{
                 flexShrink: 0, whiteSpace: 'nowrap',
-                display: 'flex', alignItems: 'center', gap: 6,
-                padding: '8px 16px', borderRadius: 20,
-                background: tab === t.id ? '#1A1D18' : 'transparent',
-                color: tab === t.id ? '#F4F3EF' : '#9AA093',
-                border: tab === t.id ? 'none' : '1px solid rgba(0,0,0,.08)',
-                fontSize: 13, fontWeight: 700,
+                display: 'flex', alignItems: 'center', gap: 6, height: 34,
+                padding: '0 14px', borderRadius: 999,
+                background: tab === t.id ? '#1A1D18' : '#FFFFFF',
+                color: tab === t.id ? '#F4F3EF' : '#4A5042',
+                border: tab === t.id ? '1px solid #1A1D18' : '1px solid rgba(0,0,0,.1)',
+                fontFamily: 'var(--font-dm-mono)', fontSize: 12, fontWeight: 500,
                 cursor: 'pointer', transition: 'all 0.18s',
                 outline: 'none',
               }}

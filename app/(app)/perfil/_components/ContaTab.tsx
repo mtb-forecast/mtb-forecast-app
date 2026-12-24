@@ -52,7 +52,7 @@ export default function ContaTab({
       )}
 
       {/* ── Formulário de dados pessoais ── */}
-      <div style={{ background: '#FFFFFF', border: '1px solid rgba(0,0,0,.07)', borderRadius: 16, padding: '20px', marginBottom: 12 }}>
+      <div style={{ background: '#FFFFFF', border: '1px solid rgba(0,0,0,.07)', borderRadius: 18, boxShadow: '0 2px 10px rgba(0,0,0,.05)', padding: '20px', marginBottom: 12 }}>
         <p style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 10, letterSpacing: '1.5px', color: '#9AA093', fontWeight: 500, textTransform: 'uppercase', margin: '0 0 18px' }}>Dados pessoais</p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -125,7 +125,7 @@ export default function ContaTab({
       </div>
 
       {/* ── Redes sociais e integrações (opcional) ── */}
-      <div style={{ background: '#FFFFFF', border: '1px solid rgba(0,0,0,.07)', borderRadius: 16, padding: '20px', marginBottom: 12 }}>
+      <div style={{ background: '#FFFFFF', border: '1px solid rgba(0,0,0,.07)', borderRadius: 18, boxShadow: '0 2px 10px rgba(0,0,0,.05)', padding: '20px', marginBottom: 12 }}>
         <p style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 10, letterSpacing: '1.5px', color: '#9AA093', fontWeight: 500, textTransform: 'uppercase', margin: '0 0 18px' }}>
           Redes sociais <span style={{ fontWeight: 400, textTransform: 'none', letterSpacing: 0, fontSize: 11 }}>— todos opcionais</span>
         </p>
