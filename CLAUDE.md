@@ -170,6 +170,18 @@ Gravadas em toda execução de pipeline completo. Usadas para diagnóstico: comp
 
 ---
 
+## Navegação enxuta (dez/2026)
+
+BottomNav com 4 abas: **Feed · Trilhas · Mapa · Perfil**. `/dashboard` e `/gravar` foram
+removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
+- Condição das favoritas vive no topo do Feed (`components/SuasTrilhasAgora.tsx`) — uma
+  linha por trilha, toque leva a `/trilhas/[id]`. Não virar um card de feed por favorita:
+  condição é estado, não evento.
+- Avisos (alertas desligados > perfil incompleto, um por vez) e `PWAInstallPrompt` no Feed;
+  Seleções acessadas pelo Perfil.
+- Trilhas novas entram por import de GPX em `/trilhas/cadastrar` (gravação GPS no PWA foi
+  descartada: zero uso em 90 dias e perde pontos com tela bloqueada).
+
 ## Frontend — regras de source-of-truth (jun/2026)
 
 ### Cores e prioridade de veredicto (`TrilhaCard.tsx`, `DashboardTrailCard.tsx`)
@@ -186,23 +198,55 @@ if (v.toUpperCase().includes('LIBERADO')) return 'green'
 
 Nunca usar comparação exata de string para veredicto — o texto pode conter sufixos.
 
-### Badge de solo (`CondicaoCard.tsx`)
+### Estrutura do `CondicaoCard.tsx` (dividido em 23/12/2026)
 
-- `badgeSolo` retorna `null` para `GRIP PERFEITO` — badge oculto quando grip perfeito
-- Exibe "Solo seco" APENAS quando:
-  - `aderencia_status === 'SECO'` OU
-  - `acumuloAgora < 0.3mm`
+`CondicaoCard.tsx` só orquestra (cabeçalho, veredicto, solo); as seções vivem em
+`components/condicao/`: `helpers.ts` (cálculo de solo com drift, cores, formatação),
+`useClimaAoVivo.ts` (fetch Open-Meteo: sol, clima atual, chuva desde o report),
+`AlertasSection.tsx` (+ `calcularAlertas`), `Previsao24h.tsx`, `ProximosDias.tsx`
+(+ modal hora a hora) e `SolarArc.tsx`. `SolarArc`, `DiaDetalheModal` e `SetupDicaModal`
+carregam via `next/dynamic` (não aparecem no primeiro paint).
 - `isAlertaVeredicto` usa `.toUpperCase().includes('ALERTA')` (não match exato)
+- O antigo `badgeSolo` era calculado mas nunca renderizado — removido na divisão. Se um
+  badge de solo voltar, "Solo seco" só quando `aderencia_status === 'SECO'` ou acúmulo
+  com drift < 0.3mm.
+
+### `/perfil` e `/trilhas/cadastrar` (divididos em 23/12/2026)
+
+As duas páginas mantêm **estado e ações** no `page.tsx`; as seções são componentes de
+apresentação em `_components/` ao lado, que recebem valores e setters por props:
+- `app/(app)/perfil/_components/`: `ContaTab`, `AlertasTab`, `PlanoTab`, `IntegracoesTab`,
+  `PerfilHero` (avatar + números) e `ui.tsx` (tokens, `Toggle`, `InfoRow`, `ProfileSection`…).
+- `app/(app)/trilhas/cadastrar/_components/`: `TipoSelector`, `LocalizacaoSection`,
+  `TrilhaCampos`, `PumptrackCampos`, `SucessoCadastro`, `ui.tsx`, `mapsUrl.ts` e `gpx.ts`
+  (`lerGpx()` — parser puro de GPX: centróide, distância, ganho, perfil de elevação ≤200 pts).
+Campo novo no formulário: estado no `page.tsx`, input no componente da seção.
 
 ### Drift de acumulo_ef no frontend
 
-O `CondicaoCard.tsx` recalcula `acumulo_ef` com drift desde `gerado_em`:
+`recalcularSolo()` em `components/condicao/helpers.ts` recalcula `acumulo_ef` com drift desde `gerado_em`:
 ```typescript
 const efAgora = acumulo_ef * Math.pow(0.5, horasSince / meia_vida_h)
 ```
 Nunca exibir o valor bruto de `condicoes.acumulo_ef` — sempre aplicar drift.
 
 ---
+
+## Forecast-only horário (`mtb-forecast-only.py`) — alinhamento com o pipeline (dez/2026)
+
+Job de hora em hora que só atualiza colunas de previsão e faz UPGRADE do `veredicto_12h`
+(nunca rebaixa). Divergências corrigidas em 23/12/2026 — manter alinhado:
+- **Unidades iguais ao pipeline completo**: `fds_d*_wind` em **m/s** (OM entrega km/h →
+  dividir por 3.6), `*_rajada` em km/h. Sem a conversão, 160/184 trilhas exibiam vento do
+  D+3 3.6× maior (maior que a própria rajada).
+- **Nunca gravar `veredicto_12h` em trilha `SEM FAVORITO`** (nem sem linha em `condicoes`):
+  o frontend mostra o pior entre 12h e 48h, e 31 trilhas sem modelo de solo apareciam como
+  "Melhor esperar"/"Veja os alertas".
+- **Limiares de rajada = os do pipeline**: ≥40 km/h alerta, ≥50 km/h MELHOR ESPERAR. Ao
+  recalibrar `veredicto()`/`_aplicar_override_vento_futuro()`, atualizar
+  `veredicto_12h_simples()` junto.
+- Limitação conhecida: como só faz upgrade, um alerta que some da previsão fica até a próxima
+  rodada completa (o job não sabe distinguir o 12h que ele gravou do que o pipeline gravou).
 
 ## Nowcast bridge — regras de implementação (jun/2026)
 
@@ -279,6 +323,12 @@ sem LLM (`_resumo_secagem_local()`) segue o mesmo princípio.
 
 Stories não aceita `caption` na Graph API — todo texto vai renderizado dentro da imagem
 OG 1080x1920 (`/api/og/instagram/...`). Só a Dica do Dia é post de Feed de verdade.
+
+### Graph API centralizada em `scripts/instagram_comum.py` (23/12/2026)
+Todas as chamadas ao Instagram (`check_token`, `warmup`, `publicar_imagem` p/ Feed/Stories,
+`publicar_reels` com polling de processamento) ficam nesse módulo — script novo de post deve
+importá-lo (`import instagram_comum as ig`), nunca copiar as chamadas HTTP. As funções retornam
+None/False em falha (nunca levantam nem engolem); quem chama propaga com `raise SystemExit`.
 
 ### Falhas de publicação devem ser visíveis (fix 16/08/2026, commit `bc0a74c`)
 Todo script que primeiro grava no banco e depois tenta postar no Instagram deve

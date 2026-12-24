@@ -62,7 +62,7 @@ export default function ApiUsagePage() {
       const user = await getClientUser()
       if (!user) { window.location.href = '/login'; return }
       const { data: profile } = await supabase.from('profiles').select('is_admin').eq('id', user.id).single()
-      if (!profile?.is_admin) { router.replace('/dashboard'); return }
+      if (!profile?.is_admin) { router.replace('/feed'); return }
       setLoading(false)
     }
     auth()

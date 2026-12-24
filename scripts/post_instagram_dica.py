@@ -29,13 +29,13 @@ Env vars opcionais:
 
 import argparse
 import os
-import time
 from datetime import datetime, timezone
 
 import requests
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from mtb_api_logger import log_api, gravar_uso_api
+from mtb_api_logger import gravar_uso_api
+import instagram_comum as ig
 
 OG_API_BASE    = os.environ.get("OG_API_BASE", "https://mtbforecaster.com.br").rstrip("/")
 SUPABASE_URL   = os.environ.get("NEXT_PUBLIC_SUPABASE_URL", "").rstrip("/")
@@ -43,7 +43,6 @@ SUPABASE_KEY   = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
 IG_TOKEN       = os.environ.get("INSTAGRAM_ACCESS_TOKEN", "")
 IG_USER_ID     = os.environ.get("INSTAGRAM_BUSINESS_ACCOUNT_ID", "")
 DRY_RUN        = os.environ.get("DRY_RUN", "").strip() == "1"
-GRAPH_API      = "https://graph.facebook.com/v21.0"
 
 def _sb_headers() -> dict:
     return {"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"}
@@ -91,71 +90,6 @@ def mark_posted(dica_id: int) -> None:
         print(f"  ⚠ Falha ao atualizar ultima_postagem: {r.status_code} {r.text}")
 
 
-def check_token() -> bool:
-    r = requests.get(
-        f"{GRAPH_API}/me",
-        params={"access_token": IG_TOKEN, "fields": "id,name"},
-        timeout=10,
-    )
-    if not r.ok:
-        print(f"  ⚠ Token inválido ou expirado: {r.text}")
-        log_api("instagram", "me", sucesso=0, falhas=1)
-        return False
-    data = r.json()
-    print(f"  ✓ Token OK — conta: {data.get('name')} ({data.get('id')})")
-    log_api("instagram", "me", sucesso=1)
-    return True
-
-
-def warmup(url: str) -> bool:
-    print(f"  Warm-up: {url}")
-    try:
-        r = requests.get(url, timeout=60)
-        if not r.ok:
-            print(f"  ✗ HTTP {r.status_code}")
-            return False
-        if "image" not in r.headers.get("content-type", ""):
-            print(f"  ✗ Content-type inesperado: {r.headers.get('content-type')}")
-            return False
-        print(f"  ✓ Imagem OK ({len(r.content) // 1024}KB)")
-        return True
-    except Exception as e:
-        print(f"  ✗ Erro: {e}")
-        return False
-
-
-def create_feed_container(image_url: str, caption: str) -> str | None:
-    r = requests.post(
-        f"{GRAPH_API}/{IG_USER_ID}/media",
-        data={"image_url": image_url, "caption": caption, "access_token": IG_TOKEN},
-        timeout=30,
-    )
-    if not r.ok:
-        print(f"  ✗ Erro ao criar container: {r.status_code} {r.text}")
-        log_api("instagram", "media", sucesso=0, falhas=1)
-        return None
-    cid = r.json().get("id")
-    print(f"  ✓ Container criado: {cid}")
-    log_api("instagram", "media", sucesso=1)
-    return cid
-
-
-def publish_container(creation_id: str) -> str | None:
-    r = requests.post(
-        f"{GRAPH_API}/{IG_USER_ID}/media_publish",
-        data={"creation_id": creation_id, "access_token": IG_TOKEN},
-        timeout=30,
-    )
-    if not r.ok:
-        print(f"  ✗ Erro ao publicar: {r.status_code} {r.text}")
-        log_api("instagram", "media_publish", sucesso=0, falhas=1)
-        return None
-    media_id = r.json().get("id")
-    print(f"  ✓ Publicado! media_id={media_id}")
-    log_api("instagram", "media_publish", sucesso=1)
-    return media_id
-
-
 def main():
     try:
         _main()
@@ -199,7 +133,7 @@ def _main():
             raise SystemExit(1)
 
         print("\n[2/4] Verificando token...")
-        if not check_token():
+        if not ig.check_token():
             raise SystemExit(1)
     else:
         print("\n[2/4] DRY RUN — pulando verificação de token")
@@ -211,17 +145,12 @@ def _main():
         print("\n✓ DRY RUN concluído — nada postado.")
         return
 
-    warmup(image_url)
+    ig.warmup(image_url)
 
     print(f"\n[4/4] Postando no Feed...")
     print(f"Caption:\n{'─'*52}\n{caption}\n{'─'*52}")
 
-    cid = create_feed_container(image_url, caption)
-    if not cid:
-        raise SystemExit(1)
-
-    time.sleep(5)
-    media_id = publish_container(cid)
+    media_id = ig.publicar_imagem(image_url, caption=caption)
     if not media_id:
         raise SystemExit(1)
 

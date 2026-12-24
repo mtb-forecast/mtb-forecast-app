@@ -38,7 +38,8 @@ from datetime import datetime, timezone
 import requests
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from mtb_api_logger import log_api, gravar_uso_api
+from mtb_api_logger import gravar_uso_api
+import instagram_comum as ig
 
 # ─── Config ──────────────────────────────────────────────────────────────────
 
@@ -49,8 +50,6 @@ IG_TOKEN     = os.environ.get("INSTAGRAM_ACCESS_TOKEN", "")
 IG_USER_ID   = os.environ.get("INSTAGRAM_BUSINESS_ACCOUNT_ID", "")
 DRY_RUN      = os.environ.get("DRY_RUN", "").strip() == "1"
 FORCE_TRAIL  = os.environ.get("TRAIL_ID", "").strip()
-GRAPH_API    = "https://graph.facebook.com/v21.0"
-SITE_URL     = "mtbforecaster.com.br"
 
 # ─── Supabase helpers ─────────────────────────────────────────────────────────
 
@@ -180,230 +179,11 @@ def acumulo_agora(c: dict) -> float:
         return ef
 
 
-# ─── Warm-up da imagem OG ────────────────────────────────────────────────────
-
-def warmup_og_image(trail_id: str) -> bool:
-    """
-    Chama o endpoint OG para garantir que a imagem de fundo já está gerada
-    e cacheada no bucket instagram-bg antes do Instagram tentar buscar.
-    Retorna True se o endpoint respondeu com imagem válida.
-    """
-    url = f"{OG_API_BASE}/api/og/instagram?trilha_id={trail_id}"
-    print(f"  Chamando OG endpoint (warm-up): {url}")
-    try:
-        r = requests.get(url, timeout=120)
-        if not r.ok:
-            print(f"  ✗ OG endpoint HTTP {r.status_code}")
-            return False
-        ct = r.headers.get("content-type", "")
-        if "image" not in ct:
-            print(f"  ✗ OG retornou content-type inesperado: {ct}")
-            return False
-        size_kb = len(r.content) // 1024
-        print(f"  ✓ Imagem recebida ({size_kb}KB) — background cacheado no bucket")
-        return True
-    except Exception as e:
-        print(f"  ✗ Erro no warm-up: {e}")
-        return False
-
-
-def og_image_url(trail_id: str) -> str:
-    """URL pública do endpoint OG (Feed 1080x1080)."""
-    return f"{OG_API_BASE}/api/og/instagram?trilha_id={trail_id}"
-
+# ─── Imagem OG ───────────────────────────────────────────────────────────────
 
 def og_stories_url(trail_id: str) -> str:
     """URL pública do endpoint OG (Stories 1080x1920)."""
     return f"{OG_API_BASE}/api/og/instagram/stories?trilha_id={trail_id}"
-
-
-def warmup_og_stories(trail_id: str) -> bool:
-    url = og_stories_url(trail_id)
-    print(f"  Chamando OG Stories (warm-up): {url}")
-    try:
-        r = requests.get(url, timeout=120)
-        if not r.ok:
-            print(f"  ✗ OG Stories HTTP {r.status_code}")
-            return False
-        ct = r.headers.get("content-type", "")
-        if "image" not in ct:
-            print(f"  ✗ OG Stories retornou content-type inesperado: {ct}")
-            return False
-        size_kb = len(r.content) // 1024
-        print(f"  ✓ Stories recebido ({size_kb}KB)")
-        return True
-    except Exception as e:
-        print(f"  ✗ Erro no warm-up Stories: {e}")
-        return False
-
-
-# ─── Caption ─────────────────────────────────────────────────────────────────
-
-HASHTAGS_ESTADO = {
-    "SP": "#SaoPaulo #MTBSaoPaulo",
-    "RJ": "#RioDeJaneiro #MTBRio",
-    "MG": "#MinasGerais #MTBMinas",
-    "SC": "#SantaCatarina #MTBSC",
-    "RS": "#RioGrandeDoSul #MTBRS",
-    "PR": "#Parana #MTBPR",
-    "ES": "#EspiritoSanto #MTBES",
-    "BA": "#Bahia #MTBBahia",
-}
-
-VEREDICTO_EMOJI = {
-    "LIBERADO": "✅",
-    "ALERTA":   "⚠️",
-    "ESPERAR":  "⛔",
-    "EVITAR":   "🚫",
-}
-
-
-def build_caption(trail: dict, cond: dict, ef_agora: float) -> str:
-    name         = trail.get("name") or "Trilha"
-    cidade       = trail.get("cidade") or ""
-    estado       = trail.get("estado") or ""
-    veredicto    = (cond.get("veredicto") or "SEM DADOS").upper()
-    rain_mm      = cond.get("rain_mm") or 0
-    vento        = cond.get("wind_ms") or 0
-    temp_max     = cond.get("temp_max")
-    temp_min     = cond.get("temp_min")
-    umidade      = cond.get("humidity_pct")
-    texto_din    = (cond.get("texto_dinamico") or "").strip()
-    horarios     = (cond.get("horarios_chuva") or "").strip()
-
-    # Formata gerado_em como "25/06 às 07h BRT • Previsão próximas 24h"
-    report_line = None
-    gerado_em = cond.get("gerado_em")
-    if gerado_em:
-        try:
-            from datetime import timedelta
-            dt_utc = datetime.fromisoformat(gerado_em.replace("Z", "+00:00"))
-            dt_brt = dt_utc.astimezone(timezone(timedelta(hours=-3)))
-            report_line = f"📅 Relatório {dt_brt.strftime('%d/%m às %Hh')} BRT · Previsão próximas 24h"
-        except Exception:
-            pass
-
-    verd_emoji = "✅"
-    for key, emoji in VEREDICTO_EMOJI.items():
-        if key in veredicto:
-            verd_emoji = emoji
-            break
-
-    localizacao = f"{cidade} — {estado}" if cidade and estado else cidade or estado or ""
-
-    if ef_agora < 0.3:
-        solo_status = "Solo seco"
-    elif ef_agora < 3:
-        solo_status = f"Solo levemente úmido ({ef_agora:.1f}mm ef.)"
-    elif ef_agora < 10:
-        solo_status = f"Solo encharcado ({ef_agora:.1f}mm ef.)"
-    else:
-        solo_status = f"Solo muito úmido ({ef_agora:.1f}mm ef.)"
-
-    clima_parts = []
-    if rain_mm > 0.3:
-        clima_parts.append(f"🌧️ {rain_mm:.1f}mm (24h)")
-    if vento > 0:
-        clima_parts.append(f"💨 {vento:.1f}m/s")
-    if temp_max is not None and temp_min is not None:
-        clima_parts.append(f"🌡️ {temp_min:.0f}–{temp_max:.0f}°C")
-    elif temp_max is not None:
-        clima_parts.append(f"🌡️ {temp_max:.0f}°C")
-    if umidade is not None:
-        clima_parts.append(f"💧 {umidade:.0f}%")
-
-    state_tags = HASHTAGS_ESTADO.get(estado, f"#{estado}" if estado else "")
-    trail_tag  = "#" + "".join(w.capitalize() for w in name.split()[:3]) if name else ""
-
-    lines = [f"🚵 {name}"]
-    if localizacao:
-        lines.append(f"📍 {localizacao}")
-    if report_line:
-        lines.append(report_line)
-    lines += [
-        "",
-        f"{verd_emoji} {veredicto}",
-    ]
-    if texto_din:
-        lines.append(texto_din)
-    lines.append(f"🌿 {solo_status}")
-    if horarios:
-        lines.append(f"🕐 {horarios}")
-    if clima_parts:
-        lines.append("   ".join(clima_parts))
-    lines += [
-        "",
-        f"🔗 {SITE_URL}",
-        "",
-        f"#mtb #mountainbike #trilha #mtbbrasil #trailconditions {state_tags} {trail_tag}",
-    ]
-    return "\n".join(lines).strip()
-
-
-# ─── Instagram Graph API ──────────────────────────────────────────────────────
-
-def check_token() -> bool:
-    r = requests.get(
-        f"{GRAPH_API}/me",
-        params={"access_token": IG_TOKEN, "fields": "id,name"},
-        timeout=10,
-    )
-    if not r.ok:
-        print(f"  ⚠ Token inválido ou expirado: {r.text}")
-        log_api("instagram", "me", sucesso=0, falhas=1)
-        return False
-    data = r.json()
-    print(f"  ✓ Token OK — conta: {data.get('name')} ({data.get('id')})")
-    log_api("instagram", "me", sucesso=1)
-    return True
-
-
-def create_ig_container(image_url: str, caption: str) -> str | None:
-    r = requests.post(
-        f"{GRAPH_API}/{IG_USER_ID}/media",
-        data={"image_url": image_url, "caption": caption, "access_token": IG_TOKEN},
-        timeout=30,
-    )
-    if not r.ok:
-        print(f"  ✗ Erro ao criar container: {r.status_code} {r.text}")
-        log_api("instagram", "media", sucesso=0, falhas=1)
-        return None
-    cid = r.json().get("id")
-    print(f"  ✓ Container criado: {cid}")
-    log_api("instagram", "media", sucesso=1)
-    return cid
-
-
-def create_ig_stories_container(image_url: str) -> str | None:
-    r = requests.post(
-        f"{GRAPH_API}/{IG_USER_ID}/media",
-        data={"image_url": image_url, "media_type": "STORIES", "access_token": IG_TOKEN},
-        timeout=30,
-    )
-    if not r.ok:
-        print(f"  ✗ Erro ao criar container de Stories: {r.status_code} {r.text}")
-        log_api("instagram", "media", sucesso=0, falhas=1)
-        return None
-    cid = r.json().get("id")
-    print(f"  ✓ Container Stories criado: {cid}")
-    log_api("instagram", "media", sucesso=1)
-    return cid
-
-
-def publish_ig_container(creation_id: str) -> str | None:
-    r = requests.post(
-        f"{GRAPH_API}/{IG_USER_ID}/media_publish",
-        data={"creation_id": creation_id, "access_token": IG_TOKEN},
-        timeout=30,
-    )
-    if not r.ok:
-        print(f"  ✗ Erro ao publicar: {r.status_code} {r.text}")
-        log_api("instagram", "media_publish", sucesso=0, falhas=1)
-        return None
-    media_id = r.json().get("id")
-    print(f"  ✓ Publicado! media_id={media_id}")
-    log_api("instagram", "media_publish", sucesso=1)
-    return media_id
 
 
 # ─── Validação de env ─────────────────────────────────────────────────────────
@@ -443,7 +223,7 @@ def _main():
     # [1] Token
     if not DRY_RUN:
         print("\n[1/4] Verificando token de acesso...")
-        if not check_token():
+        if not ig.check_token():
             raise SystemExit(1)
     else:
         print("\n[1/4] DRY RUN — pulando verificação de token")
@@ -471,18 +251,12 @@ def _main():
         print("\n✓ DRY RUN concluído — nada postado.")
         return
 
-    ok = warmup_og_stories(trail["id"])
-    if not ok:
+    if not ig.warmup(stories_image_url, timeout=120):
         print("  ⚠ Warm-up falhou — Instagram tentará buscar diretamente")
 
     print("  Postando Stories...")
     time.sleep(3)
-    sid = create_ig_stories_container(stories_image_url)
-    if not sid:
-        raise SystemExit(1)
-
-    time.sleep(5)
-    stories_id = publish_ig_container(sid)
+    stories_id = ig.publicar_imagem(stories_image_url, stories=True)
     if not stories_id:
         raise SystemExit(1)
 

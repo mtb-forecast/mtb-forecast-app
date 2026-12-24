@@ -51,15 +51,13 @@ import requests
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from mtb_api_logger import log_api, gravar_uso_api
+import instagram_comum as ig
 
 SUPABASE_URL     = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY     = os.environ.get("SUPABASE_SERVICE_KEY", "")
 ANTHROPIC_KEY    = os.environ.get("ANTHROPIC_API_KEY", "")
 DEEPSEEK_KEY     = os.environ.get("DEEPSEEK_API_KEY", "")
 OG_API_BASE      = os.environ.get("OG_API_BASE", "https://mtbforecaster.com.br").rstrip("/")
-IG_TOKEN         = os.environ.get("INSTAGRAM_ACCESS_TOKEN", "")
-IG_USER_ID       = os.environ.get("INSTAGRAM_BUSINESS_ACCOUNT_ID", "")
-GRAPH_API        = "https://graph.facebook.com/v21.0"
 
 ENABLED          = os.environ.get("NOTICIA_CLIMA_ENABLED", "1").strip() != "0"
 POST_INSTAGRAM   = os.environ.get("NOTICIA_CLIMA_INSTAGRAM", "1").strip() != "0"
@@ -409,85 +407,21 @@ def gravar_noticia(noticia: dict) -> int:
     return r.json()[0]["id"]
 
 
-def _check_token() -> bool:
-    r = requests.get(f"{GRAPH_API}/me", params={"access_token": IG_TOKEN, "fields": "id,name"}, timeout=10)
-    if not r.ok:
-        print(f"  ⚠ Token inválido ou expirado: {r.text}")
-        return False
-    data = r.json()
-    print(f"  ✓ Token OK — conta: {data.get('name')} ({data.get('id')})")
-    return True
-
-
-def _warmup(url: str) -> bool:
-    print(f"  Warm-up: {url}")
-    try:
-        r = requests.get(url, timeout=60)
-        if not r.ok:
-            print(f"  ✗ HTTP {r.status_code}")
-            return False
-        if "image" not in r.headers.get("content-type", ""):
-            print(f"  ✗ Content-type inesperado: {r.headers.get('content-type')}")
-            return False
-        print(f"  ✓ Imagem OK ({len(r.content) // 1024}KB)")
-        return True
-    except Exception as e:
-        print(f"  ✗ Erro: {e}")
-        return False
-
-
-def _create_stories_container(image_url: str) -> str | None:
-    # Stories não aceita "caption" na Graph API (diferente de post de Feed) —
-    # o texto precisa estar todo dentro da imagem, que já é o caso aqui.
-    r = requests.post(
-        f"{GRAPH_API}/{IG_USER_ID}/media",
-        data={"image_url": image_url, "media_type": "STORIES", "access_token": IG_TOKEN},
-        timeout=30,
-    )
-    if not r.ok:
-        print(f"  ✗ Erro ao criar container: {r.status_code} {r.text}")
-        return None
-    cid = r.json().get("id")
-    print(f"  ✓ Container criado: {cid}")
-    return cid
-
-
-def _publish_container(creation_id: str) -> str | None:
-    r = requests.post(
-        f"{GRAPH_API}/{IG_USER_ID}/media_publish",
-        data={"creation_id": creation_id, "access_token": IG_TOKEN},
-        timeout=30,
-    )
-    if not r.ok:
-        print(f"  ✗ Erro ao publicar: {r.status_code} {r.text}")
-        return None
-    media_id = r.json().get("id")
-    print(f"  ✓ Publicado! media_id={media_id}")
-    return media_id
-
-
 def postar_instagram(noticia_id: int) -> bool:
-    required = {
-        "INSTAGRAM_ACCESS_TOKEN": IG_TOKEN,
-        "INSTAGRAM_BUSINESS_ACCOUNT_ID": IG_USER_ID,
-    }
-    missing = [k for k, v in required.items() if not v]
+    missing = ig.env_ausentes()
     if missing:
         print(f"  ⚠ Env vars ausentes p/ Instagram: {', '.join(missing)} — pulando post")
         return False
 
-    if not _check_token():
+    if not ig.check_token():
         return False
 
     image_url = f"{OG_API_BASE}/api/og/instagram/noticia?id={noticia_id}"
-    if not _warmup(image_url):
+    if not ig.warmup(image_url):
         return False
 
-    cid = _create_stories_container(image_url)
-    if not cid:
-        return False
-    time.sleep(5)
-    return _publish_container(cid) is not None
+    # Stories não aceita caption na Graph API — o texto já vai dentro da imagem OG.
+    return ig.publicar_imagem(image_url, stories=True) is not None
 
 
 def main():
