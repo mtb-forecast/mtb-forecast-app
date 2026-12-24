@@ -122,6 +122,8 @@ def _falha_generica(sc, err) -> str:
 # ── Modelos de LLM usados no código ──────────────────────────────────────────
 _RE_MODEL_JSON = re.compile(r'"model"\s*:\s*"([^"]+)"')
 _RE_MODEL_GEMINI = re.compile(r'(gemini-[A-Za-z0-9.\-]+):generateContent')
+# Constantes de modelo, ex.: _GEMINI_MODEL = "gemini-3.6-flash" (mtb-forecast.py)
+_RE_MODEL_CONST = re.compile(r'^\s*_?[A-Z0-9_]*MODEL[A-Z0-9_]*\s*=\s*["\']([^"\']+)["\']', re.M)
 _DIRS_IGNORADOS = {"node_modules", ".venv", ".next", ".claude", ".git", "tests", "__pycache__"}
 
 
@@ -151,7 +153,9 @@ def scan_modelos_em_uso(raiz: Path = RAIZ) -> dict[str, dict[str, list[str]]]:
             texto = arq.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        for m in set(_RE_MODEL_JSON.findall(texto)) | set(_RE_MODEL_GEMINI.findall(texto)):
+        achados_arq = (set(_RE_MODEL_JSON.findall(texto)) | set(_RE_MODEL_GEMINI.findall(texto))
+                       | set(_RE_MODEL_CONST.findall(texto)))
+        for m in achados_arq:
             prov = provedor_do_modelo(m)
             if prov:
                 achados.setdefault(prov, {}).setdefault(m, []).append(rel.as_posix())

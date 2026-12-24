@@ -370,6 +370,23 @@ Números de chuva (mm) e tempo (horas/dias) continuam aparecendo — só o jarg�
 ("meia-vida de secagem", "dossel", "acúmulo efetivo") deve ser evitado. O fallback local
 sem LLM (`_resumo_secagem_local()`) segue o mesmo princípio.
 
+### Cadeia de providers da narrativa (24/12/2026)
+DeepSeek (`deepseek-chat`) → Claude Haiku → Gemini (`_GEMINI_MODEL = "gemini-3.6-flash"`) →
+Groq (`_GROQ_MODEL = "openai/gpt-oss-120b"`) → texto local.
+- **Por que trocou:** os antigos foram desligados (`gemini-2.0-flash` em 01/06/2026,
+  `llama-3.3-70b-versatile` em 16/08/2026). Entre essas datas e esta troca, os dois fallbacks
+  falharam em silêncio.
+- **Os modelos novos raciocinam antes de responder, e o raciocínio conta no limite de saída.**
+  Por isso:
+  - Gemini usa `thinkingConfig.thinkingLevel: "MINIMAL"`; Groq usa `reasoning_effort: "low"` e
+    `include_reasoning: false`;
+  - o limite é `_FALLBACK_MAX_TOKENS = 1024` (era 250);
+  - o texto sai de `_extrair_texto_gemini` / `_extrair_texto_groq`, que ignoram as partes de
+    raciocínio e tratam resposta vazia como falha do provider.
+- **Groq:** `max_tokens` está obsoleto; o campo atual é `max_completion_tokens`.
+- **Trocar modelo:** mudar a constante. O check de APIs lê constantes `*MODEL* = "..."`.
+- `deepseek-chat` é nome legado (substituto documentado: `deepseek-flash`), ainda pendente.
+
 ---
 
 ## Publicação no Instagram — arquitetura e robustez (ago/2026)
@@ -508,7 +525,7 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
   repetidos.
 - **429 do OpenWeather** (One Call e Day Summary) = "cota esgotada" 🔴 e falha o job. Antes o One
   Call 429 virava 🟡 verde.
-- **Modelos de LLM lidos do código** (`"model": "..."` e `models/<id>:generateContent`,
+- **Modelos de LLM lidos do código** (`"model": "..."`, `models/<id>:generateContent` e constantes `*MODEL* = "..."`,
   provedor pelo prefixo em `provedor_do_modelo`). São conferidos na lista do provedor; a do
   Gemini é paginada (padrão de 50 por página). Fora da lista → sonda de 1 token: respondeu = 🟡
   (nome legado), não respondeu = 🔴. Provedor novo → acrescentar o prefixo.
