@@ -113,11 +113,11 @@ export function InfoRow({
 export function ProfileSection({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
     <div style={{
-      background: '#FFFFFF', borderRadius: 16, border: '1px solid rgba(0,0,0,.07)',
-      overflow: 'hidden', marginBottom: 12,
+      background: '#FFFFFF', borderRadius: 18, border: '1px solid rgba(0,0,0,.07)',
+      boxShadow: '0 2px 10px rgba(0,0,0,.05)', overflow: 'hidden', marginBottom: 12,
     }}>
       {title && (
-        <div style={{ padding: '14px 20px 0', fontFamily: 'var(--font-dm-mono)', fontSize: 10, fontWeight: 500, color: '#9AA093', textTransform: 'uppercase', letterSpacing: '1.5px' }}>
+        <div style={{ padding: '16px 20px 0', fontFamily: 'var(--font-dm-mono)', fontSize: 10, fontWeight: 500, color: '#9AA093', textTransform: 'uppercase', letterSpacing: '1.2px' }}>
           {title}
         </div>
       )}

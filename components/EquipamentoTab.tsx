@@ -207,7 +207,7 @@ export default function EquipamentoTab() {
       {bikes.map(b => (
         <div key={b.id}>
           <div style={{
-            background: T.card, borderRadius: 16, border: `1px solid ${T.border}`,
+            background: T.card, borderRadius: 18, border: `1px solid ${T.border}`, boxShadow: '0 2px 10px rgba(0,0,0,.05)',
             padding: '16px 18px', display: 'flex', alignItems: 'center', gap: 14,
           }}>
             <div style={{
@@ -280,7 +280,7 @@ export default function EquipamentoTab() {
       )}
 
       {showForm ? (
-        <div style={{ background: T.card, borderRadius: 16, border: `1px solid ${T.border}`, padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ background: T.card, borderRadius: 18, border: `1px solid ${T.border}`, boxShadow: '0 2px 10px rgba(0,0,0,.05)', padding: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', gap: 10 }}>
             <div style={{ flex: 1 }}>
               <span style={lbl}>Tipo</span>

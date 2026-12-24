@@ -187,8 +187,16 @@ removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
   Feed e, via `components/GridTrilhasAgora.tsx` (grid + estrela de favoritar no lugar da seta),
   `/favoritas`, `/trilhas` e `/mantenedores/[id]` (o antigo `DashboardTrailCard` foi removido em
   24/12/2026). Mudança de visual/regra de cor/ordem vale pra todos — não duplicar.
-  `/trilhas` e mantenedor ordenam com `desempate="entrada"` (mantém o ranking por grip / nome
+  `/trilhas` (24/12/2026) abre no estado do perfil (`profiles.regiao`) quando não há `?estado=`,
+  mostra no hero o resumo por cor (liberadas / com alerta / esperar, via `resumirTrilha`; tocar
+  filtra o grid) e usa filtros em pílula (busca em cima). `/trilhas` e mantenedor ordenam com `desempate="entrada"` (mantém o ranking por grip / nome
   dentro de cada cor); sem `onToggleFavorito` (visitante deslogado) a estrela some.
+- **Limite de 10 trilhas monitoradas (favoritas) por usuário, todos os planos (24/12/2026)**:
+  `LIMITE_FAVORITAS` em `lib/limites.ts` + trigger `favoritos_limite` no banco (migration
+  `20261224120000_favoritos_limite.sql`) — mudar os dois juntos. `favoritarTrilha()` retorna
+  `{ ok: false, motivo: 'limite' }` e a tela mostra `<AvisoLimiteFavoritas />`; trechos de trilha
+  composta contam no limite (se não couberem todos, a composta não entra). Quem já passava de 10
+  mantém as suas, só não adiciona novas.
 - Avisos (alertas desligados > perfil incompleto, um por vez) e `PWAInstallPrompt` no Feed;
   Seleções acessadas pelo Perfil.
 - Trilhas novas entram por import de GPX em `/trilhas/cadastrar` (gravação GPS no PWA foi
@@ -241,7 +249,8 @@ carregam via `next/dynamic` (não aparecem no primeiro paint).
 As duas páginas mantêm **estado e ações** no `page.tsx`; as seções são componentes de
 apresentação em `_components/` ao lado, que recebem valores e setters por props:
 - `app/(app)/perfil/_components/`: `ContaTab`, `AlertasTab`, `PlanoTab`, `IntegracoesTab`,
-  `PerfilHero` (avatar + números) e `ui.tsx` (tokens, `Toggle`, `InfoRow`, `ProfileSection`…).
+  `PerfilHero` (hero escuro ponta a ponta no padrão da trilha, 24/12/2026: avatar, região, nome e
+  blocos Monitoradas X de 10 / Cadastradas / Seguidores) e `ui.tsx` (tokens, `Toggle`, `InfoRow`, `ProfileSection`…).
 - `app/(app)/trilhas/cadastrar/_components/`: `TipoSelector`, `LocalizacaoSection`,
   `TrilhaCampos`, `PumptrackCampos`, `SucessoCadastro`, `ui.tsx`, `mapsUrl.ts` e `gpx.ts`
   (`lerGpx()` — parser puro de GPX: centróide, distância, ganho, perfil de elevação ≤200 pts).
@@ -438,6 +447,20 @@ custo extra de Tavily/LLM) e cuida só da parte de vídeo + publicação como Re
 - Isolado do pipeline principal e de `post_noticia_externa.py` — só leitura da tabela.
 
 ---
+
+## Report por e-mail (`mtb_email_html.py`) — reescrito em 24/12/2026
+
+Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
+- **Mesma regra de exibição do app**, portada em Python: pior entre 12h/48h, escala pra
+  "com alerta" só pelos sinais de `possuiAlertaVisivel` (rajada histórica aparece na lista de
+  alertas mas NÃO muda o status), status `fechada` dos riders vence, solo com drift
+  (`recalcularSolo`), vento em km/h. Mudou a regra no app → mudar aqui junto.
+- **HTML + texto puro**: `/api/send-email` aceita `text` opcional. O texto tem uma ficha por
+  trilha com rótulos FIXOS ("Status:", "Solo agora:", "Solo bom:", "Chuva últimas 48h:"…) que
+  o prompt do Muse usa — não renomear sem atualizar `app/muse/page.tsx`.
+- **Tamanho**: Gmail corta acima de ~102 KB. Estilos em classes no `<style>`; 25 trilhas ≈ 80 KB.
+- Teste: `--preview pasta/` (não envia) e `--somente email` (só esse destinatário).
+- O workflow `mtb-email.yml` faz checkout do `main`: mudança no e-mail só vale após o merge.
 
 ## INVARIANTES DO SISTEMA — nunca regredir
 

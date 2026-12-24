@@ -35,22 +35,22 @@ function PumpTrackCard({ pt }: Props) {
   return (
     <div
       style={{
-        background: '#FFFFFF', borderRadius: 16,
-        boxShadow: '0 2px 12px rgba(0,0,0,0.06)',
+        background: '#FFFFFF', borderRadius: 18, border: '1px solid rgba(0,0,0,.07)',
+        boxShadow: '0 2px 10px rgba(0,0,0,0.05)',
         display: 'flex', overflow: 'hidden',
         transition: 'box-shadow 0.2s ease',
       }}
       onMouseEnter={e => (e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.10)')}
-      onMouseLeave={e => (e.currentTarget.style.boxShadow = '0 2px 12px rgba(0,0,0,0.06)')}
+      onMouseLeave={e => (e.currentTarget.style.boxShadow = '0 2px 10px rgba(0,0,0,0.05)')}
     >
       {/* Barra vertical — cor fixa de pumptrack */}
-      <div style={{ width: 6, flexShrink: 0, background: '#7C3AED' }} />
+      <div style={{ width: 4, flexShrink: 0, background: '#7C3AED' }} />
 
       <div style={{ flex: 1, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
 
         {/* Nome + badge homologado */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-          <h3 style={{ fontSize: '0.9rem', fontWeight: 700, color: '#111111', lineHeight: 1.3, flex: 1, margin: 0 }}>
+          <h3 style={{ fontFamily: 'var(--font-barlow-condensed)', fontSize: 21, fontWeight: 700, color: '#161914', lineHeight: 1.05, flex: 1, margin: 0 }}>
             {pt.nome}
           </h3>
           {isHomologado && (

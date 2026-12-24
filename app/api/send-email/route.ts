@@ -10,7 +10,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const { to, subject, html } = await request.json()
+    // text: versão em texto puro (opcional) — lida por agentes de IA e clientes sem HTML
+    const { to, subject, html, text } = await request.json()
 
     if (!to || !subject || !html) {
       return NextResponse.json({ error: 'Missing required fields: to, subject, html' }, { status: 400 })
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
         to: Array.isArray(to) ? to : [to],
         subject,
         html,
+        ...(typeof text === 'string' && text.trim() ? { text } : {}),
       }),
     })
 

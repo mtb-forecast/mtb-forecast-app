@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
+import AvisoLimiteFavoritas from '@/components/AvisoLimiteFavoritas'
 import { favoritarTrilha, desfavoritarTrilha } from '@/lib/favoritos'
 import { IconStar, IconStarFilled } from '@tabler/icons-react'
 
@@ -14,6 +15,8 @@ type Props = {
 export default function TrilhaAcoes({ trilhaId, trilhaNome, initialIsFavorito, userId }: Props) {
   const [isFavorito, setIsFavorito] = useState(initialIsFavorito)
   const [salvando, setSalvando] = useState(false)
+  const [avisoLimite, setAvisoLimite] = useState<{ total: number; precisa: number } | null>(null)
+  const fecharAviso = useCallback(() => setAvisoLimite(null), [])
 
   async function toggleFavorito() {
     if (salvando) return
@@ -30,8 +33,9 @@ export default function TrilhaAcoes({ trilhaId, trilhaNome, initialIsFavorito, u
       await desfavoritarTrilha(userId, trilhaId)
       setIsFavorito(false)
     } else {
-      await favoritarTrilha(userId, trilhaId)
-      setIsFavorito(true)
+      const r = await favoritarTrilha(userId, trilhaId)
+      if (r.ok) setIsFavorito(true)
+      else if (r.motivo === 'limite') setAvisoLimite({ total: r.total, precisa: r.precisa })
     }
   }
 
@@ -81,6 +85,7 @@ export default function TrilhaAcoes({ trilhaId, trilhaNome, initialIsFavorito, u
           ? <IconStarFilled size={18} style={{ color: '#FFE000' }} />
           : <IconStar size={18} stroke={1.8} style={{ color: '#D1D5CB' }} />}
       </button>
+      <AvisoLimiteFavoritas aviso={avisoLimite} onFechar={fecharAviso} />
     </div>
   )
 }
