@@ -6,6 +6,7 @@ const nextConfig = {
     return [
       // Telas removidas em dez/2026 — mantém links salvos funcionando
       { source: '/gravar', destination: '/trilhas/cadastrar', permanent: true },
+      { source: '/dashboard/:path*', destination: '/feed', permanent: true },
     ]
   },
   images: {

@@ -649,7 +649,7 @@ function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) 
   const temChuva24h  = chuvasPrev.length > 0
 
   // veredictoComAlerta (lib/veredicto.ts): mesma fonte usada por DashboardTrailCard,
-  // TrilhaCard e DashboardVitrine — nunca mostra "DROP LIBERADO" limpo ao lado
+  // TrilhaCard e SuasTrilhasAgora — nunca mostra "DROP LIBERADO" limpo ao lado
   // de um alerta visível (rajada, vento histórico, chuva prevista, piora futura),
   // mesmo quando nenhum fator isolado bastou pra escalar o risco TOTAL no backend.
   const veredictoDisplay = veredictoComAlerta(veredictoRaw, condicao, exposicao) ?? veredictoRaw

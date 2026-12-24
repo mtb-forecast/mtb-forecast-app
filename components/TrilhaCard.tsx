@@ -64,7 +64,7 @@ type Props = {
 function TrilhaCard({ trilha, isFavorito, onToggleFavorito }: Props) {
   const c            = trilha.condicao
   const veredictoBase = selecionarVeredicto(c?.veredicto, c?.veredicto_12h)
-  // Mesma fonte usada por CondicaoCard/DashboardTrailCard/DashboardVitrine: nunca
+  // Mesma fonte usada por CondicaoCard/DashboardTrailCard/SuasTrilhasAgora: nunca
   // mostra "DROP LIBERADO" limpo ao lado de um alerta visível (rajada, vento,
   // chuva, piora futura) que sozinho não bastou pra escalar o risco TOTAL no backend.
   const veredictoText = veredictoComAlerta(veredictoBase, c, trilha.exposicao)

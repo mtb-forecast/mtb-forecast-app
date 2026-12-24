@@ -170,6 +170,18 @@ Gravadas em toda execução de pipeline completo. Usadas para diagnóstico: comp
 
 ---
 
+## Navegação enxuta (dez/2026)
+
+BottomNav com 4 abas: **Feed · Trilhas · Mapa · Perfil**. `/dashboard` e `/gravar` foram
+removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
+- Condição das favoritas vive no topo do Feed (`components/SuasTrilhasAgora.tsx`) — uma
+  linha por trilha, toque leva a `/trilhas/[id]`. Não virar um card de feed por favorita:
+  condição é estado, não evento.
+- Avisos (alertas desligados > perfil incompleto, um por vez) e `PWAInstallPrompt` no Feed;
+  Seleções acessadas pelo Perfil.
+- Trilhas novas entram por import de GPX em `/trilhas/cadastrar` (gravação GPS no PWA foi
+  descartada: zero uso em 90 dias e perde pontos com tela bloqueada).
+
 ## Frontend — regras de source-of-truth (jun/2026)
 
 ### Cores e prioridade de veredicto (`TrilhaCard.tsx`, `DashboardTrailCard.tsx`)

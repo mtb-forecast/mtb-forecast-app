@@ -9,7 +9,7 @@ import { supabase } from '@/lib/supabase'
 //
 // Usar sempre esta função (nunca inserir direto em `favoritos`) pra manter
 // esse comportamento consistente em toda a UI -- ver TrilhaAcoes,
-// FavoritasGrid, DashboardVitrine, MantenedorContent, TrailObservations e
+// FavoritasGrid, MantenedorContent, TrailObservations e
 // /trilhas/page.tsx.
 export async function favoritarTrilha(userId: string, trilhaId: string): Promise<void> {
   await supabase.from('favoritos').insert({ user_id: userId, trilha_id: trilhaId })

@@ -64,7 +64,7 @@ export function possuiAlertaVisivel(
 // UI nunca mostre badge verde ao lado de um alerta visível (rajada, vento,
 // chuva prevista, piora futura). Use sempre esta função (ou possuiAlertaVisivel
 // diretamente) em vez de reimplementar a checagem — ver CondicaoCard.tsx,
-// DashboardTrailCard.tsx, TrilhaCard.tsx e DashboardVitrine.tsx.
+// DashboardTrailCard.tsx, TrilhaCard.tsx e SuasTrilhasAgora.tsx.
 export function veredictoComAlerta(
   veredictoBase: string | null,
   condicao: CondicaoAlerta | null | undefined,

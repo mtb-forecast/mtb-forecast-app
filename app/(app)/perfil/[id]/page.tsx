@@ -172,7 +172,7 @@ export default async function PerfilPublicoPage({ params }: { params: Promise<{ 
             {trilhas.map(t => {
               const cond = condicoesArray(t.condicoes)[0]
               const veredictoBase = selecionarVeredicto(cond?.veredicto, cond?.veredicto_12h)
-              // Mesma fonte usada por CondicaoCard/DashboardTrailCard/TrilhaCard/DashboardVitrine/mapa.
+              // Mesma fonte usada por CondicaoCard/DashboardTrailCard/TrilhaCard/SuasTrilhasAgora/mapa.
               const veredicto = veredictoComAlerta(veredictoBase, cond, t.exposicao)
               const cs = chipStyle(veredicto)
               return (
