@@ -174,9 +174,11 @@ Gravadas em toda execução de pipeline completo. Usadas para diagnóstico: comp
 
 BottomNav com 4 abas: **Feed · Trilhas · Mapa · Perfil**. `/dashboard` e `/gravar` foram
 removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
-- Condição das favoritas vive no topo do Feed (`components/SuasTrilhasAgora.tsx`) — uma
-  linha por trilha, toque leva a `/trilhas/[id]`. Não virar um card de feed por favorita:
-  condição é estado, não evento.
+- Condição das favoritas vive no topo do Feed (`components/SuasTrilhasAgora.tsx`) — um
+  bloco fixo em carrossel horizontal de cards (scroll-snap nativo, sem JS; até 10 cards +
+  "+N ver todas"), cada card com faixa/pílula do veredicto, solo e chuva prevista em 24h
+  (≥1mm, soma dos 4 blocos de `previsao_blocos`); toque leva a `/trilhas/[id]`. Não virar
+  um card de feed por favorita: condição é estado, não evento.
 - Avisos (alertas desligados > perfil incompleto, um por vez) e `PWAInstallPrompt` no Feed;
   Seleções acessadas pelo Perfil.
 - Trilhas novas entram por import de GPX em `/trilhas/cadastrar` (gravação GPS no PWA foi

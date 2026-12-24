@@ -1,15 +1,15 @@
 import Link from 'next/link'
-import { IconChevronRight } from '@tabler/icons-react'
+import { IconChevronRight, IconCloudRain, IconSun, IconDroplet, IconDropletFilled } from '@tabler/icons-react'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { selecionarVeredicto, veredictoComAlerta } from '@/lib/veredicto'
 import { fetchStatusAtivoPorTrilha, statusTrilhaLabel } from '@/lib/statusTrilha'
 import { condicoesArray } from '@/lib/display'
 import { formatLocalidade } from '@/lib/geocoding'
 
-// Bloco fixo no topo do Feed: condição atual das trilhas favoritas, uma linha por
-// trilha, toque leva aos detalhes. Substitui a lista de favoritas do antigo /dashboard.
+// Bloco fixo no topo do Feed: condição atual das trilhas favoritas num carrossel
+// horizontal de cards (scroll-snap nativo, sem JS), toque leva aos detalhes. Substitui a lista de favoritas do antigo /dashboard.
 
-const MAX_LINHAS = 6
+const MAX_CARDS = 10
 
 type Tom = 'verde' | 'amarelo' | 'vermelho' | 'cinza'
 
@@ -18,24 +18,44 @@ const COR: Record<Tom, string> = {
 }
 const ORDEM: Record<Tom, number> = { verde: 0, amarelo: 1, vermelho: 2, cinza: 3 }
 
-const SOLO_CURTO: Record<string, string> = {
-  'SECO': 'solo seco',
-  'GRIP PERFEITO': 'grip perfeito',
-  'BOA ADERÊNCIA - ÚMIDO': 'solo úmido',
-  'BAIXA ADERÊNCIA': 'solo escorregadio',
+// Texto mais claro (legível sobre fundo branco) e fundo suave da pílula de status.
+const TEXTO_TOM: Record<Tom, string> = {
+  verde: '#15803D', amarelo: '#B45309', vermelho: '#B91C1C', cinza: '#6B7066',
 }
+const FUNDO_TOM: Record<Tom, string> = {
+  verde: 'rgba(34,197,94,.12)', amarelo: 'rgba(245,158,11,.14)', vermelho: 'rgba(239,68,68,.11)', cinza: 'rgba(0,0,0,.05)',
+}
+
+const SOLO_CURTO: Record<string, { chave: SoloChave; texto: string }> = {
+  'SECO': { chave: 'seco', texto: 'Solo seco' },
+  'GRIP PERFEITO': { chave: 'seco', texto: 'Grip perfeito' },
+  'BOA ADERÊNCIA - ÚMIDO': { chave: 'umido', texto: 'Solo úmido' },
+  'BAIXA ADERÊNCIA': { chave: 'escorregadio', texto: 'Escorregadio' },
+}
+const SOLO_ICON: Record<SoloChave, typeof IconSun> = {
+  seco: IconSun, umido: IconDroplet, escorregadio: IconDropletFilled,
+}
+
+// Chuva prevista abaixo disso não aparece no card (ruído de modelo).
+const CHUVA_MIN_MM = 1
 
 // Prioridade EVITAR/ESPERAR > ALERTA > LIBERADO (CLAUDE.md) — nunca match exato.
 function classificar(v: string | null): { tom: Tom; label: string } {
   if (!v) return { tom: 'cinza', label: 'Aguardando dados' }
   const u = v.toUpperCase()
   if (u.includes('ESPERAR') || u.includes('EVITAR')) return { tom: 'vermelho', label: 'Melhor esperar' }
-  if (u.includes('ALERTA')) return { tom: 'amarelo', label: 'Liberado com alerta' }
-  if (u.includes('LIBERADO')) return { tom: 'verde', label: 'Drop liberado' }
+  if (u.includes('ALERTA')) return { tom: 'amarelo', label: 'Com alerta' }
+  if (u.includes('LIBERADO')) return { tom: 'verde', label: 'Liberado' }
   return { tom: 'cinza', label: 'Aguardando dados' }
 }
 
-type Linha = { id: string; nome: string; local: string; tom: Tom; resumo: string }
+type SoloChave = 'seco' | 'umido' | 'escorregadio'
+type Linha = {
+  id: string; nome: string; local: string; tom: Tom; status: string
+  solo: { chave: SoloChave; texto: string } | null
+  aviso: string | null
+  chuva24: number | null
+}
 
 export default async function SuasTrilhasAgora({ favTrilhaIds }: { favTrilhaIds: string[] }) {
   if (!favTrilhaIds.length) {
@@ -86,52 +106,97 @@ export default async function SuasTrilhasAgora({ favTrilhaIds }: { favTrilhaIds:
       label = 'Trilha fechada'
     }
 
-    const partes = [label]
-    const solo = cond?.aderencia_status ? SOLO_CURTO[cond.aderencia_status] : null
-    if (solo && tom !== 'cinza' && label !== 'Trilha fechada') partes.push(solo)
-    const aviso = status.find(s => s !== 'fechada' && s !== 'manutencao')
-    if (aviso) partes.push(statusTrilhaLabel(aviso)?.label ?? aviso)
+    const fechada = label === 'Trilha fechada'
+    const soloInfo = cond?.aderencia_status ? SOLO_CURTO[cond.aderencia_status] ?? null : null
+    const avisoStatus = status.find(s => s !== 'fechada' && s !== 'manutencao')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const chuva = ((t.previsao_blocos ?? []) as any[]).reduce((s, b) => s + (Number(b.rain_mm) || 0), 0)
 
     return {
       id: t.id,
       nome: t.name,
       local: formatLocalidade(t.localidades, t.regiao),
       tom,
-      resumo: partes.join(' · '),
+      status: label,
+      solo: soloInfo && tom !== 'cinza' && !fechada ? soloInfo : null,
+      aviso: avisoStatus ? (statusTrilhaLabel(avisoStatus)?.label ?? avisoStatus) : null,
+      chuva24: chuva >= CHUVA_MIN_MM ? Math.round(chuva) : null,
     }
   })
 
   linhas.sort((a, b) => ORDEM[a.tom] - ORDEM[b.tom] || a.nome.localeCompare(b.nome, 'pt-BR'))
-  const visiveis = linhas.slice(0, MAX_LINHAS)
+  const visiveis = linhas.slice(0, MAX_CARDS)
+  const sobra = linhas.length - visiveis.length
 
   return (
     <section style={{ marginBottom: 20 }}>
-      <span style={TITULO}>Suas trilhas agora</span>
-      <div style={CARD}>
-        {visiveis.map((l, i) => (
-          <Link key={l.id} href={`/trilhas/${l.id}`} style={{
-            display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px',
-            textDecoration: 'none', borderTop: i === 0 ? 'none' : '1px solid rgba(0,0,0,.06)',
-          }}>
-            <span aria-hidden style={{ width: 10, height: 10, borderRadius: '50%', background: COR[l.tom], flexShrink: 0 }} />
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: '#1A1D18', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+      <style>{`.sta-trilho::-webkit-scrollbar{display:none}.sta-card{transition:transform .15s,box-shadow .15s}.sta-card:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.08)}`}</style>
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+        <span style={{ ...TITULO, marginBottom: 0 }}>Suas trilhas agora</span>
+        {linhas.length > 1 && (
+          <Link href="/favoritas" style={{ fontSize: 12, color: '#6d745f', textDecoration: 'none', fontFamily: 'var(--font-dm-mono)', whiteSpace: 'nowrap' }}>
+            Ver todas ({linhas.length}) →
+          </Link>
+        )}
+      </div>
+      <div className="sta-trilho" style={{
+        display: 'flex', gap: 10, overflowX: 'auto', scrollSnapType: 'x mandatory',
+        scrollbarWidth: 'none', padding: '2px 2px 10px', margin: '0 -2px',
+        WebkitOverflowScrolling: 'touch',
+      }}>
+        {visiveis.map(l => {
+          const SoloIcon = l.solo ? SOLO_ICON[l.solo.chave] : null
+          return (
+            <Link key={l.id} href={`/trilhas/${l.id}`} className="sta-card" style={{
+              ...CARD, flex: '0 0 158px', scrollSnapAlign: 'start', textDecoration: 'none',
+              display: 'flex', flexDirection: 'column',
+              // Faixa reta de 3px no topo (o overflow/raio do card corta os cantos)
+              backgroundImage: `linear-gradient(${COR[l.tom]}, ${COR[l.tom]})`,
+              backgroundSize: '100% 3px', backgroundRepeat: 'no-repeat',
+              padding: '15px 14px 12px', minHeight: 150,
+            }}>
+              <span style={{
+                alignSelf: 'flex-start', fontSize: 10, fontWeight: 600, letterSpacing: '.3px',
+                color: TEXTO_TOM[l.tom], background: FUNDO_TOM[l.tom],
+                borderRadius: 999, padding: '3px 8px', marginBottom: 10, whiteSpace: 'nowrap',
+              }}>
+                {l.status}
+              </span>
+              <span style={{
+                fontSize: 14, fontWeight: 600, color: '#1A1D18', lineHeight: 1.25,
+                display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+              }}>
                 {l.nome}
               </span>
-              <span style={{ display: 'block', fontSize: 12, color: '#6B7066', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {l.resumo}{l.local ? ` — ${l.local}` : ''}
-              </span>
-            </span>
-            <IconChevronRight size={16} style={{ color: '#9AA093', flexShrink: 0 }} />
-          </Link>
-        ))}
-        {linhas.length > MAX_LINHAS && (
-          <Link href="/favoritas" style={{
-            display: 'block', textAlign: 'center', padding: '10px 16px', fontSize: 12,
-            color: '#6d745f', textDecoration: 'none', borderTop: '1px solid rgba(0,0,0,.06)',
-            fontFamily: 'var(--font-dm-mono)',
+              {l.local && (
+                <span style={{ fontSize: 11, color: '#9AA093', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {l.local}
+                </span>
+              )}
+              <span style={{ flex: 1 }} />
+              {(l.solo || l.aviso) && (
+                <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#6B7066', marginTop: 10, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                  {SoloIcon && <SoloIcon size={13} style={{ flexShrink: 0 }} />}
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.aviso ?? l.solo?.texto}</span>
+                </span>
+              )}
+              {l.chuva24 !== null && (
+                <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#2563EB', marginTop: 4, whiteSpace: 'nowrap' }}>
+                  <IconCloudRain size={13} style={{ flexShrink: 0 }} />
+                  {l.chuva24}mm em 24h
+                </span>
+              )}
+            </Link>
+          )
+        })}
+        {sobra > 0 && (
+          <Link href="/favoritas" className="sta-card" style={{
+            ...CARD, flex: '0 0 120px', scrollSnapAlign: 'start', textDecoration: 'none',
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+            gap: 6, minHeight: 150, background: '#F8F9F5', color: '#6d745f',
           }}>
-            Ver todas as {linhas.length} favoritas
+            <span style={{ fontSize: 20, fontWeight: 600 }}>+{sobra}</span>
+            <span style={{ fontSize: 11, fontFamily: 'var(--font-dm-mono)' }}>ver todas</span>
           </Link>
         )}
       </div>
@@ -143,7 +208,9 @@ export function SuasTrilhasAgoraSkeleton() {
   return (
     <section style={{ marginBottom: 20 }} aria-hidden>
       <span style={TITULO}>Suas trilhas agora</span>
-      <div style={{ ...CARD, height: 132, opacity: 0.6 }} />
+      <div style={{ display: 'flex', gap: 10, overflow: 'hidden', padding: '2px 0 10px' }}>
+        {[0, 1, 2, 3].map(i => <div key={i} style={{ ...CARD, flex: '0 0 158px', height: 150, opacity: 0.6 }} />)}
+      </div>
     </section>
   )
 }
