@@ -198,17 +198,22 @@ if (v.toUpperCase().includes('LIBERADO')) return 'green'
 
 Nunca usar comparação exata de string para veredicto — o texto pode conter sufixos.
 
-### Badge de solo (`CondicaoCard.tsx`)
+### Estrutura do `CondicaoCard.tsx` (dividido em 23/12/2026)
 
-- `badgeSolo` retorna `null` para `GRIP PERFEITO` — badge oculto quando grip perfeito
-- Exibe "Solo seco" APENAS quando:
-  - `aderencia_status === 'SECO'` OU
-  - `acumuloAgora < 0.3mm`
+`CondicaoCard.tsx` só orquestra (cabeçalho, veredicto, solo); as seções vivem em
+`components/condicao/`: `helpers.ts` (cálculo de solo com drift, cores, formatação),
+`useClimaAoVivo.ts` (fetch Open-Meteo: sol, clima atual, chuva desde o report),
+`AlertasSection.tsx` (+ `calcularAlertas`), `Previsao24h.tsx`, `ProximosDias.tsx`
+(+ modal hora a hora) e `SolarArc.tsx`. `SolarArc`, `DiaDetalheModal` e `SetupDicaModal`
+carregam via `next/dynamic` (não aparecem no primeiro paint).
 - `isAlertaVeredicto` usa `.toUpperCase().includes('ALERTA')` (não match exato)
+- O antigo `badgeSolo` era calculado mas nunca renderizado — removido na divisão. Se um
+  badge de solo voltar, "Solo seco" só quando `aderencia_status === 'SECO'` ou acúmulo
+  com drift < 0.3mm.
 
 ### Drift de acumulo_ef no frontend
 
-O `CondicaoCard.tsx` recalcula `acumulo_ef` com drift desde `gerado_em`:
+`recalcularSolo()` em `components/condicao/helpers.ts` recalcula `acumulo_ef` com drift desde `gerado_em`:
 ```typescript
 const efAgora = acumulo_ef * Math.pow(0.5, horasSince / meia_vida_h)
 ```
