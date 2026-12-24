@@ -226,11 +226,12 @@ export default function PerfilPage() {
     equipamento: <EquipamentoTab />,
   }
 
-  const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: 'conta',        label: 'Conta',        icon: <IconUser size={14} /> },
-    { id: 'equipamento',  label: 'Equipamento',  icon: <IconBike size={14} /> },
-    { id: 'plano',        label: 'Plano',        icon: <IconCreditCard size={14} /> },
-    { id: 'integracoes',  label: 'Integrações',  icon: <IconPlug size={14} /> },
+  // Abas no mesmo estilo dos chips de filtro de /trilhas (ícone + rótulo + nome).
+  const TABS: { id: Tab; label: string; rotulo: string; Icon: typeof IconUser }[] = [
+    { id: 'conta',        label: 'Conta',        rotulo: 'Dados e report', Icon: IconUser },
+    { id: 'equipamento',  label: 'Equipamento',  rotulo: 'Sua bike',       Icon: IconBike },
+    { id: 'plano',        label: 'Plano',        rotulo: 'Assinatura',     Icon: IconCreditCard },
+    { id: 'integracoes',  label: 'Integrações',  rotulo: 'Muse e apps',    Icon: IconPlug },
   ]
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -245,8 +246,9 @@ export default function PerfilPage() {
 
         .perfil-tab-bar::-webkit-scrollbar { display: none; }
 
-        /* Nav select hover */
-        .perfil-tab-btn:active { opacity: 0.75; }
+        .perfil-tab-btn { transition: background .15s, border-color .15s, box-shadow .15s; }
+        .perfil-tab-btn[aria-selected="false"]:hover { border-color: rgba(0,0,0,.22) !important; box-shadow: 0 2px 8px rgba(0,0,0,.07) !important; }
+        .perfil-tab-btn:focus-visible { box-shadow: 0 0 0 3px rgba(109,116,95,.25) !important; }
       `}</style>
 
       <PerfilHero profile={profile} displayName={displayName} initials={initials} avatarUrl={avatarUrl} avatarUploading={avatarUploading} avatarError={avatarError} handleAvatarUpload={handleAvatarUpload} regiao={regiao} totalFavoritos={totalFavoritos} totalCadastradas={minhasTrilhas.length} seguidores={seguidores} />
@@ -255,36 +257,53 @@ export default function PerfilPage() {
 
 
         {/* ── SEGMENTED CONTROL ── */}
-        <div className="perfil-tab-bar" style={{
+        <div className="perfil-tab-bar" role="tablist" style={{
           position: 'sticky', top: 0, zIndex: 20,
           background: '#F5F6F2',
           display: 'flex', gap: 8,
           overflowX: 'auto', scrollbarWidth: 'none',
-          padding: '12px 16px',
+          padding: '12px 16px 12px',
           borderBottom: '1px solid rgba(0,0,0,.07)',
           WebkitOverflowScrolling: 'touch' as React.CSSProperties['WebkitOverflowScrolling'],
         }}>
-          {TABS.map(t => (
-            <button
-              key={t.id}
-              className="perfil-tab-btn"
-              onClick={() => setTab(t.id)}
-              style={{
-                flexShrink: 0, whiteSpace: 'nowrap',
-                display: 'flex', alignItems: 'center', gap: 6, height: 34,
-                padding: '0 14px', borderRadius: 999,
-                background: tab === t.id ? '#1A1D18' : '#FFFFFF',
-                color: tab === t.id ? '#F4F3EF' : '#4A5042',
-                border: tab === t.id ? '1px solid #1A1D18' : '1px solid rgba(0,0,0,.1)',
-                fontFamily: 'var(--font-dm-mono)', fontSize: 12, fontWeight: 500,
-                cursor: 'pointer', transition: 'all 0.18s',
-                outline: 'none',
-              }}
-            >
-              {t.icon}
-              {t.label}
-            </button>
-          ))}
+          {TABS.map(({ id, label, rotulo, Icon }) => {
+            const ativo = tab === id
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={ativo}
+                className="perfil-tab-btn"
+                onClick={() => setTab(id)}
+                style={{
+                  flexShrink: 0, whiteSpace: 'nowrap', textAlign: 'left', cursor: 'pointer', outline: 'none',
+                  display: 'inline-flex', alignItems: 'center', gap: 9,
+                  height: 44, padding: '0 14px 0 6px', borderRadius: 14, boxSizing: 'border-box',
+                  background: ativo ? '#1A1D18' : '#FFFFFF',
+                  border: `1px solid ${ativo ? '#1A1D18' : 'rgba(0,0,0,.09)'}`,
+                  boxShadow: ativo ? '0 4px 12px rgba(20,22,18,.18)' : '0 1px 4px rgba(0,0,0,.04)',
+                }}
+              >
+                <span style={{
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                  width: 32, height: 32, borderRadius: 10,
+                  background: ativo ? 'rgba(168,176,143,.18)' : 'rgba(109,116,95,.10)',
+                  color: ativo ? '#C5CDA8' : '#6d745f',
+                }}>
+                  <Icon size={16} stroke={1.8} />
+                </span>
+                <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.15 }}>
+                  <span style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 9, letterSpacing: '1px', textTransform: 'uppercase', color: '#9AA093' }}>
+                    {rotulo}
+                  </span>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: ativo ? '#F4F3EF' : '#1A1D18' }}>
+                    {label}
+                  </span>
+                </span>
+              </button>
+            )
+          })}
         </div>
 
         {/* ── TAB CONTENT ── */}
