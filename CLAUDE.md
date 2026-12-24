@@ -176,7 +176,9 @@ BottomNav com 4 abas: **Feed · Trilhas · Mapa · Perfil**. `/dashboard` e `/gr
 removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
 - Condição das favoritas vive no topo do Feed (`components/SuasTrilhasAgora.tsx`) — um
   bloco fixo em carrossel horizontal de cards (scroll-snap nativo, sem JS; até 10 cards +
-  "+N ver todas"), cada card com faixa/pílula do veredicto, solo e chuva prevista em 24h
+  "+N ver todas"), cada card com status (ponto + DM Mono), nome em Barlow Condensed, brilho da cor do
+  veredicto + curvas de nível no fundo (classe `.sta-topo`; no `<style>` usar `url()` sem aspas,
+  o React escapa aspas), chips de solo e chuva prevista em 24h
   (≥1mm, soma dos 4 blocos de `previsao_blocos`); toque leva a `/trilhas/[id]`. Não virar
   um card de feed por favorita: condição é estado, não evento.
 - Avisos (alertas desligados > perfil incompleto, um por vez) e `PWAInstallPrompt` no Feed;
