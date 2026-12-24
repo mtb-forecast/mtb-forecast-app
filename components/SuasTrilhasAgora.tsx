@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { IconChevronRight, IconCloudRain, IconSun, IconDroplet, IconDropletFilled } from '@tabler/icons-react'
+import { IconAlertTriangle, IconArrowUpRight, IconChevronRight, IconCloudRain, IconSun, IconDroplet, IconDropletFilled } from '@tabler/icons-react'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { selecionarVeredicto, veredictoComAlerta } from '@/lib/veredicto'
 import { fetchStatusAtivoPorTrilha, statusTrilhaLabel } from '@/lib/statusTrilha'
@@ -18,12 +18,16 @@ const COR: Record<Tom, string> = {
 }
 const ORDEM: Record<Tom, number> = { verde: 0, amarelo: 1, vermelho: 2, cinza: 3 }
 
-// Texto mais claro (legível sobre fundo branco) e fundo suave da pílula de status.
+// Texto mais escuro (legível sobre fundo branco) e halo do ponto de status.
 const TEXTO_TOM: Record<Tom, string> = {
   verde: '#15803D', amarelo: '#B45309', vermelho: '#B91C1C', cinza: '#6B7066',
 }
 const FUNDO_TOM: Record<Tom, string> = {
-  verde: 'rgba(34,197,94,.12)', amarelo: 'rgba(245,158,11,.14)', vermelho: 'rgba(239,68,68,.11)', cinza: 'rgba(0,0,0,.05)',
+  verde: 'rgba(34,197,94,.18)', amarelo: 'rgba(245,158,11,.2)', vermelho: 'rgba(239,68,68,.16)', cinza: 'rgba(0,0,0,.06)',
+}
+// Brilho do canto do card (mesma cor do veredicto, bem diluída)
+const BRILHO: Record<Tom, string> = {
+  verde: 'rgba(34,197,94,.16)', amarelo: 'rgba(245,158,11,.17)', vermelho: 'rgba(239,68,68,.13)', cinza: 'rgba(0,0,0,.035)',
 }
 
 const SOLO_CURTO: Record<string, { chave: SoloChave; texto: string }> = {
@@ -130,7 +134,7 @@ export default async function SuasTrilhasAgora({ favTrilhaIds }: { favTrilhaIds:
 
   return (
     <section style={{ marginBottom: 20 }}>
-      <style>{`.sta-trilho::-webkit-scrollbar{display:none}.sta-card{transition:transform .15s,box-shadow .15s}.sta-card:hover{transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.08)}`}</style>
+      <style>{`.sta-trilho::-webkit-scrollbar{display:none}.sta-card{transition:transform .15s,box-shadow .15s}.sta-card:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.09)}.sta-seta{transition:transform .15s,color .15s}.sta-card:hover .sta-seta{transform:translate(2px,-2px);color:#6d745f}`}</style>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
         <span style={{ ...TITULO, marginBottom: 0 }}>Suas trilhas agora</span>
         {linhas.length > 1 && (
@@ -145,45 +149,58 @@ export default async function SuasTrilhasAgora({ favTrilhaIds }: { favTrilhaIds:
         WebkitOverflowScrolling: 'touch',
       }}>
         {visiveis.map(l => {
-          const SoloIcon = l.solo ? SOLO_ICON[l.solo.chave] : null
+          const SoloIcon = l.aviso ? IconAlertTriangle : l.solo ? SOLO_ICON[l.solo.chave] : null
           return (
             <Link key={l.id} href={`/trilhas/${l.id}`} className="sta-card" style={{
-              ...CARD, flex: '0 0 158px', scrollSnapAlign: 'start', textDecoration: 'none',
-              display: 'flex', flexDirection: 'column',
-              // Faixa reta de 3px no topo (o overflow/raio do card corta os cantos)
-              backgroundImage: `linear-gradient(${COR[l.tom]}, ${COR[l.tom]})`,
-              backgroundSize: '100% 3px', backgroundRepeat: 'no-repeat',
-              padding: '15px 14px 12px', minHeight: 150,
+              ...CARD, flex: '0 0 172px', scrollSnapAlign: 'start', textDecoration: 'none',
+              display: 'flex', flexDirection: 'column', padding: '14px 14px 13px', minHeight: 168,
+              // Brilho suave da cor do veredicto no canto superior direito
+              background: `radial-gradient(130% 75% at 100% 0%, ${BRILHO[l.tom]} 0%, rgba(255,255,255,0) 62%), #FFFFFF`,
             }}>
-              <span style={{
-                alignSelf: 'flex-start', fontSize: 10, fontWeight: 600, letterSpacing: '.3px',
-                color: TEXTO_TOM[l.tom], background: FUNDO_TOM[l.tom],
-                borderRadius: 999, padding: '3px 8px', marginBottom: 10, whiteSpace: 'nowrap',
-              }}>
-                {l.status}
+              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <span style={{
+                  display: 'flex', alignItems: 'center', gap: 7, minWidth: 0,
+                  fontFamily: 'var(--font-dm-mono)', fontSize: 10, fontWeight: 500, letterSpacing: '.9px',
+                  textTransform: 'uppercase', color: TEXTO_TOM[l.tom], whiteSpace: 'nowrap',
+                }}>
+                  <span style={{
+                    width: 7, height: 7, borderRadius: '50%', background: COR[l.tom], flexShrink: 0,
+                    boxShadow: `0 0 0 3px ${FUNDO_TOM[l.tom]}`,
+                  }} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.status}</span>
+                </span>
+                <IconArrowUpRight className="sta-seta" size={15} style={{ color: '#B5BAAE', flexShrink: 0 }} />
               </span>
               <span style={{
-                fontSize: 14, fontWeight: 600, color: '#1A1D18', lineHeight: 1.25,
+                fontFamily: 'var(--font-barlow-condensed)', fontSize: 22, fontWeight: 600,
+                color: '#161914', lineHeight: 1.05, letterSpacing: '.2px', marginTop: 14,
                 display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
               }}>
                 {l.nome}
               </span>
               {l.local && (
-                <span style={{ fontSize: 11, color: '#9AA093', marginTop: 3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <span style={{
+                  fontFamily: 'var(--font-dm-mono)', fontSize: 10, color: '#9AA093', marginTop: 5,
+                  whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                }}>
                   {l.local}
                 </span>
               )}
               <span style={{ flex: 1 }} />
-              {(l.solo || l.aviso) && (
-                <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#6B7066', marginTop: 10, whiteSpace: 'nowrap', overflow: 'hidden' }}>
-                  {SoloIcon && <SoloIcon size={13} style={{ flexShrink: 0 }} />}
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.aviso ?? l.solo?.texto}</span>
-                </span>
-              )}
-              {l.chuva24 !== null && (
-                <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: '#2563EB', marginTop: 4, whiteSpace: 'nowrap' }}>
-                  <IconCloudRain size={13} style={{ flexShrink: 0 }} />
-                  {l.chuva24}mm em 24h
+              {(l.solo || l.aviso || l.chuva24 !== null) && (
+                <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 5, marginTop: 12 }}>
+                  {(l.solo || l.aviso) && (
+                    <span style={{ ...CHIP, background: '#F2F3EE', color: '#4A5045' }}>
+                      {SoloIcon && <SoloIcon size={13} style={{ flexShrink: 0 }} />}
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.aviso ?? l.solo?.texto}</span>
+                    </span>
+                  )}
+                  {l.chuva24 !== null && (
+                    <span style={{ ...CHIP, background: 'rgba(37,99,235,.08)', color: '#1D4ED8' }}>
+                      <IconCloudRain size={13} style={{ flexShrink: 0 }} />
+                      {l.chuva24}mm em 24h
+                    </span>
+                  )}
                 </span>
               )}
             </Link>
@@ -191,12 +208,12 @@ export default async function SuasTrilhasAgora({ favTrilhaIds }: { favTrilhaIds:
         })}
         {sobra > 0 && (
           <Link href="/favoritas" className="sta-card" style={{
-            ...CARD, flex: '0 0 120px', scrollSnapAlign: 'start', textDecoration: 'none',
+            ...CARD, flex: '0 0 112px', scrollSnapAlign: 'start', textDecoration: 'none',
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-            gap: 6, minHeight: 150, background: '#F8F9F5', color: '#6d745f',
+            gap: 4, minHeight: 168, background: '#F8F9F5', color: '#6d745f',
           }}>
-            <span style={{ fontSize: 20, fontWeight: 600 }}>+{sobra}</span>
-            <span style={{ fontSize: 11, fontFamily: 'var(--font-dm-mono)' }}>ver todas</span>
+            <span style={{ fontFamily: 'var(--font-barlow-condensed)', fontSize: 30, fontWeight: 600, lineHeight: 1 }}>+{sobra}</span>
+            <span style={{ fontSize: 10, fontFamily: 'var(--font-dm-mono)', letterSpacing: '.9px', textTransform: 'uppercase' }}>ver todas</span>
           </Link>
         )}
       </div>
@@ -209,15 +226,20 @@ export function SuasTrilhasAgoraSkeleton() {
     <section style={{ marginBottom: 20 }} aria-hidden>
       <span style={TITULO}>Suas trilhas agora</span>
       <div style={{ display: 'flex', gap: 10, overflow: 'hidden', padding: '2px 0 10px' }}>
-        {[0, 1, 2, 3].map(i => <div key={i} style={{ ...CARD, flex: '0 0 158px', height: 150, opacity: 0.6 }} />)}
+        {[0, 1, 2, 3].map(i => <div key={i} style={{ ...CARD, flex: '0 0 172px', height: 168, opacity: 0.6 }} />)}
       </div>
     </section>
   )
 }
 
 const CARD: React.CSSProperties = {
-  background: '#FFFFFF', border: '1px solid rgba(0,0,0,.07)', borderRadius: 16,
+  background: '#FFFFFF', border: '1px solid rgba(0,0,0,.07)', borderRadius: 18,
   boxShadow: '0 2px 10px rgba(0,0,0,.05)', overflow: 'hidden',
+}
+
+const CHIP: React.CSSProperties = {
+  display: 'inline-flex', alignItems: 'center', gap: 5, maxWidth: '100%', overflow: 'hidden',
+  fontSize: 11, fontWeight: 500, borderRadius: 8, padding: '4px 8px', whiteSpace: 'nowrap',
 }
 
 const TITULO: React.CSSProperties = {
