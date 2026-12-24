@@ -1,4 +1,5 @@
-import { IconBrandStrava } from '@tabler/icons-react'
+import Link from 'next/link'
+import { IconBrandStrava, IconSparkles, IconChevronRight } from '@tabler/icons-react'
 import { T } from './ui'
 
 const INTEGRACOES = [
@@ -43,6 +44,43 @@ const INTEGRACOES = [
 export default function IntegracoesTab() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {/* Muse — já disponível: lê o report por e-mail e vira painel com resumo em áudio */}
+      <Link
+        href="/muse"
+        style={{
+          background: '#FFFFFF', borderRadius: 18, boxShadow: '0 2px 10px rgba(0,0,0,.05)',
+          border: '1px solid rgba(124,58,237,.22)', padding: '18px 20px',
+          display: 'flex', alignItems: 'center', gap: 16, textDecoration: 'none',
+        }}
+      >
+        <div style={{
+          width: 48, height: 48, borderRadius: 14, flexShrink: 0, background: 'rgba(124,58,237,.10)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}>
+          <IconSparkles size={22} style={{ color: '#7C3AED' }} />
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
+            <span style={{ fontSize: 14, fontWeight: 700, color: T.text }}>Muse</span>
+            <span style={{
+              fontSize: 9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.5px',
+              color: '#7C3AED', background: 'rgba(124,58,237,.12)', padding: '2px 7px', borderRadius: 999,
+            }}>
+              IA
+            </span>
+          </div>
+          <div style={{ fontSize: 12, color: T.muted, lineHeight: 1.4 }}>Transforma o report por e-mail num painel com resumo em áudio</div>
+        </div>
+        <span style={{
+          display: 'inline-flex', alignItems: 'center', gap: 2,
+          fontSize: 10, fontWeight: 800, letterSpacing: '0.8px',
+          background: 'rgba(124,58,237,.10)', color: '#7C3AED',
+          borderRadius: 20, padding: '4px 6px 4px 10px', whiteSpace: 'nowrap', flexShrink: 0,
+        }}>
+          CONECTAR <IconChevronRight size={12} />
+        </span>
+      </Link>
+
       {INTEGRACOES.map(integ => (
         <div
           key={integ.nome}

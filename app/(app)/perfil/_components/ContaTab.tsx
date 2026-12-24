@@ -8,7 +8,7 @@ import { T, formatPhone, Spinner, Toggle, Divider, InfoRow, ProfileSection, inp,
 type SetStr = (v: string) => void
 
 export default function ContaTab({
-  profile, nome, setNome, apelido, setApelido, dataNascimento, setDataNascimento, cidade, setCidade, telefone, setTelefone, telefoneWhatsapp, setTelefoneWhatsapp, regiao, setRegiao, instagram, setInstagram, facebook, setFacebook, stravaId, setStravaId, formError, saving, saveOk, handleSave, trilhasFavoritas, minhasTrilhas,
+  profile, nome, setNome, apelido, setApelido, dataNascimento, setDataNascimento, cidade, setCidade, telefone, setTelefone, telefoneWhatsapp, setTelefoneWhatsapp, regiao, setRegiao, instagram, setInstagram, facebook, setFacebook, stravaId, setStravaId, formError, saving, saveOk, handleSave, trilhasFavoritas, minhasTrilhas, reportEmail,
 }: {
   profile: Profile | null
   nome: string; setNome: SetStr
@@ -27,6 +27,8 @@ export default function ContaTab({
   handleSave: () => void
   trilhasFavoritas: Trilha[]
   minhasTrilhas: TrilhaCadastrada[]
+  /** Card do report por e-mail (fica logo depois dos dados pessoais). */
+  reportEmail?: React.ReactNode
 }) {
   const isIncomplete = !profile?.nome || !profile?.data_nascimento || !profile?.cidade || !profile?.regiao || !profile?.telefone || !profile?.apelido
 
@@ -123,6 +125,8 @@ export default function ContaTab({
 
         </div>
       </div>
+
+      {reportEmail}
 
       {/* ── Redes sociais e integrações (opcional) ── */}
       <div style={{ background: '#FFFFFF', border: '1px solid rgba(0,0,0,.07)', borderRadius: 18, boxShadow: '0 2px 10px rgba(0,0,0,.05)', padding: '20px', marginBottom: 12 }}>

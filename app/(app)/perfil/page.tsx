@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import {
-  IconUser, IconLogout, IconDeviceFloppy, IconBell, IconCreditCard, IconPlug, IconBike,
+  IconUser, IconLogout, IconDeviceFloppy, IconCreditCard, IconPlug, IconBike,
 } from '@tabler/icons-react'
 import { supabase, getClientUser } from '@/lib/supabase'
 import { Profile, Trilha } from '@/lib/types'
@@ -11,7 +11,7 @@ import { REPORT_SCHEDULE } from '@/lib/schedule'
 import EquipamentoTab from '@/components/EquipamentoTab'
 import { Tab, TrilhaCadastrada, DIAS_SEMANA, T, Spinner } from './_components/ui'
 import ContaTab from './_components/ContaTab'
-import AlertasTab from './_components/AlertasTab'
+import ReportEmailCard from './_components/ReportEmailCard'
 import PlanoTab from './_components/PlanoTab'
 import IntegracoesTab from './_components/IntegracoesTab'
 import PerfilHero from './_components/PerfilHero'
@@ -47,6 +47,9 @@ export default function PerfilPage() {
   const [notifHorarios, setNotifHorarios] = useState<string[]>(REPORT_SCHEDULE.map(s => s.hora))
   const [alertsSaving, setAlertsSaving] = useState(false)
   const [alertsSaved, setAlertsSaved] = useState(false)
+  // Report por e-mail: ligado por padrão para todos; o usuário pode desligar (opt-out).
+  const [receberEmail, setReceberEmail] = useState(true)
+  const [emailToggleSaving, setEmailToggleSaving] = useState(false)
 
   // Avatar
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
@@ -60,12 +63,21 @@ export default function PerfilPage() {
   // Portal
   const [portalLoading, setPortalLoading] = useState(false)
 
-  // ?aba=alertas (link do rodapé do report por e-mail) abre direto na aba pedida.
+  // ?aba=<tab> abre direto na aba pedida. ?aba=report (rodapé do e-mail) e o antigo
+  // ?aba=alertas abrem a Conta já rolada até o card do report.
+  const [rolarReport, setRolarReport] = useState(false)
   useEffect(() => {
     const aba = new URLSearchParams(window.location.search).get('aba')
-    const validas: Tab[] = ['conta', 'alertas', 'plano', 'integracoes', 'equipamento']
-    if (aba && (validas as string[]).includes(aba)) setTab(aba as Tab)
+    const validas: Tab[] = ['conta', 'plano', 'integracoes', 'equipamento']
+    if (aba === 'report' || aba === 'alertas') { setTab('conta'); setRolarReport(true) }
+    else if (aba && (validas as string[]).includes(aba)) setTab(aba as Tab)
   }, [])
+  useEffect(() => {
+    if (!rolarReport || loading) return
+    // Roda uma vez: depois que o perfil carrega (loading só vai de true pra false).
+    const t = setTimeout(() => document.getElementById('report')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
+    return () => clearTimeout(t)
+  }, [rolarReport, loading])
 
   // ── Load profile ────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -85,6 +97,7 @@ export default function PerfilPage() {
         setInstagram(p.instagram || '')
         setFacebook(p.facebook || '')
         setStravaId(p.strava_id || '')
+        setReceberEmail(p.receber_email ?? true)
         setNotifDias(p.notif_dias ?? DIAS_SEMANA.map(d => d.value))
         setNotifHorarios(p.notif_horarios ?? REPORT_SCHEDULE.map(s => s.hora))
         setAvatarUrl(p.avatar_url || null)
@@ -170,21 +183,33 @@ export default function PerfilPage() {
     setNotifHorarios(notifHorarios.includes(hora) ? notifHorarios.filter(h => h !== hora) : [...notifHorarios, hora])
   }
 
+  // Ligar/desligar o report salva na hora (não espera o botão de preferências).
+  async function handleReceberEmail(v: boolean) {
+    if (!profile || emailToggleSaving) return
+    setEmailToggleSaving(true)
+    const { error } = await supabase.from('profiles').update({
+      receber_email: v,
+      ...(v ? { email_trilhas_favoritas: true } : {}),
+    }).eq('id', profile.id)
+    setEmailToggleSaving(false)
+    if (!error) {
+      setReceberEmail(v)
+      setProfile(prev => prev ? { ...prev, receber_email: v } : prev)
+    }
+  }
+
   async function handleSaveAlertas() {
     if (!profile) return
-    // O report por e-mail é obrigatório (24/12/2026): só dia e janela são escolhidos,
-    // e precisa sobrar pelo menos um de cada.
+    // Com o report ligado, precisa sobrar pelo menos um dia e uma janela.
     if (notifDias.length === 0 || notifHorarios.length === 0) return
     setAlertsSaving(true)
     const { error } = await supabase.from('profiles').update({
-      receber_email: true,
-      email_trilhas_favoritas: true,
       notif_dias: notifDias,
       notif_horarios: notifHorarios,
     }).eq('id', profile.id)
     setAlertsSaving(false)
     if (!error) {
-      setProfile(prev => prev ? { ...prev, receber_email: true, notif_dias: notifDias, notif_horarios: notifHorarios } : prev)
+      setProfile(prev => prev ? { ...prev, notif_dias: notifDias, notif_horarios: notifHorarios } : prev)
       setAlertsSaved(true)
       setTimeout(() => setAlertsSaved(false), 2200)
     }
@@ -229,10 +254,8 @@ export default function PerfilPage() {
 
   const tabContent: Record<Tab, React.ReactNode> = {
     conta: (
-      <ContaTab profile={profile} nome={nome} setNome={setNome} apelido={apelido} setApelido={setApelido} dataNascimento={dataNascimento} setDataNascimento={setDataNascimento} cidade={cidade} setCidade={setCidade} telefone={telefone} setTelefone={setTelefone} telefoneWhatsapp={telefoneWhatsapp} setTelefoneWhatsapp={setTelefoneWhatsapp} regiao={regiao} setRegiao={setRegiao} instagram={instagram} setInstagram={setInstagram} facebook={facebook} setFacebook={setFacebook} stravaId={stravaId} setStravaId={setStravaId} formError={formError} saving={saving} saveOk={saveOk} handleSave={handleSave} trilhasFavoritas={trilhasFavoritas} minhasTrilhas={minhasTrilhas} />
-    ),
-    alertas: (
-      <AlertasTab email={profile?.email ?? ''} alertsSaving={alertsSaving} alertsSaved={alertsSaved} notifDias={notifDias} notifHorarios={notifHorarios} handleToggleDia={handleToggleDia} handleToggleHorario={handleToggleHorario} handleSaveAlertas={handleSaveAlertas} isAlertasDirty={isAlertasDirty} />
+      <ContaTab profile={profile} nome={nome} setNome={setNome} apelido={apelido} setApelido={setApelido} dataNascimento={dataNascimento} setDataNascimento={setDataNascimento} cidade={cidade} setCidade={setCidade} telefone={telefone} setTelefone={setTelefone} telefoneWhatsapp={telefoneWhatsapp} setTelefoneWhatsapp={setTelefoneWhatsapp} regiao={regiao} setRegiao={setRegiao} instagram={instagram} setInstagram={setInstagram} facebook={facebook} setFacebook={setFacebook} stravaId={stravaId} setStravaId={setStravaId} formError={formError} saving={saving} saveOk={saveOk} handleSave={handleSave} trilhasFavoritas={trilhasFavoritas} minhasTrilhas={minhasTrilhas}
+        reportEmail={<ReportEmailCard email={profile?.email ?? ''} receberEmail={receberEmail} emailToggleSaving={emailToggleSaving} handleReceberEmail={handleReceberEmail} alertsSaving={alertsSaving} alertsSaved={alertsSaved} notifDias={notifDias} notifHorarios={notifHorarios} handleToggleDia={handleToggleDia} handleToggleHorario={handleToggleHorario} handleSaveAlertas={handleSaveAlertas} isAlertasDirty={isAlertasDirty} />} />
     ),
     plano: <PlanoTab isPago={isPago} plano={plano} handlePortal={handlePortal} portalLoading={portalLoading} />,
     integracoes: <IntegracoesTab />,
@@ -242,7 +265,6 @@ export default function PerfilPage() {
   const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'conta',        label: 'Conta',        icon: <IconUser size={14} /> },
     { id: 'equipamento',  label: 'Equipamento',  icon: <IconBike size={14} /> },
-    { id: 'alertas',      label: 'Alertas',      icon: <IconBell size={14} /> },
     { id: 'plano',        label: 'Plano',        icon: <IconCreditCard size={14} /> },
     { id: 'integracoes',  label: 'Integrações',  icon: <IconPlug size={14} /> },
   ]
