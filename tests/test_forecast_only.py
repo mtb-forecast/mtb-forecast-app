@@ -1,0 +1,355 @@
+"""Testes do mtb-forecast-only.py — sem rede e sem gravar no banco.
+
+Rodar:  python -m unittest discover -s tests -v
+"""
+
+import importlib.util
+import io
+import json
+import os
+import sys
+import unittest
+import urllib.error
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest import mock
+
+RAIZ = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RAIZ))
+
+os.environ.setdefault("SUPABASE_SERVICE_KEY", "teste-sem-banco")
+os.environ.setdefault("OPENWEATHER_KEY", "teste-sem-owm")
+
+_spec = importlib.util.spec_from_file_location("forecast_only", RAIZ / "mtb-forecast-only.py")
+fo = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(fo)
+
+BRT = fo.BRT
+
+
+def _sem_rede(*_a, **_k):
+    raise AssertionError("teste tentou acessar a rede")
+
+
+def om_fake(agora: datetime, horas: int = 96, precip=0.0, vento_kmh=18.0,
+            rajada_kmh=36.0, pop=50, temp=20.0) -> dict:
+    """Batch OM como fetch_om_forecast_batch devolve: horários BRT sem offset desde 00h."""
+    inicio = agora.astimezone(BRT).replace(hour=0, minute=0, second=0, microsecond=0)
+    times = [(inicio + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M") for i in range(horas)]
+    return {
+        "times":   times,
+        "precips": [precip] * horas,
+        "winds":   [vento_kmh] * horas,
+        "rajadas": [rajada_kmh] * horas,
+        "pops":    [pop] * horas,
+        "temps":   [temp] * horas,
+    }
+
+
+def owm_fake(agora: datetime, horas: int = 48, chuva=0.0, vento_ms=5.0, rajada_ms=10.0,
+             pop=0.5, temp=22.0) -> dict:
+    base = agora.astimezone(BRT).replace(minute=0, second=0, microsecond=0)
+    return {"hourly": [
+        {"dt": int((base + timedelta(hours=i)).timestamp()),
+         "rain": {"1h": chuva}, "wind_speed": vento_ms, "wind_gust": rajada_ms,
+         "pop": pop, "temp": temp}
+        for i in range(horas)
+    ]}
+
+
+class _Resp(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def _http_error(code):
+    return urllib.error.HTTPError("https://api.openweathermap.org/x", code, "erro", {}, None)
+
+
+# ── Conversão OM → formato OWM ───────────────────────────────────────────────
+class TestConversaoOM(unittest.TestCase):
+    def setUp(self):
+        self.agora = datetime(2026, 12, 24, 14, 37, tzinfo=BRT)
+
+    def test_corta_a_partir_da_hora_atual(self):
+        h = fo.om_para_hourly_owm(om_fake(self.agora), self.agora)
+        primeira = datetime.fromtimestamp(h[0]["dt"], tz=BRT)
+        self.assertEqual(primeira, datetime(2026, 12, 24, 14, 0, tzinfo=BRT))
+        self.assertEqual(len(h), 96 - 14)
+
+    def test_unidades(self):
+        h = fo.om_para_hourly_owm(
+            om_fake(self.agora, vento_kmh=36.0, rajada_kmh=54.0, pop=80), self.agora)
+        self.assertAlmostEqual(h[0]["wind_speed"], 10.0)   # 36 km/h → 10 m/s
+        self.assertAlmostEqual(h[0]["wind_gust"], 15.0)    # 54 km/h → 15 m/s
+        self.assertAlmostEqual(h[0]["pop"], 0.8)           # 80 % → 0.8
+
+        rain, wind, pop, pico48, pico12, rajada = fo.compute_12h_metrics(h)
+        self.assertEqual(wind, 10.0)     # wind_12h gravado em m/s (igual ao OWM)
+        self.assertEqual(rajada, 54.0)   # rajada_12h gravada em km/h
+        self.assertEqual(pop, 80)        # pop_12h em %
+
+        blocos = fo.compute_blocos_24h(h, self.agora)
+        self.assertEqual(blocos[0]["wind_max"], 10.0)
+        self.assertEqual(blocos[0]["rajada_max"], 54.0)
+        self.assertEqual(blocos[0]["pop_max"], 80)
+
+    def test_rajada_de_tempestade_pelo_om_aciona_veredicto(self):
+        h = fo.om_para_hourly_owm(om_fake(self.agora, rajada_kmh=52.0), self.agora)
+        rain, _, _, _, pico12, rajada = fo.compute_12h_metrics(h)
+        self.assertEqual(fo.veredicto_12h_simples(rain, pico12, rajada), "MELHOR ESPERAR")
+
+    def test_usa_precipitation_e_trata_none(self):
+        om = om_fake(self.agora, precip=1.5)
+        om["precips"][15] = None   # 15h → 0 mm
+        om["winds"][16] = None
+        om["pops"][16] = None
+        om["temps"][17] = None
+        h = fo.om_para_hourly_owm(om, self.agora)
+        por_hora = {datetime.fromtimestamp(x["dt"], tz=BRT).hour: x for x in h[:6]}
+        self.assertEqual(por_hora[14]["rain"]["1h"], 1.5)
+        self.assertEqual(por_hora[15]["rain"]["1h"], 0.0)
+        self.assertEqual(por_hora[16]["wind_speed"], 0.0)
+        self.assertEqual(por_hora[16]["pop"], 0.0)
+        self.assertNotIn("temp", por_hora[17])       # não vira 0 °C
+        rain_12h = fo.compute_12h_metrics(h)[0]
+        self.assertEqual(rain_12h, 16.5)             # 11 h × 1.5 + 1 h × 0
+
+    def test_temperatura_ausente_nao_derruba_media(self):
+        om = om_fake(self.agora, temp=20.0)
+        for i in range(15, 18):
+            om["temps"][i] = None
+        h = fo.om_para_hourly_owm(om, self.agora)
+        self.assertEqual(fo.compute_blocos_24h(h, self.agora)[0]["temp_med"], 20)
+
+    def test_fim_do_horizonte_com_none_e_ignorado(self):
+        om = om_fake(self.agora)
+        for i in range(90, 96):
+            om["precips"][i] = None
+            om["temps"][i] = None
+        self.assertEqual(len(fo.om_para_hourly_owm(om, self.agora)), 90 - 14)
+
+    def test_sem_dados(self):
+        self.assertEqual(fo.om_para_hourly_owm(None, self.agora), [])
+        self.assertEqual(fo.om_para_hourly_owm({}, self.agora), [])
+
+
+# ── Requisição ao OWM ────────────────────────────────────────────────────────
+class TestFetchOWM(unittest.TestCase):
+    def _rodar(self, efeitos):
+        sleeps = []
+        with mock.patch.object(fo.urllib.request, "urlopen", side_effect=efeitos) as m:
+            res = fo.fetch_owm_onecall(-23.5, -46.6, _sleep=sleeps.append)
+        return res, m.call_count, sleeps
+
+    def test_ok(self):
+        (data, n), calls, _ = self._rodar([_Resp(json.dumps({"hourly": [1]}).encode())])
+        self.assertEqual(data, {"hourly": [1]})
+        self.assertEqual((n, calls), (1, 1))
+
+    def test_429_nao_repete(self):
+        with mock.patch.object(fo.urllib.request, "urlopen",
+                               side_effect=[_http_error(429)]) as m:
+            with self.assertRaises(fo.OWMCotaEsgotada) as ctx:
+                fo.fetch_owm_onecall(-23.5, -46.6, _sleep=lambda s: None)
+        self.assertEqual(m.call_count, 1)
+        self.assertEqual(ctx.exception.tentativas, 1)
+
+    def test_401_nao_repete(self):
+        (data, n), calls, _ = self._rodar([_http_error(401)])
+        self.assertIsNone(data)
+        self.assertEqual(calls, 1)
+
+    def test_5xx_repete_ate_3(self):
+        (data, n), calls, sleeps = self._rodar([_http_error(502)] * 3)
+        self.assertIsNone(data)
+        self.assertEqual((n, calls), (3, 3))
+        self.assertEqual(sleeps, [1, 2])
+
+    def test_timeout_repete_e_recupera(self):
+        (data, n), calls, _ = self._rodar(
+            [TimeoutError("timed out"), _Resp(b'{"hourly": []}')])
+        self.assertEqual(data, {"hourly": []})
+        self.assertEqual(n, 2)
+
+
+# ── Escolha de fonte por grupo ───────────────────────────────────────────────
+class TestEscolherFontes(unittest.TestCase):
+    def setUp(self):
+        self.agora = datetime(2026, 12, 24, 16, 2, tzinfo=BRT)
+        self.grupos = {f"g{i}": {"lat": -23.0 - i, "lon": -46.0} for i in range(4)}
+        self.om = {lk: om_fake(self.agora) for lk in self.grupos}
+        self.logs = []
+
+    def _log(self, api, endpoint, **k):
+        self.logs.append((api, endpoint, k))
+
+    def test_owm_ok(self):
+        fetch = mock.Mock(return_value=(owm_fake(self.agora), 1))
+        hourly, fontes, cota = fo.escolher_fontes(
+            self.grupos, self.om, self.agora, True, fetch_owm=fetch, log_api=self._log, pausa=0)
+        self.assertEqual(set(fontes.values()), {"owm"})
+        self.assertFalse(cota)
+        self.assertEqual(fetch.call_count, 4)
+        self.assertEqual(len(self.logs), 4)
+
+    def test_owm_429_para_de_consultar_e_cai_no_om(self):
+        fetch = mock.Mock(side_effect=[(owm_fake(self.agora), 1), fo.OWMCotaEsgotada(1)])
+        hourly, fontes, cota = fo.escolher_fontes(
+            self.grupos, self.om, self.agora, True, fetch_owm=fetch, log_api=self._log, pausa=0)
+        self.assertTrue(cota)
+        self.assertEqual(fetch.call_count, 2)          # g2 e g3 não chamam o OWM
+        self.assertEqual(fontes, {"g0": "owm", "g1": "om", "g2": "om", "g3": "om"})
+        self.assertEqual(self.logs[1][2]["falhas"], 1)
+        self.assertEqual(self.logs[1][2]["chamadas"], 1)
+        self.assertEqual(len(self.logs), 2)
+
+    def test_owm_falha_em_um_grupo(self):
+        fetch = mock.Mock(side_effect=[(owm_fake(self.agora), 1), (None, 3),
+                                       (owm_fake(self.agora), 1), (owm_fake(self.agora), 1)])
+        _, fontes, cota = fo.escolher_fontes(
+            self.grupos, self.om, self.agora, True, fetch_owm=fetch, log_api=self._log, pausa=0)
+        self.assertFalse(cota)
+        self.assertEqual(fontes["g1"], "om")
+        self.assertEqual(self.logs[1][2]["chamadas"], 3)
+
+    def test_fora_do_horario_nao_chama_owm(self):
+        fetch = mock.Mock()
+        _, fontes, _ = fo.escolher_fontes(
+            self.grupos, self.om, self.agora, False, fetch_owm=fetch, log_api=self._log, pausa=0)
+        fetch.assert_not_called()
+        self.assertEqual(set(fontes.values()), {"om"})
+        self.assertEqual(self.logs, [])
+
+    def test_ambos_falham(self):
+        fetch = mock.Mock(return_value=(None, 3))
+        om = {"g0": om_fake(self.agora)}   # só g0 tem OM
+        _, fontes, _ = fo.escolher_fontes(
+            self.grupos, om, self.agora, True, fetch_owm=fetch, log_api=self._log, pausa=0)
+        self.assertEqual(fontes, {"g0": "om", "g1": None, "g2": None, "g3": None})
+
+    def test_om_curto_demais_nao_serve(self):
+        om = {lk: om_fake(self.agora, horas=24) for lk in self.grupos}   # 00h–23h, sobra 8h
+        _, fontes, _ = fo.escolher_fontes(
+            self.grupos, om, self.agora, False, log_api=self._log, pausa=0)
+        self.assertEqual(set(fontes.values()), {None})
+
+
+class TestHorario(unittest.TestCase):
+    def test_horas_multiplas_de_4(self):
+        permitidas = [h for h in range(24)
+                      if fo.owm_hora_permitida(datetime(2026, 12, 24, h, 5, tzinfo=BRT))]
+        self.assertEqual(permitidas, [0, 4, 8, 12, 16, 20])
+
+    def test_usa_hora_brt_mesmo_com_relogio_utc(self):
+        from datetime import timezone
+        # 15h UTC = 12h BRT
+        self.assertTrue(fo.owm_hora_permitida(datetime(2026, 12, 24, 15, 0, tzinfo=timezone.utc)))
+
+    def test_parse_horas(self):
+        self.assertEqual(fo._parse_horas("0, 6,12,x,25"), frozenset({0, 6, 12}))
+
+
+# ── Regra de veredicto_12h ───────────────────────────────────────────────────
+class TestVeredicto12h(unittest.TestCase):
+    def test_upgrade(self):
+        atual = {"status": "GRIP", "v12h": "DROP LIBERADO"}
+        self.assertTrue(fo.deve_gravar_veredicto_12h("DROP LIBERADO - Veja os alertas", atual))
+        self.assertTrue(fo.deve_gravar_veredicto_12h("MELHOR ESPERAR", atual))
+
+    def test_nunca_rebaixa(self):
+        atual = {"status": "LAMA", "v12h": "MELHOR ESPERAR"}
+        self.assertFalse(fo.deve_gravar_veredicto_12h("DROP LIBERADO - Veja os alertas", atual))
+        self.assertFalse(fo.deve_gravar_veredicto_12h("MELHOR ESPERAR", atual))
+
+    def test_sem_favorito_e_sem_linha(self):
+        self.assertFalse(fo.deve_gravar_veredicto_12h(
+            "MELHOR ESPERAR", {"status": "SEM FAVORITO", "v12h": "Aguardando"}))
+        self.assertFalse(fo.deve_gravar_veredicto_12h("MELHOR ESPERAR", None))
+        self.assertFalse(fo.deve_gravar_veredicto_12h(None, {"status": "GRIP", "v12h": ""}))
+
+
+# ── main() de ponta a ponta, sem rede e sem banco ────────────────────────────
+class TestMain(unittest.TestCase):
+    def _trilhas(self):
+        return [
+            {"supabase_id": "t-a", "name": "A", "lat": -23.1, "lon": -46.1, "local_key": "LA"},
+            {"supabase_id": "t-b", "name": "B", "lat": -23.2, "lon": -46.2, "local_key": "LB"},
+            {"supabase_id": "t-c", "name": "C", "lat": -23.3, "lon": -46.3, "local_key": "LC"},
+        ]
+
+    def _rodar(self, owm_permitido, fetch_owm, om_cache, status):
+        patches, inserts = [], []
+        agora = datetime.now(BRT)
+        with mock.patch.object(fo.urllib.request, "urlopen", side_effect=_sem_rede), \
+             mock.patch.object(fo, "load_trails", return_value=self._trilhas()), \
+             mock.patch.object(fo, "load_status_atual", return_value=status), \
+             mock.patch.object(fo, "fetch_om_forecast_batch", return_value=om_cache), \
+             mock.patch.object(fo, "fetch_owm_onecall", side_effect=fetch_owm), \
+             mock.patch.object(fo, "owm_hora_permitida", return_value=owm_permitido), \
+             mock.patch.object(fo, "_sb_patch", side_effect=lambda t, f, p: patches.append((f, p))), \
+             mock.patch.object(fo, "_sb_delete"), \
+             mock.patch.object(fo, "_sb_insert", side_effect=lambda t, rows: inserts.append(rows)), \
+             mock.patch.object(fo.time, "sleep"), \
+             mock.patch("mtb_api_logger.gravar_uso_api"), \
+             mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            rc = fo.main()
+        return rc, dict(patches), inserts, out.getvalue(), agora
+
+    def test_owm_429_grava_om_e_termina_ok(self):
+        agora = datetime.now(BRT)
+        om = {lk: om_fake(agora, rajada_kmh=45.0) for lk in ("LA", "LB", "LC")}
+        status = {"t-a": {"status": "GRIP", "v12h": "DROP LIBERADO"},
+                  "t-b": {"status": "LAMA", "v12h": "MELHOR ESPERAR"},
+                  "t-c": {"status": "SEM FAVORITO", "v12h": "Aguardando"}}
+        chamadas = []
+
+        def fetch(lat, lon):
+            chamadas.append(lat)
+            if len(chamadas) == 1:
+                return owm_fake(agora, rajada_ms=8.0), 1
+            raise fo.OWMCotaEsgotada(1)
+
+        rc, patches, inserts, out, _ = self._rodar(True, fetch, om, status)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(chamadas), 2)                       # parou no 429
+        self.assertIn("cota esgotada", out)
+        self.assertIn("[fonte] LA: owm", out)
+        self.assertIn("[fonte] LB: om", out)
+        self.assertEqual(patches["trilha_id=eq.t-a"]["rajada_12h"], 28.8)   # OWM 8 m/s
+        self.assertEqual(patches["trilha_id=eq.t-b"]["rajada_12h"], 45.0)   # OM km/h
+        self.assertEqual(patches["trilha_id=eq.t-b"]["wind_12h"], 5.0)      # 18 km/h → m/s
+        # B: rajada 45 → "Veja os alertas", mas atual é MELHOR ESPERAR → não rebaixa
+        self.assertNotIn("veredicto_12h", patches["trilha_id=eq.t-b"])
+        # C: SEM FAVORITO nunca recebe veredicto
+        self.assertNotIn("veredicto_12h", patches["trilha_id=eq.t-c"])
+        self.assertEqual(len(inserts), 3)                       # blocos nas 3 trilhas
+
+    def test_fora_do_horario_upgrade_pelo_om(self):
+        agora = datetime.now(BRT)
+        om = {lk: om_fake(agora, rajada_kmh=45.0) for lk in ("LA", "LB", "LC")}
+        status = {"t-a": {"status": "GRIP", "v12h": "DROP LIBERADO"}}
+        rc, patches, _, out, _ = self._rodar(
+            False, lambda *a: self.fail("não devia chamar o OWM"), om, status)
+        self.assertEqual(rc, 0)
+        self.assertIn("OWM nesta execução: não", out)
+        self.assertEqual(patches["trilha_id=eq.t-a"]["veredicto_12h"],
+                         "DROP LIBERADO - Veja os alertas")
+
+    def test_ambos_falham_grava_o_resto_e_sai_1(self):
+        agora = datetime.now(BRT)
+        om = {"LA": om_fake(agora)}
+        rc, patches, inserts, out, _ = self._rodar(
+            True, lambda lat, lon: (None, 3), om, {})
+        self.assertEqual(rc, 1)
+        self.assertIn("trilha_id=eq.t-a", patches)              # gravou o que deu certo
+        self.assertNotIn("trilha_id=eq.t-b", patches)
+        self.assertEqual(len(inserts), 1)
+        self.assertIn("ERRO: 2 grupo(s) sem previsão horária", out)
+
+
+if __name__ == "__main__":
+    unittest.main()
