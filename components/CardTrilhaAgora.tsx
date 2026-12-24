@@ -7,8 +7,9 @@ import { statusTrilhaLabel } from '@/lib/statusTrilha'
 import { formatLocalidade } from '@/lib/geocoding'
 
 // Card de condição atual de uma trilha (status, nome, solo, chuva 24h, curvas de nível
-// no fundo). Usado no carrossel "Suas trilhas agora" do Feed e no grid de /favoritas —
-// mesmo visual e mesma regra de cor/ordem nos dois. Sem hooks: serve a server e client.
+// no fundo). Usado no carrossel "Suas trilhas agora" do Feed e, via GridTrilhasAgora,
+// em /favoritas, /trilhas e /mantenedores/[id] — mesmo visual e mesma regra de cor/ordem
+// em todos. Sem hooks: serve a server e client.
 
 export type Tom = 'verde' | 'amarelo' | 'vermelho' | 'cinza'
 type SoloChave = 'seco' | 'umido' | 'escorregadio'
@@ -107,9 +108,11 @@ export function resumirTrilha(
   }
 }
 
-// Verde > amarelo > vermelho > sem dados; empate por nome.
-export function ordenarCards(cards: CardTrilha[]): CardTrilha[] {
-  return [...cards].sort((a, b) => ORDEM[a.tom] - ORDEM[b.tom] || a.nome.localeCompare(b.nome, 'pt-BR'))
+// Verde > amarelo > vermelho > sem dados. Empate por nome, ou mantendo a ordem de
+// entrada ('entrada', ex.: /trilhas já vem ranqueado por grip).
+export function ordenarCards(cards: CardTrilha[], desempate: 'nome' | 'entrada' = 'nome'): CardTrilha[] {
+  return [...cards].sort((a, b) =>
+    ORDEM[a.tom] - ORDEM[b.tom] || (desempate === 'nome' ? a.nome.localeCompare(b.nome, 'pt-BR') : 0))
 }
 
 // Curvas de nível (mesmo traço oliva dos heros) desenhadas pro tamanho do card:
@@ -153,9 +156,11 @@ const CHIP: React.CSSProperties = {
 
 export const CARD_ALTURA = 168
 
-export function CardTrilhaAgora({ card: l, style, semSeta, className }: {
+export function CardTrilhaAgora({ card: l, style, semSeta, className, dicaSemDados }: {
   card: CardTrilha
   style?: React.CSSProperties
+  // Texto no rodapé quando a trilha não tem condição (cinza), ex.: chamar pra favoritar
+  dicaSemDados?: string
   // Sem a seta do canto (ex.: /favoritas põe a estrela de desfavoritar ali)
   semSeta?: boolean
   className?: string
@@ -204,6 +209,11 @@ export function CardTrilhaAgora({ card: l, style, semSeta, className }: {
         </span>
       )}
       <span style={{ flex: 1 }} />
+      {dicaSemDados && l.tom === 'cinza' && !l.aviso && (
+        <span style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 10, lineHeight: 1.5, color: '#9AA093', marginTop: 12 }}>
+          {dicaSemDados}
+        </span>
+      )}
       {(l.solo || l.aviso || l.chuva24 !== null) && (
         <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 5, marginTop: 12 }}>
           {(l.solo || l.aviso) && (

@@ -182,10 +182,12 @@ removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
   (≥1mm, soma dos 4 blocos de `previsao_blocos`); toque leva a `/trilhas/[id]`. Não virar
   um card de feed por favorita: condição é estado, não evento.
 - O card é `components/CardTrilhaAgora.tsx` (`resumirTrilha` + `ordenarCards` + `CardTrilhaAgora`
-  + `<CardTrilhaEstilos />` uma vez por página), compartilhado com o grid de `/favoritas`
-  ("Ver todas"), que põe a estrela de desfavoritar no lugar da seta (`semSeta`). Mudança de
-  visual/regra de cor/ordem vale pros dois — não duplicar. `/trilhas` e `/mantenedores` ainda
-  usam o `DashboardTrailCard`.
+  + `<CardTrilhaEstilos />` uma vez por página) — é o card de trilha do app inteiro: carrossel do
+  Feed e, via `components/GridTrilhasAgora.tsx` (grid + estrela de favoritar no lugar da seta),
+  `/favoritas`, `/trilhas` e `/mantenedores/[id]` (o antigo `DashboardTrailCard` foi removido em
+  24/12/2026). Mudança de visual/regra de cor/ordem vale pra todos — não duplicar.
+  `/trilhas` e mantenedor ordenam com `desempate="entrada"` (mantém o ranking por grip / nome
+  dentro de cada cor); sem `onToggleFavorito` (visitante deslogado) a estrela some.
 - Avisos (alertas desligados > perfil incompleto, um por vez) e `PWAInstallPrompt` no Feed;
   Seleções acessadas pelo Perfil.
 - Trilhas novas entram por import de GPX em `/trilhas/cadastrar` (gravação GPS no PWA foi
@@ -193,9 +195,10 @@ removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
 
 ## Frontend — regras de source-of-truth (jun/2026)
 
-### Cores e prioridade de veredicto (`TrilhaCard.tsx`, `DashboardTrailCard.tsx`)
+### Cores e prioridade de veredicto (`TrilhaCard.tsx`, `CardTrilhaAgora.tsx`)
 
-As funções `topBarColor()` e `verdictStyle()` devem aplicar prioridade:
+As funções de cor de veredicto (`topBarColor()`/`verdictStyle()` no TrilhaCard, `classificar()` no
+CardTrilhaAgora) devem aplicar prioridade:
 **EVITAR > ALERTA > LIBERADO** (case-insensitive, usar `.toUpperCase()`)
 
 ```typescript

@@ -3,7 +3,7 @@ import { IconRoute } from '@tabler/icons-react'
 import { selecionarVeredicto } from '@/lib/veredicto'
 
 // Badge por trecho — mesma paleta/regra de prioridade EVITAR > ALERTA > LIBERADO
-// usada em TrilhaCard/DashboardTrailCard (CLAUDE.md: nunca comparação exata de
+// usada em TrilhaCard/CardTrilhaAgora (CLAUDE.md: nunca comparação exata de
 // string para veredicto, sempre .includes() case-insensitive).
 function badge(v: string | null): { bg: string; color: string; label: string } {
   if (!v) return { bg: '#F3F4F6', color: '#9CA3AF', label: 'Sem dados' }
