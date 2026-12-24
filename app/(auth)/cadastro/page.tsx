@@ -135,7 +135,9 @@ function CadastroContent() {
   const searchParams = useSearchParams()
   const refParam = searchParams.get('ref')
   const trilhaParam = searchParams.get('trilha')
-  const postSignupRedirect = refParam === 'whatsapp' && trilhaParam
+  // Veio da página pública de uma trilha (/t/[id]: WhatsApp ou página inicial):
+  // depois do cadastro, volta pra essa trilha. Só aceita id em formato UUID.
+  const postSignupRedirect = (refParam === 'whatsapp' || refParam === 'trilha') && trilhaParam && /^[0-9a-f-]{36}$/i.test(trilhaParam)
     ? `/login?redirect=/trilhas/${trilhaParam}`
     : '/login'
 
