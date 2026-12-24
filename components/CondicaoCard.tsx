@@ -7,8 +7,8 @@ import type { Condicao, Bicicleta } from '@/lib/types'
 import { selecionarVeredicto, veredictoComAlerta } from '@/lib/veredicto'
 import { setupDica } from '@/lib/setupDicas'
 import {
-  recalcularSolo, barZone, zoneColor, verdictBadge, verdictBorderColor, aderenciaBadge,
-  fmtH, fmtHAposChuva, fmtUltimaChuva, SEC, DIV,
+  recalcularSolo, barZone, zoneColor, verdictBorderColor,
+  fmtH, fmtHAposChuva, SEC, DIV,
 } from './condicao/helpers'
 import { useClimaAoVivo } from './condicao/useClimaAoVivo'
 import AlertasSection, { calcularAlertas } from './condicao/AlertasSection'
@@ -40,7 +40,7 @@ function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) 
   const has12h = veredictoRaw === condicao.veredicto_12h?.trim()
 
   const solo = useMemo(() => recalcularSolo(condicao), [condicao])
-  const { driftHoras, ultimaChuvaH, horasParaGrip, temChuvaFutura } = solo
+  const { driftHoras, horasParaGrip, temChuvaFutura } = solo
 
   const aderenciaStr = condicao.aderencia_status?.trim() ?? ''
 
@@ -66,28 +66,23 @@ function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) 
   // de um alerta visível (rajada, vento histórico, chuva prevista, piora futura),
   // mesmo quando nenhum fator isolado bastou pra escalar o risco TOTAL no backend.
   const veredictoDisplay = veredictoComAlerta(veredictoRaw, condicao, exposicao) ?? veredictoRaw
-  const badge       = verdictBadge(veredictoDisplay)
   const borderColor = verdictBorderColor(veredictoDisplay)
   const isAlertaVeredicto = veredictoDisplay.toUpperCase().includes('ALERTA')
   const alertas = calcularAlertas(condicao, exposicao, isAlertaVeredicto)
 
   return (
     <>
-    <div style={{ background: '#FFFFFF', borderRadius: 16, border: '0.5px solid #E5E7EB', overflow: 'hidden' }}>
+    <div style={{ background: '#FFFFFF', borderRadius: 18, border: '1px solid rgba(0,0,0,.07)', boxShadow: '0 2px 10px rgba(0,0,0,.05)', overflow: 'hidden' }}>
       <style>{`@keyframes cc-pulse { 0%,100%{opacity:1} 50%{opacity:.25} }`}</style>
 
-      {/* Card header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '14px 18px 0' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-          <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#22C55E', flexShrink: 0, animation: 'cc-pulse 1.8s ease-in-out infinite' }} />
-          <div>
-            <div style={{ fontSize: 11, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Condição do Solo</div>
-            <div style={{ fontSize: 10, color: '#22C55E', fontWeight: 500 }}>Solo calculado agora</div>
-          </div>
+      {/* Cabeçalho: veredicto, solo e última chuva ficam no hero (VeredictoHero) */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '16px 18px 0' }}>
+        <div style={{ ...SEC, display: 'flex', alignItems: 'center', gap: 7 }}>
+          <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#22C55E', flexShrink: 0, animation: 'cc-pulse 1.8s ease-in-out infinite' }} />
+          Condição agora
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: 11, color: '#9CA3AF' }}>Report: {horaReport}</div>
-          <div style={{ fontSize: 10, color: '#9CA3AF' }} className="font-mono">{driftHoras}h atrás</div>
+        <div style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 10, color: '#9AA093' }}>
+          report {horaReport} · há {Math.round(driftHoras)}h{has12h ? ' · 12h' : ''}
         </div>
       </div>
 
@@ -139,46 +134,11 @@ function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) 
 
       <div style={{ padding: '14px 18px 18px', display: 'flex', flexDirection: 'column', gap: 16 }}>
 
-        {/* ── 1. Veredicto ─────────────────────────────────────────── */}
+        {/* ── Solo: análise, dica de setup e régua ─────────────────── */}
         <div>
-          <div style={{ ...SEC, marginBottom: 8 }}>Veredicto</div>
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ background: badge.bg, color: badge.color, fontSize: 12, fontWeight: 600, borderRadius: 6, padding: '4px 12px' }}>
-                {veredictoDisplay}
-              </span>
-              {has12h && <span style={{ fontSize: 10, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.04em' }}>12h</span>}
-            </div>
-            {aderenciaStr && (() => {
-              const ab = aderenciaBadge(aderenciaStr)
-              return (
-                <span style={{ background: ab.bg, color: ab.color, fontSize: 12, fontWeight: 600, borderRadius: 6, padding: '4px 12px' }}>
-                  {condicao.aderencia_status}
-                </span>
-              )
-            })()}
-          </div>
-
-        </div>
-
-        <div style={DIV} />
-
-        {/* ── 2. Solo ──────────────────────────────────────────────── */}
-        <div>
-          {/* métrica de última chuva */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 20, rowGap: 6, marginBottom: 14 }}>
-            <div style={{ fontSize: 12, color: '#6B7280' }}>
-              Última chuva{' '}
-              <span style={{ fontWeight: 600, color: '#374151' }} className="font-mono">
-                = {condicao.ultima_chuva_h != null ? fmtUltimaChuva(ultimaChuvaH) : '—'}
-              </span>
-            </div>
-          </div>
-
           {condicao.texto_dinamico && (
-            <div style={{ background: '#F9FAFB', borderLeft: `3px solid ${borderColor}`, borderRadius: 8, padding: '10px 14px', fontSize: 13, fontWeight: 500, color: '#111111', marginBottom: 14 }}>
-              <div style={{ fontSize: 10, color: '#9CA3AF', fontWeight: 400, marginBottom: 4, textTransform: 'uppercase' as const, letterSpacing: '0.05em' }}>
+            <div style={{ background: '#F8F9F5', borderLeft: `3px solid ${borderColor}`, borderRadius: 10, padding: '12px 14px', fontSize: 14, lineHeight: 1.55, color: '#1A1D18', marginBottom: 14 }}>
+              <div style={{ ...SEC, marginBottom: 6 }}>
                 Análise do report · {horaReport}
               </div>
               {condicao.texto_dinamico}
@@ -207,7 +167,7 @@ function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) 
           {/* Barra Grip Perfeito */}
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-              <span style={{ fontSize: 11, color: '#9CA3AF' }}>Estado do Solo</span>
+              <span style={SEC}>Estado do solo</span>
               <span style={{ fontSize: 11, fontWeight: 500, color: indicatorColor }} className="font-mono">
                 {labelGrip}
               </span>

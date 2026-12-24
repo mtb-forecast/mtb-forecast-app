@@ -4,7 +4,9 @@ import { Condicao } from '@/lib/types'
 import { selecionarVeredicto } from '@/lib/veredicto'
 import { formatLocalidade } from '@/lib/geocoding'
 import { condicoesArray } from '@/lib/display'
-import { IconSun, IconRoute, IconArrowsUpDown, IconLayersSubtract, IconCalendarEvent } from '@tabler/icons-react'
+import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
+import VeredictoHero from '@/components/condicao/VeredictoHero'
+import { IconRoute, IconArrowsUpDown, IconLayersSubtract, IconCalendarEvent } from '@tabler/icons-react'
 import TrailObservations from '@/components/TrailObservations'
 import CondicaoCard from '@/components/CondicaoCard'
 import { LogoMantenedor } from '@/components/LogoMantenedor'
@@ -84,7 +86,7 @@ export default async function TrilhaDetalhe({
     diasAte = Math.round((Date.UTC(ay, am - 1, ad) - hojeUTC) / 86400000)
   }
 
-  const [{ data: td }, { data: fav }, { count: favoritosCount }, { data: bicicletaAtiva }] = await Promise.all([
+  const [{ data: td }, { data: fav }, { count: favoritosCount }, { data: bicicletaAtiva }, statusMap] = await Promise.all([
     sb.from('trilhas')
       .select(`*, condicoes(*), previsao_blocos(bloco, label, rain_mm, wind_max, pop_max, temp_med, gerado_em), localidades(cidade, estado, localidade), mantenedor:mantenedores(id,nome,nome_primario,nome_secundario,cor_primaria,cor_secundaria,logo_url,site_url)`)
       .eq('id', id)
@@ -94,7 +96,9 @@ export default async function TrilhaDetalhe({
     sb.from('favoritos').select('id').eq('user_id', userId).eq('trilha_id', id).maybeSingle(),
     sb.from('favoritos').select('id', { count: 'exact', head: true }).eq('trilha_id', id),
     sb.from('bicicletas').select('*').eq('user_id', userId).eq('ativa', true).maybeSingle(),
+    fetchStatusAtivoPorTrilha(sb, [id]),
   ])
+  const trilhaFechada = (statusMap[id] ?? []).includes('fechada')
 
   if (!td) notFound()
 
@@ -295,26 +299,10 @@ export default async function TrilhaDetalhe({
             </div>
           )}
 
-          {/* Temperatura */}
-          {c?.temp_max != null && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14 }}>
-              <div style={{
-                width: 34, height: 34, borderRadius: 9, background: 'rgba(88,120,200,.15)',
-                border: '1px solid rgba(88,120,200,.25)', display: 'grid', placeItems: 'center',
-              }}>
-                <IconSun size={17} strokeWidth={1.75} color="#5B8DEF" />
-              </div>
-              <div>
-                <span style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 18, fontWeight: 500, color: '#E5E7EB' }}>
-                  {c.temp_max}°
-                </span>
-                {c.temp_min != null && (
-                  <span style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 13, color: '#6B7280' }}>
-                    {' '}/ {c.temp_min}°
-                  </span>
-                )}
-              </div>
-            </div>
+          {/* Veredicto + indicadores: a resposta sem rolar. Some quando a página
+              mostra a previsão de outro dia (?data=) — aí o "agora" confunde. */}
+          {c && !previsaoRole && (
+            <VeredictoHero condicao={c} exposicao={trilha.exposicao} fechada={trilhaFechada} />
           )}
         </div>
       </div>
