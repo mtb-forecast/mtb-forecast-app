@@ -8,7 +8,7 @@ import { decodePolyline } from '@/lib/polyline'
 import { condicoesArray } from '@/lib/display'
 import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
 import {
-  resumirTrilha, CardTrilhaEstilos, COR, TEXTO_TOM, FUNDO_TOM, BRILHO, type Tom,
+  resumirTrilha, CardTrilhaEstilos, COR, TEXTO_TOM, FUNDO_TOM, BRILHO, type Tom, type SoloChave,
 } from '@/components/CardTrilhaAgora'
 import 'leaflet/dist/leaflet.css'
 
@@ -56,6 +56,35 @@ function ultimaChuvaTexto(h: number | null | undefined): string | null {
   return d > 7 ? 'Sem chuva há mais de 7 dias' : `Última chuva há ${d}d`
 }
 
+// Ícones Tabler em SVG puro (o HTML do popup do Leaflet não renderiza React). Paths
+// copiados de @tabler/icons-react — os mesmos ícones dos chips do CardTrilhaAgora.
+const ICONES = {
+  sol:      { fill: false, d: ['M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0', 'M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7'] },
+  gota:     { fill: false, d: ['M7.502 19.423c2.602 2.105 6.395 2.105 8.996 0c2.602 -2.105 3.262 -5.708 1.566 -8.546l-4.89 -7.26c-.42 -.625 -1.287 -.803 -1.936 -.397a1.376 1.376 0 0 0 -.41 .397l-4.893 7.26c-1.695 2.838 -1.035 6.441 1.567 8.546'] },
+  gotaCheia:{ fill: true,  d: ['M10.708 2.372a2.382 2.382 0 0 0 -.71 .686l-4.892 7.26c-1.981 3.314 -1.22 7.466 1.767 9.882c2.969 2.402 7.286 2.402 10.254 0c2.987 -2.416 3.748 -6.569 1.795 -9.836l-4.919 -7.306c-.722 -1.075 -2.192 -1.376 -3.295 -.686z'] },
+  chuva:    { fill: false, d: ['M7 18a4.6 4.4 0 0 1 0 -9a5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7', 'M11 13v2m0 3v2m4 -5v2m0 3v2'] },
+  alerta:   { fill: false, d: ['M12 9v4', 'M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0', 'M12 16h.01'] },
+  relogio:  { fill: false, d: ['M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0', 'M12 7v5l3 3'] },
+  pista:    { fill: false, d: ['M4 19l4 -14', 'M16 5l4 14', 'M12 8v-2', 'M12 13v-2', 'M12 18v-2'] },
+  vento:    { fill: false, d: ['M5 8h8.5a2.5 2.5 0 1 0 -2.34 -3.24', 'M3 12h15.5a2.5 2.5 0 1 1 -2.34 3.24', 'M4 16h5.5a2.5 2.5 0 1 1 -2.34 3.24'] },
+  seta:     { fill: false, d: ['M5 12l14 0', 'M13 18l6 -6', 'M13 6l6 6'] },
+} as const
+type NomeIcone = keyof typeof ICONES
+
+function icone(nome: NomeIcone, size = 13): string {
+  const { fill, d } = ICONES[nome]
+  const attrs = fill
+    ? 'fill="currentColor" stroke="none"'
+    : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" ${attrs} style="flex-shrink:0" aria-hidden="true">${d.map(p => `<path d="${p}"/>`).join('')}</svg>`
+}
+
+const ICONE_SOLO: Record<SoloChave, NomeIcone> = { seco: 'sol', umido: 'gota', escorregadio: 'gotaCheia' }
+
+function chip(estilo: string, nome: NomeIcone, texto: string): string {
+  return `<span style="${estilo}">${icone(nome)}<span style="overflow:hidden;text-overflow:ellipsis">${esc(texto)}</span></span>`
+}
+
 const CHIP_CSS = 'display:inline-flex;align-items:center;gap:5px;max-width:100%;font-size:11px;font-weight:500;border-radius:8px;padding:4px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'
 const CHIP_NEUTRO = CHIP_CSS + 'background:#F2F3EE;color:#4A5045;'
 const CHIP_CHUVA = CHIP_CSS + 'background:rgba(37,99,235,.08);color:#1D4ED8;'
@@ -78,7 +107,7 @@ function cardPopup(o: {
       ${o.dica ? `<div style="font-family:var(--font-dm-mono),monospace;font-size:10px;line-height:1.5;color:#9AA093;margin-top:12px">${esc(o.dica)}</div>` : ''}
       <div style="display:flex;gap:6px;margin-top:14px">
         ${o.extra ?? ''}
-        <a href="${o.href}" class="mapa-pop-cta" style="background:${o.ctaCor ?? '#1A1D18'}">${esc(o.cta)} <span aria-hidden="true">→</span></a>
+        <a href="${o.href}" class="mapa-pop-cta" style="background:${o.ctaCor ?? '#1A1D18'}">${esc(o.cta)} ${icone('seta', 15)}</a>
       </div>
     </div>`
 }
@@ -220,13 +249,13 @@ export default function MapaPage() {
       })
 
       const chips: string[] = []
-      if (card.aviso) chips.push(`<span style="${CHIP_ALERTA}">⚠ ${esc(card.aviso)}</span>`)
-      else if (card.solo) chips.push(`<span style="${CHIP_NEUTRO}">${esc(card.solo.texto)}</span>`)
+      if (card.aviso) chips.push(chip(CHIP_ALERTA, 'alerta', card.aviso))
+      else if (card.solo) chips.push(chip(CHIP_NEUTRO, ICONE_SOLO[card.solo.chave], card.solo.texto))
       if (!inactive && tom !== 'cinza') {
         const ultima = ultimaChuvaTexto(condicao!.ultima_chuva_h)
-        if (ultima) chips.push(`<span style="${CHIP_NEUTRO}">${esc(ultima)}</span>`)
+        if (ultima) chips.push(chip(CHIP_NEUTRO, 'relogio', ultima))
         const c48 = condicao!.chuva_solo_48h
-        if (c48 != null && c48 >= 1) chips.push(`<span style="${CHIP_CHUVA}">${Math.round(c48)}mm nas últimas 48h</span>`)
+        if (c48 != null && c48 >= 1) chips.push(chip(CHIP_CHUVA, 'chuva', `${Math.round(c48)}mm nas últimas 48h`))
       }
 
       const popupContent = cardPopup({
@@ -294,9 +323,9 @@ export default function MapaPage() {
       const ptWindKmh = cond?.wind_kmh ?? null
       const chips: string[] = []
       const superficie = [pt.tipo_superficie, pt.comprimento_estimado].filter(Boolean).join(' · ')
-      if (superficie) chips.push(`<span style="${CHIP_NEUTRO}">${esc(superficie)}</span>`)
-      if (ptRainMm != null && ptRainMm >= 1) chips.push(`<span style="${CHIP_CHUVA}">${Math.round(ptRainMm * 10) / 10}mm em 24h</span>`)
-      if (ptWindKmh != null && ptWindKmh >= 30) chips.push(`<span style="${CHIP_ALERTA}">Vento ${Math.round(ptWindKmh)} km/h</span>`)
+      if (superficie) chips.push(chip(CHIP_NEUTRO, 'pista', superficie))
+      if (ptRainMm != null && ptRainMm >= 1) chips.push(chip(CHIP_CHUVA, 'chuva', `${Math.round(ptRainMm * 10) / 10}mm em 24h`))
+      if (ptWindKmh != null && ptWindKmh >= 30) chips.push(chip(CHIP_ALERTA, 'vento', `Vento ${Math.round(ptWindKmh)} km/h`))
 
       const popupContent = cardPopup({
         href: `/pump-track/${pt.id}`,
