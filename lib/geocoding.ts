@@ -25,6 +25,11 @@ const ESTADO_NOME_PARA_SIGLA: Record<string, string> = {
   'Santa Catarina': 'SC', 'São Paulo': 'SP', 'Sergipe': 'SE', 'Tocantins': 'TO',
 }
 
+/** Sigla → nome por extenso (ex.: 'SP' → 'São Paulo'). */
+export const SIGLA_PARA_ESTADO_NOME: Record<string, string> = Object.fromEntries(
+  Object.entries(ESTADO_NOME_PARA_SIGLA).map(([nome, sigla]) => [sigla, nome])
+)
+
 function resolverEstado(addr: Record<string, string>): string | null {
   const iso = addr['ISO3166-2-lvl4'] ?? addr.state_code ?? null
   if (iso) {

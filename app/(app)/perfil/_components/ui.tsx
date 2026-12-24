@@ -2,7 +2,7 @@
 import { IconLock, IconChevronRight } from '@tabler/icons-react'
 import { ESTADOS_BRASIL } from '@/lib/types'
 
-export type Tab = 'conta' | 'alertas' | 'plano' | 'integracoes' | 'equipamento'
+export type Tab = 'conta' | 'plano' | 'integracoes' | 'equipamento'
 export type TrilhaCadastrada = {
   id: string; name: string; regiao: string; created_at: string
 }

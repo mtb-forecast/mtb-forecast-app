@@ -38,6 +38,7 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "https://eydlkvrjopffyqpdstzh.supabase.
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_SERVICE_KEY")
 SEND_SECRET  = os.getenv("SEND_EMAIL_SECRET")
 APP_URL      = "https://www.mtbforecaster.com.br"
+PREFS_URL    = f"{APP_URL}/perfil?aba=report"  # rodapé: dias/horários ou desativar o report
 BRT          = timezone(timedelta(hours=-3))
 
 # Janelas fixas de envio do pipeline (ver lib/schedule.ts / mtb-forecast-workflow.yml)
@@ -281,8 +282,8 @@ def _buscar_usuarios() -> list:
     return _get(
         "profiles"
         "?select=id,email,apelido,nome,regiao,notif_dias,notif_horarios"
-        "&receber_email=eq.true"
-    )
+        "&email=not.is.null&receber_email=eq.true"
+    )  # ligado por padrão (default true); o usuário pode desligar no /perfil
 
 
 def _buscar_favoritos(user_id: str) -> list:
@@ -458,7 +459,7 @@ def _gerar_texto(apelido: str, fichas: list, data_hora: str) -> str:
         ]
     linhas += [
         f"App: {APP_URL}",
-        "Para cancelar o report, acesse Perfil → Alertas no app.",
+        f"Escolher dias e horários ou desativar o report: {PREFS_URL}",
     ]
     return "\n".join(linhas)
 
@@ -585,7 +586,7 @@ def _gerar_html(apelido: str, fichas: list, data_hora: str) -> str:
 </td></tr>
 <tr><td style="background:#141612;border-radius:0 0 18px 18px;padding:14px 20px;text-align:center">
 <div class="m" style="font-size:11px;color:#9AA093">mtbforecaster.com.br</div>
-<div style="font-size:10px;color:#6B7066;margin-top:4px">Para cancelar, acesse Perfil → Alertas no app.</div>
+<div style="font-size:11px;margin-top:6px"><a href="{PREFS_URL}" style="color:#C9CDC4;text-decoration:underline">Escolher dias e horários ou desativar o report</a></div>
 </td></tr>
 </table></td></tr></table>
 </body></html>"""
@@ -658,13 +659,13 @@ def main() -> None:
 
     if args.somente:
         usuarios = [u for u in usuarios if (u.get("email") or "").lower() == args.somente.lower()]
-        print(f"  --somente: {len(usuarios)} usuário(s) com esse e-mail e report ativado")
+        print(f"  --somente: {len(usuarios)} usuário(s) com esse e-mail")
 
     if not usuarios:
-        print("  Nenhum usuário com receber_email=true")
+        print("  Nenhum usuário com report ativado")
         return
 
-    print(f"  {len(usuarios)} usuário(s) com email ativado")
+    print(f"  {len(usuarios)} usuário(s) com report ativado")
 
     for u in usuarios:
         uid   = u.get("id")
