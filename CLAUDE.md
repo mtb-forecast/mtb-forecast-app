@@ -187,7 +187,9 @@ removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
   Feed e, via `components/GridTrilhasAgora.tsx` (grid + estrela de favoritar no lugar da seta),
   `/favoritas`, `/trilhas` e `/mantenedores/[id]` (o antigo `DashboardTrailCard` foi removido em
   24/12/2026). Mudança de visual/regra de cor/ordem vale pra todos — não duplicar.
-  `/trilhas` e mantenedor ordenam com `desempate="entrada"` (mantém o ranking por grip / nome
+  `/trilhas` (24/12/2026) abre no estado do perfil (`profiles.regiao`) quando não há `?estado=`,
+  mostra no hero o resumo por cor (liberadas / com alerta / esperar, via `resumirTrilha`; tocar
+  filtra o grid) e usa filtros em pílula (busca em cima). `/trilhas` e mantenedor ordenam com `desempate="entrada"` (mantém o ranking por grip / nome
   dentro de cada cor); sem `onToggleFavorito` (visitante deslogado) a estrela some.
 - Avisos (alertas desligados > perfil incompleto, um por vez) e `PWAInstallPrompt` no Feed;
   Seleções acessadas pelo Perfil.

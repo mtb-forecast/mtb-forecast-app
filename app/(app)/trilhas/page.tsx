@@ -10,11 +10,20 @@ import { selecionarVeredicto } from '@/lib/veredicto'
 import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
 import { condicoesArray } from '@/lib/display'
 import GridTrilhasAgora from '@/components/GridTrilhasAgora'
+import { resumirTrilha, type Tom } from '@/components/CardTrilhaAgora'
 import PumpTrackCard from '@/components/PumpTrackCard'
 import {
   IconChevronDown, IconSearch, IconRoute, IconShieldCheck,
-  IconMap2, IconStar, IconMessageStar,
+  IconMap2, IconStar, IconMessageStar, IconPlus, IconX,
 } from '@tabler/icons-react'
+
+// Blocos de resumo do hero (mesmas cores do VeredictoHero da página da trilha).
+// Tocar num bloco filtra o grid por aquela cor.
+const RESUMO: { tom: Tom; rotulo: string; frase: string; cor: string }[] = [
+  { tom: 'verde',    rotulo: 'Liberadas',  frase: 'liberadas',      cor: '#4ADE80' },
+  { tom: 'amarelo',  rotulo: 'Com alerta', frase: 'com alerta',     cor: '#FBBF24' },
+  { tom: 'vermelho', rotulo: 'Esperar',    frase: 'melhor esperar', cor: '#F87171' },
+]
 
 
 const VEREDICTO_ORDER: Record<string, number> = {
@@ -48,6 +57,7 @@ function TrilhasContent() {
   const [loading, setLoading] = useState(true)
   const [loadingTrilhas, setLoadingTrilhas] = useState(false)
   const [search, setSearch] = useState('')
+  const [filtroTom, setFiltroTom] = useState<Tom | null>(null)
 
   const [estadoSelecionado, setEstadoSelecionado] = useState(estadoInicial)
   const [cidadeSelecionada, setCidadeSelecionada] = useState('')
@@ -68,12 +78,13 @@ function TrilhasContent() {
         if (!user) { window.location.href = '/login'; return }
         setUserId(user.id)
 
-        const [{ data: favData }, { data: estadosData }, { data: ptCountData }, { data: mantData }] =
+        const [{ data: favData }, { data: estadosData }, { data: ptCountData }, { data: mantData }, { data: perfil }] =
           await Promise.all([
             supabase.from('favoritos').select('trilha_id').eq('user_id', user.id),
             supabase.from('localidades').select('estado').order('estado'),
             supabase.from('trilhas_pumptrack').select('id, uf'),
             supabase.from('mantenedores').select('id, nome, nome_primario, nome_secundario').eq('ativo', true).order('nome'),
+            supabase.from('profiles').select('regiao').eq('id', user.id).maybeSingle(),
           ])
 
         if (favData) setFavoritos(new Set(favData.map((f: { trilha_id: string }) => f.trilha_id)))
@@ -84,7 +95,16 @@ function TrilhasContent() {
 
         const trailStates = (estadosData || []).map((r: { estado: string }) => r.estado).filter(Boolean)
         const ptStates = ptRows.map((pt: { uf: string }) => pt.uf).filter(Boolean)
-        setEstados([...new Set([...trailStates, ...ptStates])].sort() as string[])
+        const listaEstados = [...new Set([...trailStates, ...ptStates])].sort() as string[]
+        setEstados(listaEstados)
+
+        // Sem ?estado= na URL, abre direto no estado do perfil (em vez da tela vazia
+        // "selecione um estado"). replace: não cria entrada extra no histórico.
+        const ufPerfil = (perfil as { regiao?: string | null } | null)?.regiao
+        if (!estadoInicial && ufPerfil && listaEstados.includes(ufPerfil)) {
+          setEstadoSelecionado(ufPerfil)
+          router.replace(`/trilhas?estado=${ufPerfil}`, { scroll: false })
+        }
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         if (mantData) setMantenedoresList(mantData as any[])
@@ -95,6 +115,7 @@ function TrilhasContent() {
       }
     }
     init()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Fetch pesado: trilhas + pumptracks do estado selecionado
@@ -179,6 +200,7 @@ function TrilhasContent() {
   useEffect(() => {
     setCidadeSelecionada('')
     setLocalidadeSelecionada('')
+    setFiltroTom(null)
   }, [estadoSelecionado])
 
   useEffect(() => {
@@ -247,6 +269,23 @@ function TrilhasContent() {
       : ranked
   , [ranked, search])
 
+  // Cor de cada trilha pela mesma regra do card (resumirTrilha) — conta pro hero e
+  // filtra o grid quando um bloco do resumo está ativo.
+  const tomPorId = useMemo(() => {
+    const m = new Map<string, Tom>()
+    for (const t of filtered) m.set(t.id, resumirTrilha(t, t.condicao, t.status_ativo).tom)
+    return m
+  }, [filtered])
+  const contagem = useMemo(() => {
+    const c: Record<Tom, number> = { verde: 0, amarelo: 0, vermelho: 0, cinza: 0 }
+    for (const tom of tomPorId.values()) c[tom]++
+    return c
+  }, [tomPorId])
+  const visiveis = useMemo(
+    () => (filtroTom ? filtered.filter(t => tomPorId.get(t.id) === filtroTom) : filtered),
+    [filtered, filtroTom, tomPorId],
+  )
+
   const filtroLabel = useMemo(
     () => [localidadeSelecionada, cidadeSelecionada, estadoSelecionado].filter(Boolean).join(', '),
     [localidadeSelecionada, cidadeSelecionada, estadoSelecionado]
@@ -264,38 +303,39 @@ function TrilhasContent() {
 
   if (!mounted) return null
 
-  const fieldBase: React.CSSProperties = {
-    boxSizing: 'border-box',
-    border: '1px solid rgba(0,0,0,.1)',
-    borderRadius: 8,
-    background: '#FFFFFF',
-    fontSize: 14,
-    color: '#1A1D18',
-    outline: 'none',
-    transition: 'border-color 0.15s',
-  }
+  // Filtros em pílula: select nativo (picker do sistema no celular) com largura do conteúdo
+  const pilula = (ativo: boolean): React.CSSProperties => ({
+    appearance: 'none', WebkitAppearance: 'none', boxSizing: 'border-box',
+    height: 36, padding: '0 32px 0 14px', borderRadius: 999, cursor: 'pointer',
+    fontFamily: 'var(--font-dm-mono)', fontSize: 12, fontWeight: 500, outline: 'none',
+    background: ativo ? '#1A1D18' : '#FFFFFF',
+    color: ativo ? '#F4F3EF' : '#4A5042',
+    border: ativo ? '1px solid #1A1D18' : '1px solid rgba(0,0,0,.12)',
+    maxWidth: 230, textOverflow: 'ellipsis',
+  })
+  const setaPilula = (ativo: boolean): React.CSSProperties => ({
+    position: 'absolute', right: 11, top: '50%', transform: 'translateY(-50%)',
+    color: ativo ? '#F4F3EF' : '#6d745f', pointerEvents: 'none',
+  })
+  const totalTrilhas = filtered.length
+  const mostrarResumo = !!estadoSelecionado && !loadingTrilhas && totalTrilhas > 0
 
   return (
     <div style={{ minHeight: '100vh', background: '#F5F6F2' }}>
 
       <style>{`
         @keyframes spin { to { transform: rotate(360deg) } }
-        .trilhas-select:focus { border-color: #6d745f !important; box-shadow: 0 0 0 2px rgba(109,116,95,.15) !important; }
-        .trilhas-input:focus  { border-color: #6d745f !important; box-shadow: 0 0 0 2px rgba(109,116,95,.15) !important; }
+        .trilhas-pilula:focus-visible, .trilhas-busca:focus { box-shadow: 0 0 0 3px rgba(109,116,95,.22) !important; }
+        .trilhas-pilulas::-webkit-scrollbar { display: none; }
+        .trilhas-resumo button { transition: border-color .15s, background .15s; }
+        .trilhas-resumo button:hover { background: rgba(255,255,255,.08) !important; }
         @media (max-width: 640px) {
           .trilhas-dicas-grid { grid-template-columns: 1fr !important; }
-.trilhas-header-actions { flex-direction: column !important; width: 100% !important; }
-          .trilhas-header-actions a { justify-content: center !important; }
-          .trilhas-filtros { flex-direction: column !important; }
-          .trilhas-filtros select, .trilhas-filtros input { width: 100% !important; }
         }
       `}</style>
 
-      {/* ── Header ──────────────────────────────────────────────────────── */}
-      <div style={{
-        position: 'relative', overflow: 'hidden', background: '#141612',
-        borderBottom: '1px solid rgba(109,116,95,.25)', padding: '32px 28px 28px',
-      }}>
+      {/* ── Hero ────────────────────────────────────────────────────────── */}
+      <div style={{ position: 'relative', overflow: 'hidden', background: '#141612', padding: '28px 20px 26px' }}>
         <div
           aria-hidden
           style={{
@@ -306,159 +346,188 @@ function TrilhasContent() {
           }}
         />
 
-        <div style={{
-          position: 'relative', zIndex: 1, maxWidth: 1200, margin: '0 auto',
-          display: 'flex', alignItems: 'flex-end',
-          justifyContent: 'space-between', gap: 16, flexWrap: 'wrap',
-        }}>
-          <div>
-            <h1 style={{
-              fontFamily: 'var(--font-barlow-condensed)',
-              fontSize: 'clamp(36px, 5vw, 50px)', fontWeight: 800,
-              textTransform: 'uppercase',
-              color: '#F4F3EF', lineHeight: 0.95, margin: 0,
-            }}>
-              Trilhas
-            </h1>
-            <p style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 12, color: 'rgba(154,160,147,.7)', margin: '9px 0 0', lineHeight: 1.5 }}>
-              {estadoSelecionado
-                ? `${filtered.length} trilha${filtered.length !== 1 ? 's' : ''}${pumptracks.length > 0 ? ` · ${pumptracks.length} pump track${pumptracks.length !== 1 ? 's' : ''}` : ''} em ${filtroLabel}`
-                : 'Selecione um estado para ver as trilhas'}
-            </p>
-          </div>
-
-          <div className="trilhas-header-actions" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ position: 'relative', zIndex: 1, maxWidth: 1200, margin: '0 auto' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{
+                fontFamily: 'var(--font-dm-mono)', fontSize: 11, letterSpacing: '1.2px',
+                textTransform: 'uppercase', color: '#9AA093', marginBottom: 8,
+              }}>
+                {estadoSelecionado ? filtroLabel : 'Brasil'}
+              </div>
+              <h1 style={{
+                fontFamily: 'var(--font-barlow-condensed)', fontSize: 'clamp(34px, 6vw, 50px)', fontWeight: 800,
+                textTransform: 'uppercase', color: '#F4F3EF', lineHeight: 0.95, margin: 0,
+              }}>
+                Trilhas
+              </h1>
+              <p style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 11.5, color: 'rgba(209,213,219,.75)', margin: '10px 0 0' }}>
+                {estadoSelecionado
+                  ? loadingTrilhas
+                    ? 'carregando…'
+                    : `${totalTrilhas} trilha${totalTrilhas !== 1 ? 's' : ''}${pumptracks.length > 0 ? ` · ${pumptracks.length} pump track${pumptracks.length !== 1 ? 's' : ''}` : ''}`
+                  : 'Escolha um estado pra ver as trilhas monitoradas'}
+              </p>
+            </div>
             <Link
               href="/trilhas/cadastrar"
               style={{
-                background: '#F4F3EF', color: '#0E0F0D',
-                borderRadius: 999, padding: '8px 18px',
-                fontFamily: 'var(--font-barlow-condensed)', fontWeight: 700,
-                fontSize: 14, letterSpacing: '.5px', textTransform: 'uppercase',
-                textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0,
+                display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0,
+                background: 'rgba(255,255,255,.07)', border: '1px solid rgba(255,255,255,.14)',
+                color: '#F4F3EF', borderRadius: 999, padding: '8px 14px',
+                fontFamily: 'var(--font-dm-mono)', fontSize: 12, fontWeight: 500,
+                textDecoration: 'none', whiteSpace: 'nowrap',
               }}
             >
-              + Cadastrar trilha
+              <span style={{ display: 'inline-flex' }}><IconPlus size={14} /></span>
+              Cadastrar
             </Link>
           </div>
+
+          {/* Resumo por cor — toque filtra o grid */}
+          {mostrarResumo && (
+            <div className="trilhas-resumo" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginTop: 18, maxWidth: 560 }}>
+              {RESUMO.map(r => {
+                const ativo = filtroTom === r.tom
+                const n = contagem[r.tom]
+                return (
+                  <button
+                    key={r.tom}
+                    type="button"
+                    onClick={() => setFiltroTom(ativo ? null : r.tom)}
+                    aria-pressed={ativo}
+                    disabled={n === 0 && !ativo}
+                    style={{
+                      textAlign: 'left', cursor: n === 0 && !ativo ? 'default' : 'pointer',
+                      background: ativo ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.04)',
+                      border: `1px solid ${ativo ? r.cor : 'rgba(255,255,255,.09)'}`,
+                      borderRadius: 14, padding: '10px 12px', opacity: n === 0 && !ativo ? 0.5 : 1,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ width: 7, height: 7, borderRadius: '50%', background: r.cor, flexShrink: 0 }} />
+                      <span style={{
+                        fontFamily: 'var(--font-dm-mono)', fontSize: 9.5, letterSpacing: '1px',
+                        textTransform: 'uppercase', color: '#9AA093', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                      }}>
+                        {r.rotulo}
+                      </span>
+                    </div>
+                    <div style={{ fontFamily: 'var(--font-barlow-condensed)', fontSize: 28, fontWeight: 700, lineHeight: 1, color: n > 0 ? r.cor : '#6B7066', marginTop: 6 }}>
+                      {n}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* ── Filtros ─────────────────────────────────────────────────────── */}
-      <div className="trilhas-filter-bar" style={{ background: '#F5F6F2', borderBottom: '1px solid rgba(0,0,0,.07)', padding: '14px 28px' }}>
-        <div
-          className="trilhas-filtros"
-          style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}
-        >
-
-          {/* Select — Mantenedor / Bike Park */}
-          {mantenedoresList.length > 0 && (
-            <div style={{ position: 'relative', flexShrink: 0 }}>
-              <select
-                value=""
-                onChange={e => { if (e.target.value) router.push(`/mantenedores/${e.target.value}`) }}
-                className="trilhas-select"
-                style={{
-                  ...fieldBase,
-                  appearance: 'none', WebkitAppearance: 'none',
-                  padding: '10px 40px 10px 14px',
-                  color: 'rgba(0,0,0,.35)',
-                  cursor: 'pointer', width: 220,
-                }}
-              >
-                <option value="">Mantenedores / Bike Park</option>
-                {mantenedoresList.map(m => {
-                  const label = [m.nome_primario || m.nome, m.nome_secundario].filter(Boolean).join(' ')
-                  return <option key={m.id} value={m.id}>{label}</option>
-                })}
-              </select>
-              <IconChevronDown size={16} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', color: '#6d745f', pointerEvents: 'none' }} />
-            </div>
-          )}
-
-          {/* Select 1 — Estado */}
-          <div style={{ position: 'relative', flexShrink: 0 }}>
-            <select
-              value={estadoSelecionado}
-              onChange={e => handleEstadoChange(e.target.value)}
-              className="trilhas-select"
-              style={{
-                ...fieldBase,
-                appearance: 'none', WebkitAppearance: 'none',
-                padding: '10px 40px 10px 14px',
-                color: estadoSelecionado ? '#1A1D18' : 'rgba(0,0,0,.35)',
-                cursor: 'pointer', width: 200,
-              }}
-            >
-              <option value="">Estado</option>
-              {estados.map(e => <option key={e} value={e}>{e}</option>)}
-            </select>
-            <IconChevronDown size={16} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', color: '#6B7280', pointerEvents: 'none' }} />
-          </div>
-
-          {/* Select 2 — Cidade */}
-          {estadoSelecionado && cidades.length > 0 && (
-            <div style={{ position: 'relative', flexShrink: 0 }}>
-              <select
-                value={cidadeSelecionada}
-                onChange={e => setCidadeSelecionada(e.target.value)}
-                className="trilhas-select"
-                style={{
-                  ...fieldBase,
-                  appearance: 'none', WebkitAppearance: 'none',
-                  padding: '10px 40px 10px 14px',
-                  color: cidadeSelecionada ? '#1A1D18' : 'rgba(0,0,0,.35)',
-                  cursor: 'pointer', width: 220,
-                }}
-              >
-                <option value="">Todas as cidades</option>
-                {cidades.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <IconChevronDown size={16} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', color: '#6d745f', pointerEvents: 'none' }} />
-            </div>
-          )}
-
-          {/* Select 3 — Localidade */}
-          {cidadeSelecionada && localidadesOpts.length > 0 && (
-            <div style={{ position: 'relative', flexShrink: 0 }}>
-              <select
-                value={localidadeSelecionada}
-                onChange={e => setLocalidadeSelecionada(e.target.value)}
-                className="trilhas-select"
-                style={{
-                  ...fieldBase,
-                  appearance: 'none', WebkitAppearance: 'none',
-                  padding: '10px 40px 10px 14px',
-                  color: localidadeSelecionada ? '#1A1D18' : 'rgba(0,0,0,.35)',
-                  cursor: 'pointer', width: 220,
-                }}
-              >
-                <option value="">Todas as localidades</option>
-                {localidadesOpts.map(l => <option key={l} value={l}>{l}</option>)}
-              </select>
-              <IconChevronDown size={16} style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', color: '#6d745f', pointerEvents: 'none' }} />
-            </div>
-          )}
-
-          {/* Input de busca */}
+      {/* ── Filtros: busca + pílulas ────────────────────────────────────── */}
+      <div style={{ background: '#F5F6F2', borderBottom: '1px solid rgba(0,0,0,.07)', padding: '14px 20px 12px' }}>
+        <div style={{ maxWidth: 1200, margin: '0 auto' }}>
           {estadoSelecionado && (
-            <div style={{ position: 'relative', flex: 1, minWidth: 180 }}>
-              <IconSearch size={16} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#9AA093', pointerEvents: 'none' }} />
+            <div style={{ position: 'relative', marginBottom: 10 }}>
+              <IconSearch size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: '#9AA093', pointerEvents: 'none' }} />
               <input
                 type="text"
                 placeholder="Buscar trilha ou pump track..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="trilhas-input"
-                style={{ ...fieldBase, width: '100%', padding: '10px 14px 10px 40px' }}
+                className="trilhas-busca"
+                style={{
+                  width: '100%', boxSizing: 'border-box', height: 44, padding: '0 40px 0 40px',
+                  borderRadius: 14, border: '1px solid rgba(0,0,0,.09)', background: '#FFFFFF',
+                  fontSize: 14, color: '#1A1D18', outline: 'none', boxShadow: '0 1px 4px rgba(0,0,0,.04)',
+                }}
               />
+              {search && (
+                <button type="button" onClick={() => setSearch('')} aria-label="Limpar busca" style={{
+                  position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+                  display: 'inline-flex', background: 'none', border: 'none', padding: 4, cursor: 'pointer', color: '#9AA093',
+                }}>
+                  <IconX size={16} />
+                </button>
+              )}
             </div>
           )}
+
+          <div className="trilhas-pilulas" style={{ display: 'flex', gap: 8, overflowX: 'auto', scrollbarWidth: 'none', paddingBottom: 2 }}>
+            {/* Estado */}
+            <div style={{ position: 'relative', flexShrink: 0 }}>
+              <select
+                value={estadoSelecionado}
+                onChange={e => handleEstadoChange(e.target.value)}
+                className="trilhas-pilula"
+                aria-label="Estado"
+                style={pilula(!!estadoSelecionado)}
+              >
+                <option value="">Estado</option>
+                {estados.map(e => <option key={e} value={e}>{e}</option>)}
+              </select>
+              <IconChevronDown size={14} style={setaPilula(!!estadoSelecionado)} />
+            </div>
+
+            {/* Cidade */}
+            {estadoSelecionado && cidades.length > 0 && (
+              <div style={{ position: 'relative', flexShrink: 0 }}>
+                <select
+                  value={cidadeSelecionada}
+                  onChange={e => setCidadeSelecionada(e.target.value)}
+                  className="trilhas-pilula"
+                  aria-label="Cidade"
+                  style={pilula(!!cidadeSelecionada)}
+                >
+                  <option value="">Todas as cidades</option>
+                  {cidades.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+                <IconChevronDown size={14} style={setaPilula(!!cidadeSelecionada)} />
+              </div>
+            )}
+
+            {/* Localidade */}
+            {cidadeSelecionada && localidadesOpts.length > 0 && (
+              <div style={{ position: 'relative', flexShrink: 0 }}>
+                <select
+                  value={localidadeSelecionada}
+                  onChange={e => setLocalidadeSelecionada(e.target.value)}
+                  className="trilhas-pilula"
+                  aria-label="Localidade"
+                  style={pilula(!!localidadeSelecionada)}
+                >
+                  <option value="">Todas as localidades</option>
+                  {localidadesOpts.map(l => <option key={l} value={l}>{l}</option>)}
+                </select>
+                <IconChevronDown size={14} style={setaPilula(!!localidadeSelecionada)} />
+              </div>
+            )}
+
+            {/* Mantenedor / Bike Park — navega pra página do mantenedor */}
+            {mantenedoresList.length > 0 && (
+              <div style={{ position: 'relative', flexShrink: 0 }}>
+                <select
+                  value=""
+                  onChange={e => { if (e.target.value) router.push(`/mantenedores/${e.target.value}`) }}
+                  className="trilhas-pilula"
+                  aria-label="Mantenedores e Bike Parks"
+                  style={pilula(false)}
+                >
+                  <option value="">Mantenedores / Bike Park</option>
+                  {mantenedoresList.map(m => {
+                    const label = [m.nome_primario || m.nome, m.nome_secundario].filter(Boolean).join(' ')
+                    return <option key={m.id} value={m.id}>{label}</option>
+                  })}
+                </select>
+                <IconChevronDown size={14} style={setaPilula(false)} />
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
       {/* ── Conteúdo ────────────────────────────────────────────────────── */}
-      <div className="trilhas-content" style={{ maxWidth: 1200, margin: '0 auto', padding: '24px 28px' }}>
+      <div className="trilhas-content" style={{ maxWidth: 1200, margin: '0 auto', padding: '20px 20px 32px' }}>
 
         {/* Onboarding — sem estado selecionado */}
         {!estadoSelecionado && (
@@ -468,13 +537,13 @@ function TrilhasContent() {
               style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12, marginBottom: 24 }}
             >
               {[
-                { Icon: IconMap2,        title: 'Selecione seu estado',   text: 'Escolha o estado para ver todas as trilhas monitoradas com condições em tempo real.' },
-                { Icon: IconStar,        title: 'Favorite suas trilhas',  text: 'Salve suas trilhas favoritas para acessar rapidamente as condições no dashboard.' },
+                { Icon: IconMap2,        title: 'Escolha o estado',       text: 'Toque em "Estado" acima. Dica: com o estado salvo no seu perfil, a lista já abre nele.' },
+                { Icon: IconStar,        title: 'Favorite suas trilhas',  text: 'As favoritas aparecem no topo do Feed, com a condição sempre atualizada.' },
                 { Icon: IconMessageStar, title: 'Avalie as trilhas',      text: 'Compartilhe como estava a trilha com outros riders — sua experiência ajuda a comunidade.' },
               ].map(({ Icon, title, text }) => (
                 <div
                   key={title}
-                  style={{ background: '#FFFFFF', borderRadius: 14, border: '1px solid rgba(0,0,0,.07)', padding: 20, boxShadow: '0 2px 8px rgba(0,0,0,.04)' }}
+                  style={{ background: '#FFFFFF', borderRadius: 18, border: '1px solid rgba(0,0,0,.07)', padding: 20, boxShadow: '0 2px 10px rgba(0,0,0,.05)' }}
                 >
                   <Icon size={22} color="#6d745f" style={{ display: 'block', marginBottom: 12 }} />
                   <p style={{ fontSize: 14, fontWeight: 600, color: '#1A1D18', margin: '0 0 6px' }}>{title}</p>
@@ -484,7 +553,7 @@ function TrilhasContent() {
 
               {/* Card Pump Track — destaque roxo */}
               <div style={{
-                background: '#FFFFFF', borderRadius: 14,
+                background: '#FFFFFF', borderRadius: 18,
                 border: '1px solid rgba(124,58,237,.2)', padding: 20,
                 position: 'relative', overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,.04)',
               }}>
@@ -520,7 +589,7 @@ function TrilhasContent() {
               {mantenedoresList.length > 0 && (
                 <div style={{
                   gridColumn: '1 / -1',
-                  background: '#FFFFFF', borderRadius: 14,
+                  background: '#FFFFFF', borderRadius: 18,
                   border: '1px solid rgba(109,116,95,.2)', padding: 20,
                   position: 'relative', overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,.04)',
                 }}>
@@ -601,33 +670,41 @@ function TrilhasContent() {
               </div>
             ) : (
               // Ordem de entrada = rankTrilhas (grip); o grid só agrupa por cor
+              <>
+              {filtroTom && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, fontFamily: 'var(--font-dm-mono)', fontSize: 11.5, color: '#6B7066' }}>
+                  Mostrando só: {RESUMO.find(r => r.tom === filtroTom)?.frase} ({visiveis.length})
+                  <button type="button" onClick={() => setFiltroTom(null)} style={{
+                    background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#6d745f',
+                    fontFamily: 'inherit', fontSize: 'inherit', textDecoration: 'underline',
+                  }}>
+                    ver todas
+                  </button>
+                </div>
+              )}
               <GridTrilhasAgora
-                trilhas={filtered}
+                trilhas={visiveis}
                 favoritos={favoritos}
                 onToggleFavorito={toggleFavorito}
                 desempate="entrada"
               />
+              </>
             )}
 
             {/* ── Seção Pump Tracks — sempre renderizada quando há resultados ── */}
             {pumptracks.length > 0 && (
-              <div style={{ marginTop: filtered.length > 0 ? 40 : 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
-                  <div style={{ flex: 1, height: 1, background: 'rgba(0,0,0,.08)' }} />
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{
-                      background: 'rgba(124,58,237,.1)', color: '#7C3AED',
-                      borderRadius: 999, padding: '3px 12px',
-                      fontSize: 12, fontWeight: 700, letterSpacing: '0.06em',
-                      textTransform: 'uppercase',
-                    }}>
-                      Pump Tracks
-                    </span>
-                    <span style={{ fontSize: 12, color: '#9AA093' }}>
-                      {pumptracks.length} local{pumptracks.length !== 1 ? 'is' : ''}
-                    </span>
-                  </div>
-                  <div style={{ flex: 1, height: 1, background: 'rgba(0,0,0,.08)' }} />
+              <div style={{ marginTop: filtered.length > 0 ? 32 : 0 }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 12 }}>
+                  <span style={{
+                    fontFamily: 'var(--font-dm-mono)', fontSize: 11, letterSpacing: '1.5px',
+                    textTransform: 'uppercase', color: '#7C3AED', display: 'inline-flex', alignItems: 'center', gap: 7,
+                  }}>
+                    <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#7C3AED' }} />
+                    Pump tracks
+                  </span>
+                  <span style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 11, color: '#9AA093' }}>
+                    {pumptracks.length} local{pumptracks.length !== 1 ? 'is' : ''}
+                  </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {pumptracks.map(pt => (
