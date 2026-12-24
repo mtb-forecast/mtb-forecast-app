@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { IconSparkles, IconChevronRight, IconPinned, IconBellOff, IconUserExclamation } from '@tabler/icons-react'
+import { IconSparkles, IconChevronRight, IconPinned, IconUserExclamation } from '@tabler/icons-react'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import FeedEventCard from '@/components/FeedEventCard'
 import FeedLoadMore from './FeedLoadMore'
@@ -31,18 +31,16 @@ export default async function FeedPage() {
 
   const [{ trilhaIds, followingIds }, { data: profile }] = await Promise.all([
     getFeedContext(sb, userId),
-    sb.from('profiles').select('nome, apelido, telefone, regiao, receber_email').eq('id', userId).single(),
+    sb.from('profiles').select('nome, apelido, telefone, regiao').eq('id', userId).single(),
   ])
   const todayItems = await fetchFeedItems(sb, userId, trilhaIds, followingIds, brtDayRange(0))
 
-  // Um aviso por vez (vieram do antigo /dashboard): notificações desligadas
-  // têm prioridade sobre perfil incompleto.
+  // O report por e-mail é obrigatório desde 24/12/2026, então o antigo aviso de
+  // "notificações desligadas" saiu; sobra o de perfil incompleto.
   const perfilIncompleto = !(profile?.nome && profile?.apelido && profile?.telefone && profile?.regiao)
-  const aviso = profile && !profile.receber_email
-    ? { Icon: IconBellOff, titulo: 'Você não está recebendo alertas', texto: 'Ative para saber quando suas trilhas liberarem — antes de acordar cedo à toa.' }
-    : perfilIncompleto
-      ? { Icon: IconUserExclamation, titulo: 'Complete seu perfil', texto: 'Com sua região e contato, os alertas e recomendações ficam certeiros.' }
-      : null
+  const aviso = profile && perfilIncompleto
+    ? { Icon: IconUserExclamation, titulo: 'Complete seu perfil', texto: 'Com sua região e contato, os alertas e recomendações ficam certeiros.' }
+    : null
 
   const semRelacionamentos = trilhaIds.length === 0 && followingIds.length === 0
 

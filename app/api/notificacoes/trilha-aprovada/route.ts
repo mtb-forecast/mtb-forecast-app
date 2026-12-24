@@ -34,7 +34,7 @@ export async function POST(request: Request) {
 
     const { data: profile } = await supabase
       .from('profiles')
-      .select('nome, apelido, email, receber_email')
+      .select('nome, apelido, email')
       .eq('id', user_id)
       .single()
 
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
 
     const nome = profile.apelido || profile.nome || 'ciclista'
 
-    if (profile.receber_email && profile.email) {
+    if (profile.email) {
       const resendKey = process.env.RESEND_API_KEY
       if (resendKey) {
         const emailRes = await fetch('https://api.resend.com/emails', {

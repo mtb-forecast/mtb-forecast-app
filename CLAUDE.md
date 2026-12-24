@@ -459,6 +459,11 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
   trilha com rótulos FIXOS ("Status:", "Solo agora:", "Solo bom:", "Chuva últimas 48h:"…) que
   o prompt do Muse usa — não renomear sem atualizar `app/muse/page.tsx`.
 - **Tamanho**: Gmail corta acima de ~102 KB. Estilos em classes no `<style>`; 25 trilhas ≈ 80 KB.
+- **Report obrigatório (24/12/2026)**: todo perfil com e-mail recebe (o script não filtra
+  mais por `receber_email`; quem não tem favoritas é pulado). Não há toggle no `/perfil`,
+  só dias/janelas (mínimo 1 de cada); o Feed perdeu o aviso de "alertas desligados". E-mail é
+  obrigatório no cadastro (formulário + Google) e `profiles.email` NOT NULL (migration
+  `20261224130000_email_report_obrigatorio.sql`). Não reintroduzir opt-out do report.
 - Teste: `--preview pasta/` (não envia) e `--somente email` (só esse destinatário).
 - O workflow `mtb-email.yml` faz checkout do `main`: mudança no e-mail só vale após o merge.
 

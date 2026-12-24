@@ -42,9 +42,6 @@ export default function PerfilPage() {
   const [totalFavoritos, setTotalFavoritos] = useState(0)
   const [seguidores, setSeguidores] = useState<number | null>(null)
 
-  // Notification
-  const [receberEmail, setReceberEmail] = useState(false)
-
   // Preferências de dia/horário (do report por e-mail)
   const [notifDias, setNotifDias] = useState<number[]>(DIAS_SEMANA.map(d => d.value))
   const [notifHorarios, setNotifHorarios] = useState<string[]>(REPORT_SCHEDULE.map(s => s.hora))
@@ -81,7 +78,6 @@ export default function PerfilPage() {
         setInstagram(p.instagram || '')
         setFacebook(p.facebook || '')
         setStravaId(p.strava_id || '')
-        setReceberEmail(p.receber_email ?? false)
         setNotifDias(p.notif_dias ?? DIAS_SEMANA.map(d => d.value))
         setNotifHorarios(p.notif_horarios ?? REPORT_SCHEDULE.map(s => s.hora))
         setAvatarUrl(p.avatar_url || null)
@@ -123,7 +119,6 @@ export default function PerfilPage() {
     stravaId !== (profile.strava_id || '')
   ))
   const isAlertasDirty = !!(profile && (
-    receberEmail !== (profile.receber_email ?? false) ||
     JSON.stringify([...notifDias].sort()) !== JSON.stringify([...(profile.notif_dias ?? DIAS_SEMANA.map(d => d.value))].sort()) ||
     JSON.stringify([...notifHorarios].sort()) !== JSON.stringify([...(profile.notif_horarios ?? REPORT_SCHEDULE.map(s => s.hora))].sort())
   ))
@@ -160,10 +155,6 @@ export default function PerfilPage() {
     }
   }
 
-  function handleEmailToggle(v: boolean) {
-    setReceberEmail(v)
-  }
-
   function handleToggleDia(dia: number) {
     setNotifDias(notifDias.includes(dia) ? notifDias.filter(d => d !== dia) : [...notifDias, dia].sort())
   }
@@ -174,16 +165,19 @@ export default function PerfilPage() {
 
   async function handleSaveAlertas() {
     if (!profile) return
+    // O report por e-mail é obrigatório (24/12/2026): só dia e janela são escolhidos,
+    // e precisa sobrar pelo menos um de cada.
+    if (notifDias.length === 0 || notifHorarios.length === 0) return
     setAlertsSaving(true)
     const { error } = await supabase.from('profiles').update({
-      receber_email: receberEmail,
-      ...(receberEmail ? { email_trilhas_favoritas: true } : {}),
+      receber_email: true,
+      email_trilhas_favoritas: true,
       notif_dias: notifDias,
       notif_horarios: notifHorarios,
     }).eq('id', profile.id)
     setAlertsSaving(false)
     if (!error) {
-      setProfile(prev => prev ? { ...prev, receber_email: receberEmail, notif_dias: notifDias, notif_horarios: notifHorarios } : prev)
+      setProfile(prev => prev ? { ...prev, receber_email: true, notif_dias: notifDias, notif_horarios: notifHorarios } : prev)
       setAlertsSaved(true)
       setTimeout(() => setAlertsSaved(false), 2200)
     }
@@ -231,7 +225,7 @@ export default function PerfilPage() {
       <ContaTab profile={profile} nome={nome} setNome={setNome} apelido={apelido} setApelido={setApelido} dataNascimento={dataNascimento} setDataNascimento={setDataNascimento} cidade={cidade} setCidade={setCidade} telefone={telefone} setTelefone={setTelefone} telefoneWhatsapp={telefoneWhatsapp} setTelefoneWhatsapp={setTelefoneWhatsapp} regiao={regiao} setRegiao={setRegiao} instagram={instagram} setInstagram={setInstagram} facebook={facebook} setFacebook={setFacebook} stravaId={stravaId} setStravaId={setStravaId} formError={formError} saving={saving} saveOk={saveOk} handleSave={handleSave} trilhasFavoritas={trilhasFavoritas} minhasTrilhas={minhasTrilhas} />
     ),
     alertas: (
-      <AlertasTab receberEmail={receberEmail} handleEmailToggle={handleEmailToggle} alertsSaving={alertsSaving} alertsSaved={alertsSaved} notifDias={notifDias} notifHorarios={notifHorarios} handleToggleDia={handleToggleDia} handleToggleHorario={handleToggleHorario} handleSaveAlertas={handleSaveAlertas} isAlertasDirty={isAlertasDirty} />
+      <AlertasTab email={profile?.email ?? ''} alertsSaving={alertsSaving} alertsSaved={alertsSaved} notifDias={notifDias} notifHorarios={notifHorarios} handleToggleDia={handleToggleDia} handleToggleHorario={handleToggleHorario} handleSaveAlertas={handleSaveAlertas} isAlertasDirty={isAlertasDirty} />
     ),
     plano: <PlanoTab isPago={isPago} plano={plano} handlePortal={handlePortal} portalLoading={portalLoading} />,
     integracoes: <IntegracoesTab />,

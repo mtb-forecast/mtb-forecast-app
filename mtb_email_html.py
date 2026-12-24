@@ -281,8 +281,8 @@ def _buscar_usuarios() -> list:
     return _get(
         "profiles"
         "?select=id,email,apelido,nome,regiao,notif_dias,notif_horarios"
-        "&receber_email=eq.true"
-    )
+        "&email=not.is.null"
+    )  # report obrigatório desde 24/12/2026: receber_email não filtra mais
 
 
 def _buscar_favoritos(user_id: str) -> list:
@@ -658,13 +658,13 @@ def main() -> None:
 
     if args.somente:
         usuarios = [u for u in usuarios if (u.get("email") or "").lower() == args.somente.lower()]
-        print(f"  --somente: {len(usuarios)} usuário(s) com esse e-mail e report ativado")
+        print(f"  --somente: {len(usuarios)} usuário(s) com esse e-mail")
 
     if not usuarios:
-        print("  Nenhum usuário com receber_email=true")
+        print("  Nenhum usuário com e-mail")
         return
 
-    print(f"  {len(usuarios)} usuário(s) com email ativado")
+    print(f"  {len(usuarios)} usuário(s) com e-mail")
 
     for u in usuarios:
         uid   = u.get("id")

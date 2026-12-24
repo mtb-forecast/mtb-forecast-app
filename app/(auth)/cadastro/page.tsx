@@ -492,6 +492,9 @@ function CadastroContent() {
                 }}
               />
               <FieldError msg={(submitted || touched.email) ? errors.email : undefined} />
+              <p style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 11, color: 'rgba(154,160,147,.55)', marginTop: 5 }}>
+                O report das suas trilhas chega neste e-mail
+              </p>
             </div>
 
             {/* Senha */}
