@@ -118,4 +118,10 @@ export const SEC: React.CSSProperties = {
 
 export const DIV: React.CSSProperties = { borderTop: '1px solid rgba(0,0,0,.06)' }
 
+// Cartão de seção da página /trilhas/[id] (condição, previsão, dias, luz, mapa, avaliações).
+export const CARD: React.CSSProperties = {
+  background: '#FFFFFF', borderRadius: 18, border: '1px solid rgba(0,0,0,.07)',
+  boxShadow: '0 2px 10px rgba(0,0,0,.05)',
+}
+
 export type TablerIcon = React.ComponentType<{ size?: number | string; style?: React.CSSProperties; className?: string }>

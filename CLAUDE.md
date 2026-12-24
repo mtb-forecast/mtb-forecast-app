@@ -224,6 +224,12 @@ Tailwind deixa `<svg>` como block e quebra a linha),
 `AlertasSection.tsx` (+ `calcularAlertas`), `Previsao24h.tsx`, `ProximosDias.tsx`
 (+ modal hora a hora) e `SolarArc.tsx`. `SolarArc`, `DiaDetalheModal` e `SetupDicaModal`
 carregam via `next/dynamic` (não aparecem no primeiro paint).
+- Desde 24/12/2026 a condição é uma pilha de cartões (`CARD` em `helpers.ts`): Condição agora
+  (análise, régua, alertas) → Próximas 24h → Próximos 3 dias → Luz do dia. Ordem da página:
+  hero → condição → trechos → mapa (`components/MapaTrilhaSecao.tsx`: Leaflet via `next/dynamic`;
+  trilha sem polyline/perfil vira cartão compacto "Sem traçado ainda" com mapa sob demanda) →
+  avaliações (`TrailObservations` é o próprio cartão; formulário recolhido atrás de "Avaliar a
+  trilha") → fontes. Estatística de mapa sem valor não aparece (nada de "Desnível —").
 - `isAlertaVeredicto` usa `.toUpperCase().includes('ALERTA')` (não match exato)
 - O antigo `badgeSolo` era calculado mas nunca renderizado — removido na divisão. Se um
   badge de solo voltar, "Solo seco" só quando `aderencia_status === 'SECO'` ou acúmulo

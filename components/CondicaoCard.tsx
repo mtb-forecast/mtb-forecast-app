@@ -8,7 +8,7 @@ import { selecionarVeredicto, veredictoComAlerta } from '@/lib/veredicto'
 import { setupDica } from '@/lib/setupDicas'
 import {
   recalcularSolo, barZone, zoneColor, verdictBorderColor,
-  fmtH, fmtHAposChuva, SEC, DIV,
+  fmtH, fmtHAposChuva, SEC, DIV, CARD,
 } from './condicao/helpers'
 import { useClimaAoVivo } from './condicao/useClimaAoVivo'
 import AlertasSection, { calcularAlertas } from './condicao/AlertasSection'
@@ -28,8 +28,9 @@ type Props = {
   bicicletaAtiva?: Bicicleta | null
 }
 
-// Card de condição da página /trilhas/[id]. As seções pesadas vivem em
-// components/condicao/ — aqui fica só cabeçalho, veredicto, solo e a composição.
+// Condição da página /trilhas/[id], em cartões separados: Condição agora (análise,
+// régua de solo, alertas) → Próximas 24h → Próximos 3 dias → Luz do dia. As seções
+// pesadas vivem em components/condicao/ — aqui fica só a composição.
 function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) {
   const [showDicaModal, setShowDicaModal] = useState(false)
   const { solar, liveWeather, rainSincePipeline } = useClimaAoVivo(lat, lon, condicao.gerado_em)
@@ -71,8 +72,8 @@ function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) 
   const alertas = calcularAlertas(condicao, exposicao, isAlertaVeredicto)
 
   return (
-    <>
-    <div style={{ background: '#FFFFFF', borderRadius: 18, border: '1px solid rgba(0,0,0,.07)', boxShadow: '0 2px 10px rgba(0,0,0,.05)', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <section style={{ ...CARD, overflow: 'hidden' }}>
       <style>{`@keyframes cc-pulse { 0%,100%{opacity:1} 50%{opacity:.25} }`}</style>
 
       {/* Cabeçalho: veredicto, solo e última chuva ficam no hero (VeredictoHero) */}
@@ -183,39 +184,35 @@ function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) 
             <AlertasSection condicao={condicao} exposicao={exposicao} isAlertaVeredicto={isAlertaVeredicto} alertas={alertas} />
           </>
         )}
-
-        <div style={DIV} />
-
-        {/* ── 4. Previsão — próximas 24h ───────────────────────────── */}
-        <Previsao24h condicao={condicao} />
-
-        {/* ── 5. Nascer e Pôr do Sol ──────────────────────────────── */}
-        {/* Placeholder reserva o espaço da seção enquanto o fetch não retorna (evita CLS) */}
-        {lat && lon && !solar && <div style={{ height: 222 }} />}
-        {solar && (
-          <>
-            <div style={DIV} />
-            <div style={{ margin: '0 -18px' }}>
-              <div style={{ padding: '0 18px 8px' }}>
-                <div style={{ ...SEC }}>Luz do dia — Hoje</div>
-              </div>
-              <SolarArc
-                sunrise={solar.sunrise}
-                sunset={solar.sunset}
-                cloudCover={liveWeather?.cloudCover ?? condicao.cloud_pct ?? 30}
-                isRaining={liveWeather ? liveWeather.precipitation > 0.5 : false}
-                moonPhase={solar.moonPhase}
-                tempC={liveWeather?.tempC}
-              />
-            </div>
-          </>
-        )}
-
-        {/* ── 6. Próximos 3 dias (+ modal hora a hora) ─────────────── */}
-        <ProximosDias condicao={condicao} lat={lat} lon={lon} />
-
       </div>
-    </div>
+    </section>
+
+    {/* ── Próximas 24h ───────────────────────────────────────────── */}
+    <section style={{ ...CARD, padding: '16px 18px 18px' }}>
+      <Previsao24h condicao={condicao} />
+    </section>
+
+    {/* ── Próximos 3 dias (+ modal hora a hora) ──────────────────── */}
+    <ProximosDias condicao={condicao} lat={lat} lon={lon} />
+
+    {/* ── Luz do dia ─────────────────────────────────────────────── */}
+    {/* Placeholder reserva o espaço do cartão enquanto o fetch não retorna (evita CLS) */}
+    {lat && lon && !solar && <div style={{ height: 250 }} />}
+    {solar && (
+      <section style={{ ...CARD, overflow: 'hidden', paddingTop: 16 }}>
+        <div style={{ padding: '0 18px 8px' }}>
+          <div style={{ ...SEC }}>Luz do dia — Hoje</div>
+        </div>
+        <SolarArc
+          sunrise={solar.sunrise}
+          sunset={solar.sunset}
+          cloudCover={liveWeather?.cloudCover ?? condicao.cloud_pct ?? 30}
+          isRaining={liveWeather ? liveWeather.precipitation > 0.5 : false}
+          moonPhase={solar.moonPhase}
+          tempC={liveWeather?.tempC}
+        />
+      </section>
+    )}
 
     {/* ── Modal de dica de setup ────────────────────────────────────── */}
     {showDicaModal && bicicletaAtiva && aderenciaStr && (
@@ -224,7 +221,7 @@ function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) 
         onClose={() => setShowDicaModal(false)}
       />
     )}
-    </>
+    </div>
   )
 }
 

@@ -12,22 +12,11 @@ import CondicaoCard from '@/components/CondicaoCard'
 import { LogoMantenedor } from '@/components/LogoMantenedor'
 import TrilhaAcoes from './TrilhaAcoes'
 import FavoritosTrigger from './FavoritosTrigger'
-import TrailMapWithProfile from '@/components/TrailMapWithProfile'
+import MapaTrilhaSecao from '@/components/MapaTrilhaSecao'
 import TrilhaSegmentosBreakdown from '@/components/TrilhaSegmentosBreakdown'
 import PrevisaoDoDiaCard from '@/components/PrevisaoDoDiaCard'
 import { buscarPrevisaoEstendida } from '@/lib/previsaoEstendida'
 import Link from 'next/link'
-
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <p style={{
-      fontFamily: 'var(--font-dm-mono)', fontSize: 10, fontWeight: 500,
-      letterSpacing: '1.5px', color: '#9CA3AF', textTransform: 'uppercase', marginBottom: 12,
-    }}>
-      {children}
-    </p>
-  )
-}
 
 const TOPO_SVG = `
 <svg xmlns='http://www.w3.org/2000/svg' width='900' height='500' viewBox='0 0 900 500'>
@@ -333,24 +322,6 @@ export default async function TrilhaDetalhe({
           </div>
         )}
 
-        {/* Mapa + elevação */}
-        <div style={{
-          background: '#FFFFFF', border: '1px solid rgba(0,0,0,.07)',
-          borderRadius: 16, overflow: 'hidden', marginBottom: 12,
-          boxShadow: '0 2px 8px rgba(0,0,0,.04)',
-        }}>
-          <TrailMapWithProfile
-            polyline={trilha.polyline ?? null}
-            elevationProfile={trilha.elevation_profile ?? null}
-            desnivel_m={trilha.desnivel_m}
-            extensao_km={trilha.extensao_km}
-            altitude_m={trilha.altitude_m}
-            lat={trilha.lat}
-            lon={trilha.lon}
-            trechos={segmentos.map(s => ({ id: s.id, name: s.name, polyline: s.polyline, lat: s.lat, lon: s.lon }))}
-          />
-        </div>
-
         {/* ── Card: previsão pro dia do rolê (substitui a condição de agora) ── */}
         {previsaoRole ? (
           <div style={{ marginBottom: 12 }}>
@@ -359,8 +330,8 @@ export default async function TrilhaDetalhe({
         ) : !c ? (
           /* Sem condição */
           <div style={{
-            background: '#FFFFFF', border: '1px solid rgba(0,0,0,.07)', borderRadius: 16,
-            padding: 24, textAlign: 'center', marginBottom: 12,
+            background: '#FFFFFF', border: '1px solid rgba(0,0,0,.07)', borderRadius: 18,
+            padding: 24, textAlign: 'center', marginBottom: 12, boxShadow: '0 2px 10px rgba(0,0,0,.05)',
           }}>
             <p style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 12, color: '#9CA3AF', fontStyle: 'italic' }}>
               Condições no próximo relatório (07:00 BRT)
@@ -376,18 +347,24 @@ export default async function TrilhaDetalhe({
         {/* ── Trechos (trilha composta) ────────────────────────────────── */}
         <TrilhaSegmentosBreakdown segmentos={segmentos} origemTrecho={c?.veredicto_origem_trecho} />
 
-        {/* ── Avaliações dos riders ───────────────────────────────────── */}
-        <div style={{
-          background: '#FFFFFF', border: '1px solid rgba(0,0,0,.07)',
-          borderRadius: 16, overflow: 'hidden', marginBottom: 12,
-          boxShadow: '0 2px 8px rgba(0,0,0,.04)',
-        }}>
-          <TrailObservations
-            trilhaId={trilha.id}
-            veredictoAtual={veredictoText || ''}
-            isOwner={false}
-          />
-        </div>
+        {/* ── Mapa + elevação (compacto quando a trilha não tem traçado) ── */}
+        <MapaTrilhaSecao
+          polyline={trilha.polyline ?? null}
+          elevationProfile={trilha.elevation_profile ?? null}
+          desnivel_m={trilha.desnivel_m}
+          extensao_km={trilha.extensao_km}
+          altitude_m={trilha.altitude_m}
+          lat={trilha.lat}
+          lon={trilha.lon}
+          trechos={segmentos.map(s => ({ id: s.id, name: s.name, polyline: s.polyline, lat: s.lat, lon: s.lon }))}
+        />
+
+        {/* ── Avaliações dos riders (o cartão é o próprio componente) ──── */}
+        <TrailObservations
+          trilhaId={trilha.id}
+          veredictoAtual={veredictoText || ''}
+          isOwner={false}
+        />
 
         {/* ── Fontes ─────────────────────────────────────────────────── */}
         {fontes.length > 0 && (

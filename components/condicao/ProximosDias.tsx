@@ -6,7 +6,7 @@ import {
   IconWind, IconCloud, IconChevronDown, IconSun, IconCloudRain, IconCloudStorm, IconUmbrella,
 } from '@tabler/icons-react'
 import type { Condicao } from '@/lib/types'
-import { TZ, SEC, DIV, type TablerIcon } from './helpers'
+import { TZ, SEC, CARD, type TablerIcon } from './helpers'
 import { classificarVeredicto, type Tom } from '@/components/CardTrilhaAgora'
 
 const COR_TOM_DIA: Record<Tom, string> = { verde: '#22C55E', amarelo: '#F59E0B', vermelho: '#EF4444', cinza: '#C4C8BE' }
@@ -34,7 +34,7 @@ type SelectedDay = {
   tmin: number | null
 }
 
-// Seção "Próximos 3 dias" do CondicaoCard + modal de detalhe hora a hora.
+// Cartão "Próximos 3 dias" do CondicaoCard + modal de detalhe hora a hora.
 export default function ProximosDias({ condicao, lat, lon }: { condicao: Condicao; lat?: number; lon?: number }) {
   const [selectedDay, setSelectedDay] = useState<SelectedDay | null>(null)
 
@@ -65,8 +65,7 @@ export default function ProximosDias({ condicao, lat, lon }: { condicao: Condica
 
   return (
     <>
-      <div style={DIV} />
-      <div>
+      <section style={{ ...CARD, padding: '16px 18px 18px' }}>
         <div style={{ ...SEC, marginBottom: 10 }}>
           Próximos 3 dias
           {lat && lon && (
@@ -137,7 +136,7 @@ export default function ProximosDias({ condicao, lat, lon }: { condicao: Condica
             )
           })}
         </div>
-      </div>
+      </section>
 
       {/* ── Modal hora a hora ── */}
       {selectedDay && lat && lon && (
