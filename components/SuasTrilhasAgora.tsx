@@ -40,6 +40,30 @@ const SOLO_ICON: Record<SoloChave, typeof IconSun> = {
   seco: IconSun, umido: IconDroplet, escorregadio: IconDropletFilled,
 }
 
+// Curvas de nível (mesmo traço oliva dos heros) desenhadas pro tamanho do card:
+// um "morro" no canto. Vai uma vez só no <style>, não repetido por card.
+// url() sem aspas e com ' ( ) codificados: o React escapa aspas no texto do <style>.
+const TOPO_CARD = `url(data:image/svg+xml,${encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'>" +
+  "<g fill='none' stroke='#6d745f' stroke-opacity='0.2' stroke-width='1'>" +
+  "<path d='M185 32Q188 34 187 37Q187 40 185 42Q183 44 180 45Q177 47 174 47Q171 47 168 47Q165 46 162 46Q159 46 155 45Q152 45 150 42Q148 40 150 37Q151 34 152 32Q153 30 154 27Q155 25 157 23Q159 22 162 20Q165 19 168 18Q172 18 175 19Q178 21 179 24Q180 26 181 28Q183 30 185 32Z'/><path d='M205 29Q209 34 207 39Q205 45 200 48Q195 52 190 54Q185 57 179 58Q174 59 168 59Q162 59 156 59Q149 60 142 57Q135 55 134 50Q133 44 135 39Q138 34 138 30Q138 25 139 21Q140 16 145 12Q149 9 155 7Q161 4 168 4Q175 4 180 7Q185 11 187 15Q190 20 195 22Q200 25 205 29Z'/><path d='M227 26Q232 34 226 42Q221 49 213 54Q206 59 199 63Q193 68 185 71Q177 73 168 74Q159 75 148 75Q138 75 129 70Q120 65 121 56Q121 47 122 41Q124 34 122 27Q119 20 121 12Q123 4 131 -0Q139 -5 149 -8Q158 -10 168 -9Q178 -9 185 -3Q192 2 197 7Q203 11 213 15Q222 19 227 26Z'/><path d='M251 23Q253 34 243 43Q233 52 225 59Q217 66 210 74Q203 82 192 86Q181 91 168 92Q155 93 140 92Q126 91 117 82Q108 73 109 62Q110 51 108 42Q106 34 100 24Q94 13 99 3Q104 -8 117 -13Q130 -18 142 -20Q155 -23 168 -22Q180 -20 190 -15Q200 -9 210 -5Q221 -1 235 5Q248 11 251 23Z'/><path d='M271 19Q268 34 255 45Q243 55 237 66Q232 76 224 88Q216 99 201 105Q185 111 168 111Q150 112 133 108Q116 104 108 92Q99 79 98 67Q96 54 88 44Q79 34 73 19Q66 5 76 -7Q87 -19 105 -24Q122 -28 137 -32Q153 -35 168 -34Q183 -33 197 -29Q211 -24 227 -20Q244 -16 259 -6Q274 4 271 19Z'/><path d='M286 16Q278 34 267 47Q256 59 254 74Q253 90 242 105Q232 121 211 125Q190 130 168 129Q147 128 128 121Q109 114 99 100Q89 86 82 73Q76 60 60 47Q45 34 41 15Q38 -3 56 -15Q75 -27 95 -32Q116 -37 133 -43Q149 -49 168 -50Q187 -51 206 -47Q225 -43 246 -37Q267 -31 281 -16Q294 -2 286 16Z'/><path d='M297 14Q286 34 282 50Q277 65 279 87Q281 108 264 125Q248 142 221 144Q193 146 169 143Q144 140 123 132Q101 124 88 110Q75 95 60 82Q46 69 27 51Q8 34 12 12Q16 -9 42 -21Q67 -32 88 -39Q109 -47 127 -57Q145 -68 169 -71Q192 -74 217 -69Q241 -64 264 -55Q288 -45 298 -25Q307 -6 297 14Z'/><path d='M309 13Q301 34 306 54Q310 75 311 102Q312 129 286 144Q261 160 228 158Q196 156 169 154Q142 151 117 145Q92 138 72 123Q53 109 31 94Q9 79 -8 57Q-26 34 -11 11Q3 -13 33 -24Q62 -36 80 -49Q97 -62 118 -79Q139 -95 169 -98Q198 -100 227 -92Q255 -84 279 -69Q303 -55 310 -32Q316 -8 309 13Z'/>" +
+  "</g></svg>"
+).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29')})`
+
+const CSS_CARDS = [
+  '.sta-trilho::-webkit-scrollbar{display:none}',
+  '.sta-card{transition:transform .15s,box-shadow .15s}',
+  '.sta-card:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.09)}',
+  '.sta-seta{transition:transform .15s,color .15s}',
+  '.sta-card:hover .sta-seta{transform:translate(2px,-2px);color:#6d745f}',
+  // Camadas: curvas de nível > brilho da cor do veredicto (--brilho) > branco
+  `.sta-topo{background:${TOPO_CARD} no-repeat right -34px top -28px/230px 230px,` +
+  'radial-gradient(130% 75% at 100% 0%,var(--brilho) 0%,rgba(255,255,255,0) 62%),#FFFFFF}',
+  // Varia a posição do morro entre cards vizinhos
+  '.sta-topo:nth-child(3n+2){background-position:right -70px top -60px,0 0,0 0}',
+  '.sta-topo:nth-child(3n){background-position:right -10px top -5px,0 0,0 0;background-size:200px 200px,auto,auto}',
+].join('')
+
 // Chuva prevista abaixo disso não aparece no card (ruído de modelo).
 const CHUVA_MIN_MM = 1
 
@@ -134,7 +158,7 @@ export default async function SuasTrilhasAgora({ favTrilhaIds }: { favTrilhaIds:
 
   return (
     <section style={{ marginBottom: 20 }}>
-      <style>{`.sta-trilho::-webkit-scrollbar{display:none}.sta-card{transition:transform .15s,box-shadow .15s}.sta-card:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.09)}.sta-seta{transition:transform .15s,color .15s}.sta-card:hover .sta-seta{transform:translate(2px,-2px);color:#6d745f}`}</style>
+      <style>{CSS_CARDS}</style>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
         <span style={{ ...TITULO, marginBottom: 0 }}>Suas trilhas agora</span>
         {linhas.length > 1 && (
@@ -151,12 +175,14 @@ export default async function SuasTrilhasAgora({ favTrilhaIds }: { favTrilhaIds:
         {visiveis.map(l => {
           const SoloIcon = l.aviso ? IconAlertTriangle : l.solo ? SOLO_ICON[l.solo.chave] : null
           return (
-            <Link key={l.id} href={`/trilhas/${l.id}`} className="sta-card" style={{
+            <Link key={l.id} href={`/trilhas/${l.id}`} className="sta-card sta-topo" style={{
               ...CARD, flex: '0 0 172px', scrollSnapAlign: 'start', textDecoration: 'none',
               display: 'flex', flexDirection: 'column', padding: '14px 14px 13px', minHeight: 168,
-              // Brilho suave da cor do veredicto no canto superior direito
-              background: `radial-gradient(130% 75% at 100% 0%, ${BRILHO[l.tom]} 0%, rgba(255,255,255,0) 62%), #FFFFFF`,
-            }}>
+              // Fundo (curvas + brilho) vem da classe .sta-topo — o branco inline do
+              // CARD venceria a classe, por isso é removido; aqui só vai a cor.
+              background: undefined,
+              ['--brilho' as string]: BRILHO[l.tom],
+            } as React.CSSProperties}>
               <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                 <span style={{
                   display: 'flex', alignItems: 'center', gap: 7, minWidth: 0,
