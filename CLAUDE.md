@@ -221,6 +221,22 @@ Nunca exibir o valor bruto de `condicoes.acumulo_ef` — sempre aplicar drift.
 
 ---
 
+## Forecast-only horário (`mtb-forecast-only.py`) — alinhamento com o pipeline (dez/2026)
+
+Job de hora em hora que só atualiza colunas de previsão e faz UPGRADE do `veredicto_12h`
+(nunca rebaixa). Divergências corrigidas em 23/12/2026 — manter alinhado:
+- **Unidades iguais ao pipeline completo**: `fds_d*_wind` em **m/s** (OM entrega km/h →
+  dividir por 3.6), `*_rajada` em km/h. Sem a conversão, 160/184 trilhas exibiam vento do
+  D+3 3.6× maior (maior que a própria rajada).
+- **Nunca gravar `veredicto_12h` em trilha `SEM FAVORITO`** (nem sem linha em `condicoes`):
+  o frontend mostra o pior entre 12h e 48h, e 31 trilhas sem modelo de solo apareciam como
+  "Melhor esperar"/"Veja os alertas".
+- **Limiares de rajada = os do pipeline**: ≥40 km/h alerta, ≥50 km/h MELHOR ESPERAR. Ao
+  recalibrar `veredicto()`/`_aplicar_override_vento_futuro()`, atualizar
+  `veredicto_12h_simples()` junto.
+- Limitação conhecida: como só faz upgrade, um alerta que some da previsão fica até a próxima
+  rodada completa (o job não sabe distinguir o 12h que ele gravou do que o pipeline gravou).
+
 ## Nowcast bridge — regras de implementação (jun/2026)
 
 - **3ª chamada batch OM**: `past_hours=6&forecast_days=0&models=icon_seamless` — corrige lag ERA5 de 4–6h

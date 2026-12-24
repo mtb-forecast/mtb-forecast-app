@@ -6,14 +6,19 @@ meia_vida_h, veredicto principal). Atualiza somente colunas de previsão futura.
 
 Colunas atualizadas em `condicoes` (PATCH):
   rain_12h, wind_12h, rajada_12h, pop_12h, pico_3h
-  veredicto_12h  — somente para UPGRADE (chuva ou rajada >= limiar, nunca rebaixa)
+  veredicto_12h  — somente para UPGRADE (chuva ou rajada >= limiar, nunca rebaixa);
+                   nunca em trilha SEM FAVORITO (sem modelo de solo, ver load_status_atual)
   fds_d1_rain/wind/rajada/pop/temp/temp_min
   fds_d2_rain/wind/rajada/pop/temp/temp_min
   fds_d3_rain/wind/rajada/pop/temp/temp_min
 
 rajada_12h/fds_d*_rajada alimentam a detecção antecipada de tempestade (rajada
->=90km/h): como este job roda a cada hora (vs. 2-4x/dia do pipeline completo),
-é o mecanismo de early-warning mais rápido para vento iminente.
+>=40km/h alerta, >=50km/h tempestade — mesmos limiares do pipeline completo):
+como este job roda a cada hora (vs. 2-4x/dia do pipeline completo), é o
+mecanismo de early-warning mais rápido para vento iminente.
+
+Unidades gravadas iguais às do pipeline completo: vento (wind) em m/s,
+rajada em km/h. O frontend converte wind × 3.6 para exibir km/h.
 
 Tabela `previsao_blocos`: DELETE + INSERT (4 blocos de 6h por trilha).
 
@@ -121,6 +126,18 @@ def load_trails() -> list[dict]:
     return trails
 
 
+def load_status_atual() -> dict[str, str]:
+    """trilha_id → aderencia_status atual em condicoes.
+
+    Trilhas 'SEM FAVORITO' não passam pelo modelo de solo: o pipeline completo grava
+    um texto de espera no veredicto_12h. Este job não pode sobrescrever esse texto
+    com um veredicto de chuva/vento — o frontend mostra o pior entre 12h e 48h e a
+    trilha apareceria como 'MELHOR ESPERAR'/'Veja os alertas' sem dado de solo.
+    """
+    rows = _sb_get("condicoes?select=trilha_id,aderencia_status")
+    return {r["trilha_id"]: (r.get("aderencia_status") or "") for r in rows}
+
+
 # ── Open-Meteo forecast batch (1 chamada) ────────────────────────────────────
 def fetch_om_forecast_batch(grupos: dict) -> dict:
     """
@@ -220,12 +237,15 @@ def veredicto_12h_simples(rain_12h: float, pico_12h: float, rajada_12h: float = 
     Retorna texto de veredicto apenas para UPGRADE (chuva ou vento relevante
     detectado). Retorna None quando ambos estão baixos — evita rebaixar um
     veredicto definido pelo pipeline completo (que considera solo + secagem).
-    Espelha a lógica de _aplicar_override_vento_futuro() do pipeline completo,
-    mas roda a cada hora (early warning) em vez de 2-4x/dia.
+    Limiares de rajada iguais aos do pipeline completo (mtb-forecast.py):
+    >=40 km/h = rajada de tempestade (veredicto() / _aplicar_override_vento_futuro
+    escala para 'Veja os alertas'), >=50 km/h = tempestade (força MELHOR ESPERAR).
+    Eram 65/90 km/h — ficaram para trás quando o pipeline foi recalibrado.
+    Roda a cada hora (early warning) em vez de 2-4x/dia.
     """
-    if rain_12h >= 10.0 or pico_12h >= 7.0 or rajada_12h >= 90.0:
+    if rain_12h >= 10.0 or pico_12h >= 7.0 or rajada_12h >= 50.0:
         return "MELHOR ESPERAR"
-    if rain_12h >= 3.0 or pico_12h >= 3.0 or rajada_12h >= 65.0:
+    if rain_12h >= 3.0 or pico_12h >= 3.0 or rajada_12h >= 40.0:
         return "DROP LIBERADO - Veja os alertas"
     return None
 
@@ -307,7 +327,9 @@ def compute_fds_om(om_data: dict, agora: datetime) -> dict:
         ts = [temps[i]          for i in idxs if i < len(temps) and temps[i] is not None]
         result[key] = {
             "rain":     round(sum(ps), 1),
-            "wind":     round(max(ws, default=0.0), 1),
+            # windspeed_10m do OM vem em km/h; fds_d*_wind é gravado em m/s (igual ao
+            # pipeline completo e ao ramo OWM) — o frontend exibe wind × 3.6.
+            "wind":     round(max(ws, default=0.0) / 3.6, 1),
             "rajada":     round(max(gs, default=0.0), 1),   # windgusts_10m do OM já vem em km/h
             "pop":      round(max(pp, default=0.0)),
             "temp_max": round(max(ts, default=0.0)) if ts else None,
@@ -327,8 +349,9 @@ def main():
     if not OWM_KEY:
         raise RuntimeError("OPENWEATHER_KEY ausente")
 
-    # 1. Trilhas aprovadas
+    # 1. Trilhas aprovadas + status atual (para não dar veredicto a SEM FAVORITO)
     trails = load_trails()
+    status_atual = load_status_atual()
 
     # 2. Deduplica grupos de clima por local_key
     grupos: dict[str, dict] = {}
@@ -402,7 +425,10 @@ def main():
         if rajada_12h is not None: patch["rajada_12h"]  = rajada_12h
         if pop_12h  is not None: patch["pop_12h"]   = pop_12h
         if pico_3h  is not None: patch["pico_3h"]   = pico_3h
-        if v12h:                 patch["veredicto_12h"] = v12h  # nunca rebaixa
+        # nunca rebaixa; e só em trilha com modelo de solo (status existente e != SEM FAVORITO)
+        st = status_atual.get(tid, "")
+        if v12h and st and st != "SEM FAVORITO":
+            patch["veredicto_12h"] = v12h
 
         for dk, d in fds.items():
             if not d:
