@@ -51,9 +51,22 @@ Histórico de chuva divergia da realidade. Causa raiz tripla, confirmada em log 
   só `rain` (perde pancadas convectivas) nem somar rain + precipitation (dupla
   contagem).
 
-### Quota de API por execução (133 trilhas, 23 grupos)
-OM: **3 chamadas batch** (forecast + histórico ERA5 + nowcast ICON). OWM: ~46 day_summary + ~23 onecall forecast ≈ 69.
-Limite One Call 3.0 free: 1.000/dia. 4 execuções/dia ≈ 284 — folga confortável.
+### Quota de API OWM (dez/2026: 187 trilhas, ~95 grupos de clima)
+Limite One Call 3.0: **1.000 chamadas/dia (dia UTC)**, cadastrado em `api_limits`. Acima disso o
+OWM responde HTTP 429. Consumo medido no `api_usage_log` em 24/12/2026:
+- **Pipeline completo** (`mtb-forecast.py`): ~54 onecall + ~70 day_summary ≈ **124 por rodada**
+  (só grupos com favoritas). Rodadas: 06h todo dia + 12h sex–dom.
+- **Hourly** (`mtb-forecast-only.py`): ~95 onecall por rodada, mas **só nas horas BRT de
+  `OWM_HORAS_BRT` (padrão 0,4,8,12,16,20)** ≈ 570/dia. Nas outras horas usa o Open-Meteo.
+- Total ≈ 694/dia (seg–qui) e ≈ 818/dia (sex–dom). Sobra pouca folga: grupo novo, rodada extra
+  do pipeline ou mudança no cron-job.org exigem refazer a conta (95 grupos × nº de rodadas com OWM).
+- Incidente 24/12/2026: depois da migração para o cron-job.org (commit 8578441), o Hourly passou
+  a rodar 24x/dia com OWM em toda rodada (~2.400/dia). Deu 429 a partir de ~1.000 chamadas, e as
+  colunas de previsão ficaram congeladas com o workflow verde.
+- O retry antigo (`except URLError`) também repetia o 429 (`HTTPError` herda de `URLError`) e o
+  logger registrava `chamadas=1`. Por isso o `api_usage_log` subconta as horas de falha. No Hourly,
+  o 429 não é mais repetido e `chamadas` registra as requisições reais.
+OM: **3 chamadas batch** no pipeline completo (forecast + histórico ERA5 + nowcast ICON) e 1 no Hourly.
 
 ### Validação
 - 11/06/2026: lag capturado em produção em 22 trilhas, números coerentes com CGE.
@@ -283,6 +296,18 @@ Job de hora em hora que só atualiza colunas de previsão e faz UPGRADE do `vere
   `veredicto_12h_simples()` junto.
 - Limitação conhecida: como só faz upgrade, um alerta que some da previsão fica até a próxima
   rodada completa (o job não sabe distinguir o 12h que ele gravou do que o pipeline gravou).
+- **"Nunca rebaixa" compara gravidade** (24/12/2026, `deve_gravar_veredicto_12h`): só grava se o
+  novo for mais grave que o `veredicto_12h` atual (ESPERAR/EVITAR > ALERTA > resto). Antes, um
+  "Veja os alertas" do Hourly sobrescrevia um "MELHOR ESPERAR" do pipeline.
+- **Fonte por grupo (24/12/2026)**: OWM só nas horas de `OWM_HORAS_BRT`. Nas outras horas, se o
+  OWM falhar ou depois de um 429, as métricas de 12h, o pico de 48h, o `veredicto_12h` e os
+  blocos de 24h saem do batch do Open-Meteo via `om_para_hourly_owm()`. A função converte para o
+  formato `hourly` do OWM e reaproveita as mesmas funções de cálculo: vento e rajada de km/h para
+  m/s, pop de 0–100 para 0–1, corte a partir da hora atual (horários do OM são BRT desde as 00h)
+  e `precipitation`, nunca só `rain`. Um 429 não é repetido e desliga o OWM no resto da
+  execução; timeout e 5xx têm até 3 tentativas. O log mostra `[fonte] <grupo>: owm|om`. Grupo sem
+  OWM e sem OM → grava o resto e termina com exit 1.
+- Testes: `python -m unittest discover -s tests -v` (sem rede e sem banco).
 
 ## Nowcast bridge — regras de implementação (jun/2026)
 
@@ -475,6 +500,23 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
   domínio no Resend).
 - Teste: `--preview pasta/` (não envia) e `--somente email` (só esse destinatário).
 - O workflow `mtb-email.yml` faz checkout do `main`: mudança no e-mail só vale após o merge.
+
+## Verificar APIs (`check-apis.yml` → `scripts/check_apis.py`, 24/12/2026)
+
+- **Lógica em `scripts/check_apis.py`**, não inline no YAML. Testes em `tests/test_check_apis.py`.
+- **Retry:** até 3 tentativas com espera para timeout e 5xx. 401, 403, 429 e outros 4xx não são
+  repetidos.
+- **429 do OpenWeather** (One Call e Day Summary) = "cota esgotada" 🔴 e falha o job. Antes o One
+  Call 429 virava 🟡 verde.
+- **Modelos de LLM lidos do código** (`"model": "..."` e `models/<id>:generateContent`,
+  provedor pelo prefixo em `provedor_do_modelo`). São conferidos na lista do provedor; a do
+  Gemini é paginada (padrão de 50 por página). Fora da lista → sonda de 1 token: respondeu = 🟡
+  (nome legado), não respondeu = 🔴. Provedor novo → acrescentar o prefixo.
+- **Consumo OWM do dia UTC** (`api_usage_log` × `api_limits`): 🟡 + anotação `::warning::` a partir
+  de 80%, 🔴 a partir de 100%.
+- **A cada 6h:** cron-job.org → `workflow_dispatch`. O schedule nativo `0 3,9,15,21 * * *` fica
+  como fallback até o cron-job.org estar confirmado.
+- Segredos nunca vão para o painel (`_mascarar`).
 
 ## INVARIANTES DO SISTEMA — nunca regredir
 

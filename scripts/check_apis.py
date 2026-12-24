@@ -1,0 +1,670 @@
+"""
+check_apis.py — verificação das APIs externas do MTB Forecaster (workflow check-apis.yml).
+
+Gera um painel em Markdown (GITHUB_STEP_SUMMARY + stdout) e termina com exit 1 se alguma
+verificação ficar 🔴. Regras (24/12/2026):
+  · até 3 tentativas com espera para timeout/erro de rede e HTTP 5xx; 401, 403, 429 e demais
+    4xx não são repetidos (repetir 429 gasta cota);
+  · 429 do OpenWeather (One Call e Day Summary) = "cota esgotada" → 🔴, falha o job;
+  · modelos de LLM: os nomes vêm do próprio código (scan_modelos_em_uso) e são conferidos na
+    lista do provedor (paginada). Fora da lista → 1 chamada mínima (1 token) para saber se
+    ainda responde: respondeu = 🟡 nome legado/alias, não respondeu = 🔴;
+  · consumo diário do OWM (api_usage_log, dia UTC) contra api_limits: 🟡 a partir de 80%,
+    🔴 a partir de 100%.
+Segredos nunca aparecem no painel: toda mensagem passa por _mascarar().
+
+Rodar local (sem chaves, só mostra ⚠️):  python scripts/check_apis.py
+Testes:                                   python -m unittest discover -s tests -v
+"""
+
+import json
+import os
+import re
+import ssl
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+BRT = timezone(timedelta(hours=-3))
+RAIZ = Path(__file__).resolve().parent.parent
+
+# Coordenadas de teste: São Paulo capital
+LAT, LON = -23.5505, -46.6333
+
+ALERTA_COTA_PCT = 80
+
+_SEGREDOS = (
+    "OPENWEATHER_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY", "GEMINI_API_KEY",
+    "GROQ_API_KEY", "SUPABASE_SERVICE_KEY", "WEATHERAPI_KEY", "WINDY_API_KEY",
+    "RESEND_API_KEY", "GH_DISPATCH_TOKEN",
+)
+
+_ssl_ctx = ssl.create_default_context()
+results: list[dict] = []
+avisos: list[str] = []
+
+
+# ── Utilidades ───────────────────────────────────────────────────────────────
+def _mascarar(texto) -> str:
+    s = str(texto)
+    for nome in _SEGREDOS:
+        v = os.getenv(nome, "")
+        if len(v) >= 6:
+            s = s.replace(v, "***")
+    return s
+
+
+def _req_uma(url, headers=None, method="GET", data=None, timeout=15):
+    """Uma requisição. Retorna (status ou None, body json ou None, ms, erro ou None)."""
+    h = {"User-Agent": "MTBForecaster/check-apis"}
+    if headers:
+        h.update(headers)
+    r = urllib.request.Request(url, headers=h, method=method, data=data)
+    t0 = time.monotonic()
+    try:
+        with urllib.request.urlopen(r, timeout=timeout, context=_ssl_ctx) as resp:
+            ms = round((time.monotonic() - t0) * 1000)
+            raw = resp.read()
+            try:
+                body = json.loads(raw)
+            except Exception:
+                body = raw.decode("utf-8", "replace") if raw else None
+            return resp.status, body, ms, None
+    except urllib.error.HTTPError as e:
+        ms = round((time.monotonic() - t0) * 1000)
+        try:
+            body = json.loads(e.read())
+        except Exception:
+            body = None
+        finally:
+            e.close()
+        return e.code, body, ms, None
+    except Exception as e:
+        ms = round((time.monotonic() - t0) * 1000)
+        return None, None, ms, f"{type(e).__name__}: {e}"
+
+
+def _repetivel(sc) -> bool:
+    return sc is None or sc >= 500
+
+
+def req(url, headers=None, method="GET", data=None, timeout=15, tentativas=3):
+    """Até `tentativas` para timeout/rede e 5xx (espera 3s, 6s). 4xx nunca é repetido.
+    Retorna (status, body, ms, erro, nº de tentativas)."""
+    for i in range(tentativas):
+        sc, body, ms, err = _req_uma(url, headers, method, data, timeout)
+        if not _repetivel(sc) or i == tentativas - 1:
+            return sc, body, ms, err, i + 1
+        time.sleep(3 * (i + 1))
+    return sc, body, ms, err, tentativas  # pragma: no cover
+
+
+def add(name, emoji, status, ms, detail, ok, tentativas=1):
+    detail = _mascarar(detail)
+    if tentativas > 1:
+        detail = f"{detail} · {tentativas} tentativas"
+    results.append({"name": name, "emoji": emoji, "status": status,
+                    "ms": ms, "detail": detail, "ok": ok})
+
+
+def _falha_generica(sc, err) -> str:
+    if err:
+        return err
+    if sc is not None and sc >= 500:
+        return f"HTTP {sc} — provedor fora do ar"
+    return f"HTTP {sc} inesperado" if sc else "sem resposta"
+
+
+# ── Modelos de LLM usados no código ──────────────────────────────────────────
+_RE_MODEL_JSON = re.compile(r'"model"\s*:\s*"([^"]+)"')
+_RE_MODEL_GEMINI = re.compile(r'(gemini-[A-Za-z0-9.\-]+):generateContent')
+_DIRS_IGNORADOS = {"node_modules", ".venv", ".next", ".claude", ".git", "tests", "__pycache__"}
+
+
+def provedor_do_modelo(modelo: str) -> str | None:
+    """Prefixo → provedor. Provedor novo no código = acrescentar o prefixo aqui."""
+    if modelo.startswith("claude-"):
+        return "anthropic"
+    if modelo.startswith("deepseek-"):
+        return "deepseek"
+    if modelo.startswith("gemini-"):
+        return "gemini"
+    if modelo.startswith(("llama-", "openai/", "qwen/", "meta-llama/", "moonshotai/", "groq/")):
+        return "groq"
+    return None
+
+
+def scan_modelos_em_uso(raiz: Path = RAIZ) -> dict[str, dict[str, list[str]]]:
+    """provedor → modelo → arquivos onde aparece. Lê *.py/*.ts/*.tsx do repositório."""
+    achados: dict[str, dict[str, list[str]]] = {}
+    for arq in raiz.rglob("*"):
+        if arq.suffix not in (".py", ".ts", ".tsx") or not arq.is_file():
+            continue
+        rel = arq.relative_to(raiz)
+        if any(p in _DIRS_IGNORADOS for p in rel.parts) or arq.name == "check_apis.py":
+            continue
+        try:
+            texto = arq.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for m in set(_RE_MODEL_JSON.findall(texto)) | set(_RE_MODEL_GEMINI.findall(texto)):
+            prov = provedor_do_modelo(m)
+            if prov:
+                achados.setdefault(prov, {}).setdefault(m, []).append(rel.as_posix())
+    return achados
+
+
+def verificar_modelos(nome, em_uso: dict[str, list[str]], listados: set[str], sondar, n_lista: int,
+                      ms: int):
+    """Uma linha do painel por provedor.
+
+    sondar(modelo) → (respondeu: bool, info: str) — chamada mínima de 1 token, só para
+    modelos fora da lista."""
+    if not em_uso:
+        add(nome, "🟢", 200, ms, f"{n_lista} modelos na lista · nenhum em uso no código", True)
+        return
+    partes, pior = [], 0   # 0 🟢, 1 🟡, 2 🔴
+    for modelo in sorted(em_uso):
+        if modelo in listados:
+            partes.append(f"`{modelo}` ✓")
+            continue
+        respondeu, info = sondar(modelo)
+        if respondeu:
+            pior = max(pior, 1)
+            partes.append(f"`{modelo}` fora da lista, mas responde ({info}) — nome legado, migrar")
+        else:
+            pior = 2
+            arquivos = ", ".join(sorted(set(em_uso[modelo]))[:3])
+            partes.append(f"`{modelo}` **não existe** ({info}) — usado em {arquivos}")
+    emoji = ["🟢", "🟡", "🔴"][pior]
+    add(nome, emoji, 200, ms, f"{n_lista} modelos na lista · " + " · ".join(partes), pior < 2)
+    if pior == 1:
+        avisos.append(f"{nome}: modelo fora da lista oficial ainda respondendo")
+
+
+def _sonda_chat_openai(url, chave):
+    """Sonda OpenAI-compatível (DeepSeek, Groq): 1 token."""
+    def sondar(modelo):
+        payload = json.dumps({"model": modelo, "max_tokens": 1,
+                              "messages": [{"role": "user", "content": "ok"}]}).encode()
+        sc, body, _, err, _ = req(url, method="POST", data=payload, timeout=30, headers={
+            "Content-Type": "application/json", "Authorization": f"Bearer {chave}"})
+        if sc == 200 and isinstance(body, dict):
+            return True, f"servido por `{body.get('model', '?')}`"
+        return False, f"HTTP {sc}" if sc else (err or "sem resposta")
+    return sondar
+
+
+# ── Verificações ─────────────────────────────────────────────────────────────
+def check_open_meteo():
+    url = (f"https://api.open-meteo.com/v1/forecast?latitude={LAT}&longitude={LON}"
+           "&hourly=precipitation,windspeed_10m,temperature_2m"
+           "&forecast_days=2&timezone=America%2FSao_Paulo")
+    sc, body, ms, err, n = req(url)
+    if sc == 200 and isinstance(body, dict):
+        precip = body.get("hourly", {}).get("precipitation", [])
+        total = round(sum(p for p in precip if p is not None), 1)
+        add("Open-Meteo Forecast", "🟢", sc, ms,
+            f"{len(precip)} horas · acúmulo 48h = **{total} mm**", True, n)
+    else:
+        add("Open-Meteo Forecast", "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+    url = (f"https://api.open-meteo.com/v1/forecast?latitude={LAT}&longitude={LON}"
+           "&past_days=2&forecast_days=0&hourly=precipitation,windspeed_10m,windgusts_10m"
+           "&timezone=America%2FSao_Paulo")
+    sc, body, ms, err, n = req(url)
+    if sc == 200 and isinstance(body, dict):
+        precip = body.get("hourly", {}).get("precipitation", [])
+        winds = body.get("hourly", {}).get("windgusts_10m", [])
+        total = round(sum(p for p in precip if p is not None), 1)
+        gust = round(max((w for w in winds if w is not None), default=0))
+        add("Open-Meteo Histórico ERA5", "🟢", sc, ms,
+            f"{len(precip)} horas · chuva 48h = **{total} mm** · rajada máx = **{gust} km/h**", True, n)
+    else:
+        add("Open-Meteo Histórico ERA5", "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+    # Mesma consulta do nowcast bridge do pipeline (mtb-forecast.py). Em 24/12/2026 a API
+    # ignorava forecast_days=0 junto com past_hours e devolvia ~390 h (6 passadas + 16 dias de
+    # previsão): a soma considera só as 6 primeiras (passadas) e o painel sinaliza 🟡.
+    url = (f"https://api.open-meteo.com/v1/forecast?latitude={LAT}&longitude={LON}"
+           "&past_hours=6&forecast_days=0&hourly=precipitation&models=icon_seamless"
+           "&timezone=America%2FSao_Paulo")
+    sc, body, ms, err, n = req(url)
+    if sc == 200 and isinstance(body, dict):
+        precip = body.get("hourly", {}).get("precipitation", [])
+        total = round(sum(p for p in precip[:6] if p is not None), 1)
+        detalhe = f"chuva últimas 6h = **{total} mm**"
+        if len(precip) > 7:
+            add("Open-Meteo ICON Seamless Nowcast", "🟡", sc, ms,
+                f"{detalhe} · API devolveu {len(precip)} horas (forecast_days=0 ignorado; "
+                "`forecast_hours=0` devolve só as 6)", True, n)
+            avisos.append("Nowcast ICON: forecast_days=0 ignorado pela API (ver nowcast bridge)")
+        else:
+            add("Open-Meteo ICON Seamless Nowcast", "🟢", sc, ms, f"{len(precip)} horas · {detalhe}", True, n)
+    else:
+        add("Open-Meteo ICON Seamless Nowcast", "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
+def _resultado_owm(nome, sc, body, ms, err, n, detalhe_ok, aceita_400=False):
+    if sc == 200 and isinstance(body, dict):
+        add(nome, "🟢", sc, ms, detalhe_ok(body), True, n)
+    elif sc == 429:
+        add(nome, "🔴", sc, ms,
+            "**cota esgotada** (HTTP 429) — limite diário do One Call 3.0 atingido; "
+            "ver consumo abaixo", False, n)
+    elif sc == 401:
+        add(nome, "🔴", sc, ms, "Chave inválida ou sem acesso ao plano One Call 3.0", False, n)
+    elif sc == 403:
+        add(nome, "🔴", sc, ms, "Acesso negado (plano/assinatura do One Call 3.0)", False, n)
+    elif sc == 400 and aceita_400:
+        add(nome, "🟡", sc, ms, "Data inválida ou ainda sem dados para hoje", True, n)
+    else:
+        add(nome, "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
+def check_openweather():
+    ow_key = os.getenv("OPENWEATHER_API_KEY", "")
+    if not ow_key:
+        for nome in ("OpenWeather One Call 3.0", "OpenWeather Day Summary"):
+            add(nome, "⚠️", "—", 0, "OPENWEATHER_API_KEY ausente nos secrets", False)
+        return
+
+    url = (f"https://api.openweathermap.org/data/3.0/onecall?lat={LAT}&lon={LON}"
+           f"&appid={ow_key}&units=metric&lang=pt_br&exclude=current,minutely,daily,alerts")
+    sc, body, ms, err, n = req(url)
+
+    def det_onecall(b):
+        hourly = b.get("hourly", [])[:48]
+        rain = round(sum((h.get("rain") or {}).get("1h", 0) or 0 for h in hourly), 1)
+        wind = round(max((h.get("wind_speed", 0) or 0 for h in hourly), default=0) * 3.6)
+        return f"{len(hourly)} horas · rain 48h = **{rain} mm** · vento máx = **{wind} km/h**"
+    _resultado_owm("OpenWeather One Call 3.0", sc, body, ms, err, n, det_onecall)
+
+    hoje = datetime.now(BRT).strftime("%Y-%m-%d")
+    url = (f"https://api.openweathermap.org/data/3.0/onecall/day_summary?lat={LAT}&lon={LON}"
+           f"&date={hoje}&appid={ow_key}&units=metric")
+    sc, body, ms, err, n = req(url)
+
+    def det_day(b):
+        total = round((b.get("precipitation") or {}).get("total", 0) or 0, 1)
+        return f"Hoje ({hoje}) · precipitação = **{total} mm**"
+    _resultado_owm("OpenWeather Day Summary", sc, body, ms, err, n, det_day, aceita_400=True)
+
+
+def check_consumo_owm():
+    """Consumo do dia UTC no api_usage_log contra o limite diário em api_limits."""
+    nome = "Consumo OpenWeather (dia UTC)"
+    sb_url = os.getenv("SUPABASE_URL", "")
+    sb_key = os.getenv("SUPABASE_SERVICE_KEY", "")
+    if not sb_url or not sb_key:
+        add(nome, "⚠️", "—", 0, "SUPABASE_URL ou SUPABASE_SERVICE_KEY ausente", False)
+        return
+    h = {"apikey": sb_key, "Authorization": f"Bearer {sb_key}"}
+
+    sc, lim, ms, err, n = req(
+        f"{sb_url}/rest/v1/api_limits?select=limite_chamadas"
+        "&api_name=eq.openweathermap&tipo=eq.diario&ativo=eq.true", headers=h)
+    if sc != 200 or not isinstance(lim, list):
+        add(nome, "🔴", sc, ms, f"falha ao ler api_limits: {_falha_generica(sc, err)}", False, n)
+        return
+    limite = next((r.get("limite_chamadas") for r in lim if r.get("limite_chamadas")), None)
+
+    inicio = datetime.now(timezone.utc).strftime("%Y-%m-%dT00:00:00Z")
+    sc, rows, ms, err, n = req(
+        f"{sb_url}/rest/v1/api_usage_log?select=endpoint,chamadas"
+        f"&api_name=eq.openweathermap&criado_em=gte.{inicio}", headers=h)
+    if sc != 200 or not isinstance(rows, list):
+        add(nome, "🔴", sc, ms, f"falha ao ler api_usage_log: {_falha_generica(sc, err)}", False, n)
+        return
+    resultado_consumo(nome, rows, limite, ms)
+
+
+def resultado_consumo(nome, rows, limite, ms=0):
+    por_endpoint: dict[str, int] = {}
+    for r in rows:
+        ep = r.get("endpoint") or "?"
+        por_endpoint[ep] = por_endpoint.get(ep, 0) + int(r.get("chamadas") or 0)
+    total = sum(por_endpoint.values())
+    abertura = " · ".join(f"{ep} {c}" for ep, c in sorted(por_endpoint.items(), key=lambda x: -x[1]))
+    if not limite:
+        add(nome, "🟡", 200, ms, f"**{total}** chamadas · sem limite diário ativo em api_limits"
+            + (f" · {abertura}" if abertura else ""), True)
+        return
+    pct = round(100 * total / limite)
+    detalhe = f"**{total}/{limite}** ({pct}%)" + (f" · {abertura}" if abertura else "")
+    if pct >= 100:
+        add(nome, "🔴", 200, ms, f"{detalhe} — limite diário atingido", False)
+    elif pct >= ALERTA_COTA_PCT:
+        add(nome, "🟡", 200, ms, f"{detalhe} — acima de {ALERTA_COTA_PCT}% do limite", True)
+        avisos.append(f"Consumo OpenWeather em {pct}% do limite diário ({total}/{limite})")
+    else:
+        add(nome, "🟢", 200, ms, detalhe, True)
+
+
+def check_noaa():
+    sc, body, ms, err, n = req("https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt")
+    if sc == 200 and isinstance(body, str) and body.strip():
+        last = body.strip().splitlines()[-1].split()
+        add("NOAA ONI (ENSO)", "🟢", sc, ms,
+            f"Último dado: **{last[0]} {last[1]}** · ONI = **{last[-1]}**", True, n)
+    else:
+        add("NOAA ONI (ENSO)", "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
+def check_anthropic(em_uso):
+    nome = "Anthropic API (Claude)"
+    chave = os.getenv("ANTHROPIC_API_KEY", "")
+    if not chave:
+        add(nome, "⚠️", "—", 0, "ANTHROPIC_API_KEY ausente nos secrets", False)
+        return
+    h = {"x-api-key": chave, "anthropic-version": "2023-06-01"}
+    sc, body, ms, err, n = req("https://api.anthropic.com/v1/models?limit=1000", headers=h)
+    if sc == 200 and isinstance(body, dict):
+        ids = {m.get("id", "") for m in body.get("data", [])}
+
+        def sondar(modelo):
+            payload = json.dumps({"model": modelo, "max_tokens": 1,
+                                  "messages": [{"role": "user", "content": "ok"}]}).encode()
+            s, b, _, e, _ = req("https://api.anthropic.com/v1/messages", method="POST",
+                                data=payload, timeout=30,
+                                headers={**h, "Content-Type": "application/json"})
+            if s == 200 and isinstance(b, dict):
+                return True, f"servido por `{b.get('model', '?')}`"
+            return False, f"HTTP {s}" if s else (e or "sem resposta")
+        verificar_modelos(nome, em_uso, ids, sondar, len(ids), ms)
+    elif sc == 401:
+        add(nome, "🔴", sc, ms, "Chave inválida", False, n)
+    elif sc == 400:
+        add(nome, "🔴", sc, ms, "Créditos esgotados ou request inválido", False, n)
+    else:
+        add(nome, "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
+def check_deepseek(em_uso):
+    nome = "DeepSeek API (narrativa primária)"
+    chave = os.getenv("DEEPSEEK_API_KEY", "")
+    if not chave:
+        add(nome, "⚠️", "—", 0, "DEEPSEEK_API_KEY ausente nos secrets", False)
+        return
+    sc, body, ms, err, n = req("https://api.deepseek.com/models",
+                               headers={"Authorization": f"Bearer {chave}"})
+    if sc == 200 and isinstance(body, dict):
+        ids = {m.get("id", "") for m in body.get("data", [])}
+        verificar_modelos(nome, em_uso, ids,
+                          _sonda_chat_openai("https://api.deepseek.com/chat/completions", chave),
+                          len(ids), ms)
+    elif sc == 402:
+        add(nome, "🔴", sc, ms, "Saldo insuficiente — recarregar créditos", False, n)
+    elif sc == 401:
+        add(nome, "🔴", sc, ms, "Chave inválida", False, n)
+    else:
+        add(nome, "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
+def listar_modelos_gemini(chave) -> tuple[int | None, set[str], int, str | None, int]:
+    """models.list paginado (padrão 50 por página; pede 1000 e segue nextPageToken)."""
+    nomes: set[str] = set()
+    token, ms_total, n_total = None, 0, 0
+    for _ in range(10):
+        qs = {"key": chave, "pageSize": "1000"}
+        if token:
+            qs["pageToken"] = token
+        sc, body, ms, err, n = req(
+            "https://generativelanguage.googleapis.com/v1beta/models?" + urllib.parse.urlencode(qs))
+        ms_total += ms
+        n_total = max(n_total, n)
+        if sc != 200 or not isinstance(body, dict):
+            return sc, nomes, ms_total, err, n_total
+        for m in body.get("models", []):
+            nomes.add((m.get("name") or "").removeprefix("models/"))
+        token = body.get("nextPageToken")
+        if not token:
+            break
+    return 200, nomes, ms_total, None, n_total
+
+
+def check_gemini(em_uso):
+    nome = "Gemini (narrativa fallback 2)"
+    chave = os.getenv("GEMINI_API_KEY", "")
+    if not chave:
+        add(nome, "⚠️", "—", 0, "GEMINI_API_KEY ausente nos secrets", False)
+        return
+    sc, nomes, ms, err, n = listar_modelos_gemini(chave)
+    if sc == 200:
+        def sondar(modelo):
+            payload = json.dumps({"contents": [{"parts": [{"text": "ok"}]}],
+                                  "generationConfig": {"maxOutputTokens": 1}}).encode()
+            s, b, _, e, _ = req(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
+                f"?key={chave}", method="POST", data=payload, timeout=30,
+                headers={"Content-Type": "application/json"})
+            if s == 200 and isinstance(b, dict):
+                return True, f"servido por `{b.get('modelVersion', '?')}`"
+            return False, f"HTTP {s}" if s else (e or "sem resposta")
+        verificar_modelos(nome, em_uso, nomes, sondar, len(nomes), ms)
+    elif sc in (400, 403):
+        add(nome, "🔴", sc, ms, "Chave inválida ou API não habilitada", False, n)
+    else:
+        add(nome, "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
+def check_groq(em_uso):
+    nome = "Groq (narrativa fallback 3)"
+    chave = os.getenv("GROQ_API_KEY", "")
+    if not chave:
+        add(nome, "⚠️", "—", 0, "GROQ_API_KEY ausente nos secrets", False)
+        return
+    sc, body, ms, err, n = req("https://api.groq.com/openai/v1/models",
+                               headers={"Authorization": f"Bearer {chave}"})
+    if sc == 200 and isinstance(body, dict):
+        ids = {m.get("id", "") for m in body.get("data", [])}
+        verificar_modelos(nome, em_uso, ids,
+                          _sonda_chat_openai("https://api.groq.com/openai/v1/chat/completions", chave),
+                          len(ids), ms)
+    elif sc == 401:
+        add(nome, "🔴", sc, ms, "Chave inválida", False, n)
+    elif sc == 429:
+        add(nome, "🔴", sc, ms, "Cota/rate limit esgotado (HTTP 429)", False, n)
+    else:
+        add(nome, "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
+def check_resend():
+    chave = os.getenv("RESEND_API_KEY", "")
+    if not chave:
+        add("Resend (email)", "⚠️", "—", 0, "RESEND_API_KEY ausente nos secrets", False)
+        return
+    sc, body, ms, err, n = req("https://api.resend.com/domains",
+                               headers={"Authorization": f"Bearer {chave}"})
+    if sc == 200 and isinstance(body, dict):
+        domains = body.get("data", [])
+        names = ", ".join(d.get("name", "?") for d in domains[:3])
+        add("Resend (email)", "🟢", sc, ms, f"{len(domains)} domínio(s): *{names or 'nenhum'}*", True, n)
+    elif sc == 401:
+        add("Resend (email)", "🔴", sc, ms, "Chave inválida", False, n)
+    else:
+        add("Resend (email)", "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
+def check_windy():
+    chave = os.getenv("WINDY_API_KEY", "")
+    if not chave:
+        add("Windy Point Forecast", "⚠️", "—", 0, "WINDY_API_KEY ausente nos secrets", False)
+        return
+    payload = json.dumps({"lat": LAT, "lon": LON, "model": "gfs", "parameters": ["temp"],
+                          "levels": ["surface"], "key": chave}).encode("utf-8")
+    sc, body, ms, err, n = req("https://api.windy.com/api/point-forecast/v2", method="POST",
+                               data=payload, headers={"Content-Type": "application/json"})
+    if sc == 200 and isinstance(body, dict):
+        add("Windy Point Forecast", "🟢", sc, ms, f"GFS · {len(body.get('ts', []))} timestamps retornados", True, n)
+    elif sc == 401:
+        add("Windy Point Forecast", "🔴", sc, ms, "Chave inválida", False, n)
+    elif sc == 400:
+        msg = body.get("message", "parâmetros inválidos") if isinstance(body, dict) else "parâmetros inválidos"
+        add("Windy Point Forecast", "🔴", sc, ms, msg, False, n)
+    else:
+        add("Windy Point Forecast", "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
+def check_pollinations():
+    sc, body, ms, err, n = req("https://image.pollinations.ai/models")
+    if sc == 200 and body:
+        models = body if isinstance(body, list) else []
+        add("Pollinations.ai (imagens)", "🟢", sc, ms, f"{len(models)} modelos disponíveis", True, n)
+    elif sc is not None:
+        add("Pollinations.ai (imagens)", "🟡", sc, ms, f"HTTP {sc} — verificar disponibilidade", True, n)
+    else:
+        add("Pollinations.ai (imagens)", "🔴", None, ms, err or "sem resposta", False, n)
+
+
+def check_vercel():
+    sc, _, ms, err, n = req("https://www.mtbforecaster.com.br", timeout=20)
+    if sc == 200:
+        add("Vercel (produção)", "🟢", sc, ms, "App respondendo em mtbforecaster.com.br", True, n)
+    elif sc in (301, 302, 307, 308):
+        add("Vercel (produção)", "🟢", sc, ms, f"Redirect {sc} — app online", True, n)
+    elif sc is not None:
+        add("Vercel (produção)", "🔴", sc, ms, f"HTTP {sc} inesperado", False, n)
+    else:
+        add("Vercel (produção)", "🔴", None, ms, err or "timeout ou DNS failure", False, n)
+
+
+def check_weatherapi():
+    chave = os.getenv("WEATHERAPI_KEY", "")
+    if not chave:
+        add("WeatherAPI (fallback vento)", "⚠️", "—", 0, "WEATHERAPI_KEY ausente nos secrets", False)
+        return
+    ontem = (datetime.now(BRT) - timedelta(days=1)).strftime("%Y-%m-%d")
+    sc, body, ms, err, n = req(
+        f"https://api.weatherapi.com/v1/history.json?key={chave}&q={LAT},{LON}&dt={ontem}")
+    if sc == 200 and isinstance(body, dict):
+        horas = (body.get("forecast", {}).get("forecastday") or [{}])[0].get("hour", [])
+        gusts = [h.get("gust_kph", 0) for h in horas if h.get("gust_kph") is not None]
+        precip = round(sum(h.get("precip_mm", 0) or 0 for h in horas), 1)
+        add("WeatherAPI (fallback vento)", "🟢", sc, ms,
+            f"Ontem ({ontem}) · chuva = **{precip} mm** · rajada máx = **{round(max(gusts, default=0))} km/h**",
+            True, n)
+    elif sc == 403:
+        add("WeatherAPI (fallback vento)", "🔴", sc, ms, "Chave inválida ou plano sem histórico", False, n)
+    else:
+        add("WeatherAPI (fallback vento)", "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
+def check_supabase():
+    sb_url = os.getenv("SUPABASE_URL", "")
+    sb_key = os.getenv("SUPABASE_SERVICE_KEY", "")
+    if not sb_url or not sb_key:
+        add("Supabase REST", "⚠️", "—", 0, "SUPABASE_URL ou SUPABASE_SERVICE_KEY ausente", False)
+        return
+    sc, body, ms, err, n = req(
+        f"{sb_url}/rest/v1/trilhas?select=id,name&aprovada=eq.true&limit=3&order=name",
+        headers={"apikey": sb_key, "Authorization": f"Bearer {sb_key}"})
+    if sc == 200 and isinstance(body, list):
+        nomes = ", ".join(t.get("name", "?") for t in body[:3])
+        add("Supabase REST", "🟢", sc, ms, f"{len(body)} trilhas amostra: *{nomes}*", True, n)
+    elif sc == 401:
+        add("Supabase REST", "🔴", sc, ms, "Chave de serviço inválida", False, n)
+    else:
+        add("Supabase REST", "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
+def check_github():
+    tok = os.getenv("GH_DISPATCH_TOKEN", "")
+    if not tok:
+        add("GitHub API (dispatch)", "⚠️", "—", 0, "GH_DISPATCH_TOKEN ausente nos secrets", False)
+        return
+    sc, body, ms, err, n = req("https://api.github.com/user", headers={
+        "Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json"})
+    if sc == 200 and isinstance(body, dict):
+        add("GitHub API (dispatch)", "🟢", sc, ms, f"Token válido · usuário = **{body.get('login', '?')}**", True, n)
+    elif sc == 401:
+        add("GitHub API (dispatch)", "🔴", sc, ms, "Token inválido ou expirado", False, n)
+    else:
+        add("GitHub API (dispatch)", "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
+# ── Painel ───────────────────────────────────────────────────────────────────
+def montar_painel(agora_txt: str) -> tuple[str, int]:
+    ok_count = sum(1 for r in results if r["ok"])
+    total = len(results)
+    warn = sum(1 for r in results if r["emoji"] == "⚠️")
+    amarelo = sum(1 for r in results if r["emoji"] == "🟡")
+    fail = sum(1 for r in results if r["emoji"] == "🔴")
+
+    if fail:
+        cab = f"🚨 {fail} API(s) com falha"
+    elif warn:
+        cab = f"⚠️ {warn} API(s) com secret ausente"
+    elif amarelo:
+        cab = f"🟡 {amarelo} aviso(s)"
+    else:
+        cab = "✅ Todas as APIs operacionais"
+
+    lines = [
+        f"# {cab.split(' ', 1)[0]} Verificação de APIs — MTB Forecaster",
+        f"> Executado em {agora_txt} · **{ok_count}/{total}** operacionais · {cab.split(' ', 1)[1]}",
+        "",
+        "| # | API | Status | HTTP | Latência | Detalhes |",
+        "|---|-----|:------:|:----:|:--------:|----------|",
+    ]
+    for i, r in enumerate(results, 1):
+        http = str(r["status"]) if r["status"] else "—"
+        lat = f"{r['ms']} ms" if r["ms"] else "—"
+        lines.append(f"| {i} | **{r['name']}** | {r['emoji']} | `{http}` | {lat} | {r['detail']} |")
+    lines += [
+        "", "---", "", "### Legenda",
+        "| Emoji | Significado |", "|:-----:|-------------|",
+        "| 🟢 | Operacional e retornando dados |",
+        "| 🟡 | Operacional com aviso (consumo ≥ 80%, modelo legado ainda respondendo…) |",
+        "| ⚠️ | Secret ausente no repositório |",
+        "| 🔴 | Falha — chave, cota, modelo inexistente ou provedor fora do ar (falha o job) |",
+        "",
+        f"*Coordenadas de teste: São Paulo ({LAT}, {LON}) · timeout/5xx com até 3 tentativas; "
+        "401/403/429 sem nova tentativa*",
+    ]
+    return "\n".join(lines), fail
+
+
+def main() -> int:
+    results.clear()
+    avisos.clear()
+    agora_txt = datetime.now(BRT).strftime("%d/%m/%Y %H:%M BRT")
+    em_uso = scan_modelos_em_uso()
+
+    check_open_meteo()
+    check_openweather()
+    check_consumo_owm()
+    check_noaa()
+    check_anthropic(em_uso.get("anthropic", {}))
+    check_deepseek(em_uso.get("deepseek", {}))
+    check_gemini(em_uso.get("gemini", {}))
+    check_groq(em_uso.get("groq", {}))
+    check_resend()
+    check_windy()
+    check_pollinations()
+    check_vercel()
+    check_weatherapi()
+    check_supabase()
+    check_github()
+
+    painel, fail = montar_painel(agora_txt)
+    caminho = os.getenv("GITHUB_STEP_SUMMARY")
+    if caminho:
+        with open(caminho, "w", encoding="utf-8") as f:
+            f.write(painel)
+    print(painel)
+    # Anotações visíveis na página do run (sem falhar o job)
+    for a in avisos:
+        print(f"::warning title=Verificar APIs::{_mascarar(a)}")
+    for r in results:
+        if r["emoji"] == "🔴":
+            print(f"::error title={r['name']}::{_mascarar(r['detail'])}")
+    return 1 if fail else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

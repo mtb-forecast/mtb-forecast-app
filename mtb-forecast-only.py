@@ -22,14 +22,26 @@ rajada em km/h. O frontend converte wind × 3.6 para exibir km/h.
 
 Tabela `previsao_blocos`: DELETE + INSERT (4 blocos de 6h por trilha).
 
-APIs por execução (~133 trilhas, ~23 grupos):
-  Open-Meteo forecast batch : 1 chamada (gratuita, ilimitada)
-  OWM onecall               : ~23 chamadas (~552/dia — dentro do free tier 1.000/dia)
+Fonte da previsão horária (métricas 12h, pico 48h, veredicto_12h, blocos 24h):
+  · OWM One Call 3.0 — só nas horas BRT de OWM_HORAS_BRT (padrão 0,4,8,12,16,20).
+  · Open-Meteo (batch que já é baixado para o D+3) — nas demais horas, quando o
+    OWM falha para um grupo, ou depois de um 429 (cota esgotada: o OWM não é mais
+    consultado no resto da execução). Ver om_para_hourly_owm().
+  Se OWM e OM falham para algum grupo, grava o que deu certo e termina com exit 1.
+
+APIs por execução (~187 trilhas, ~95 grupos em dez/2026):
+  Open-Meteo forecast batch : 1 chamada (gratuita)
+  OWM onecall               : ~95 chamadas, só 6x/dia (~570/dia). Somado ao pipeline
+                              completo (~124 por rodada) fica em ~700–820/dia, abaixo
+                              do limite de 1.000/dia (api_limits).
+Rodava 24x/dia com OWM em toda execução desde a migração para o cron-job.org
+(commit 8578441) → ~2.400 chamadas/dia e 429 a partir de ~1.000 (24/12/2026).
 
 Para remover: delete este arquivo e .github/workflows/mtb-forecast-hourly.yml.
 """
 
 import os
+import sys
 import json
 import time
 import urllib.request
@@ -42,6 +54,23 @@ SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
 OWM_KEY      = os.getenv("OPENWEATHER_KEY", "")
 
 BRT = timezone(timedelta(hours=-3))
+
+
+def _parse_horas(valor: str) -> frozenset[int]:
+    horas = set()
+    for parte in (valor or "").split(","):
+        parte = parte.strip()
+        if parte.isdigit() and 0 <= int(parte) <= 23:
+            horas.add(int(parte))
+    return frozenset(horas)
+
+
+# Horas BRT em que o OWM é consultado. Nas demais o job usa só o Open-Meteo.
+# 6 rodadas × ~95 grupos ≈ 570 chamadas/dia (limite One Call 3.0: 1.000/dia).
+OWM_HORAS_BRT = _parse_horas(os.getenv("OWM_HORAS_BRT", "0,4,8,12,16,20"))
+
+# Mínimo de horas futuras no OM para ele servir de fonte (métricas 12h + blocos 24h).
+_OM_MIN_HORAS = 24
 
 
 # ── Supabase helpers ─────────────────────────────────────────────────────────
@@ -126,16 +155,49 @@ def load_trails() -> list[dict]:
     return trails
 
 
-def load_status_atual() -> dict[str, str]:
-    """trilha_id → aderencia_status atual em condicoes.
+def load_status_atual() -> dict[str, dict]:
+    """trilha_id → {"status": aderencia_status, "v12h": veredicto_12h} em condicoes.
 
     Trilhas 'SEM FAVORITO' não passam pelo modelo de solo: o pipeline completo grava
     um texto de espera no veredicto_12h. Este job não pode sobrescrever esse texto
     com um veredicto de chuva/vento — o frontend mostra o pior entre 12h e 48h e a
     trilha apareceria como 'MELHOR ESPERAR'/'Veja os alertas' sem dado de solo.
+    O veredicto_12h atual serve para nunca rebaixar (ver deve_gravar_veredicto_12h).
     """
-    rows = _sb_get("condicoes?select=trilha_id,aderencia_status")
-    return {r["trilha_id"]: (r.get("aderencia_status") or "") for r in rows}
+    rows = _sb_get("condicoes?select=trilha_id,aderencia_status,veredicto_12h")
+    return {
+        r["trilha_id"]: {
+            "status": r.get("aderencia_status") or "",
+            "v12h":   r.get("veredicto_12h") or "",
+        }
+        for r in rows
+    }
+
+
+def _gravidade_veredicto(v: str | None) -> int:
+    """Mesma prioridade do frontend: ESPERAR/EVITAR > ALERTA > resto."""
+    u = (v or "").upper()
+    if "ESPERAR" in u or "EVITAR" in u:
+        return 2
+    if "ALERTA" in u:
+        return 1
+    return 0
+
+
+def deve_gravar_veredicto_12h(novo: str | None, atual: dict | None) -> bool:
+    """Só grava UPGRADE, e só em trilha com modelo de solo.
+
+    - novo None (chuva/vento abaixo dos limiares) → nunca grava;
+    - trilha sem linha em condicoes ou 'SEM FAVORITO' → nunca grava;
+    - novo menos grave ou igual ao atual → não grava (não rebaixa um 'MELHOR ESPERAR'
+      do pipeline completo para 'Veja os alertas').
+    """
+    if not novo or not atual:
+        return False
+    st = atual.get("status") or ""
+    if not st or st == "SEM FAVORITO":
+        return False
+    return _gravidade_veredicto(novo) > _gravidade_veredicto(atual.get("v12h"))
 
 
 # ── Open-Meteo forecast batch (1 chamada) ────────────────────────────────────
@@ -185,21 +247,102 @@ def fetch_om_forecast_batch(grupos: dict) -> dict:
 
 
 # ── OWM One Call 3.0 por grupo ───────────────────────────────────────────────
-def fetch_owm_onecall(lat: float, lon: float) -> dict | None:
+class OWMCotaEsgotada(Exception):
+    """HTTP 429 do OWM: não repetir e parar de consultar no resto da execução."""
+
+    def __init__(self, tentativas: int):
+        super().__init__("OWM HTTP 429 — cota esgotada")
+        self.tentativas = tentativas
+
+
+def owm_hora_permitida(agora: datetime) -> bool:
+    return agora.astimezone(BRT).hour in OWM_HORAS_BRT
+
+
+def fetch_owm_onecall(lat: float, lon: float, _sleep=time.sleep) -> tuple[dict | None, int]:
+    """Retorna (dados ou None, nº de requisições HTTP feitas).
+
+    - 429 → levanta OWMCotaEsgotada sem repetir (cada repetição gasta cota);
+    - outros 4xx (401 chave inválida, 403…) → None sem repetir;
+    - timeout, erro de rede e 5xx → até 3 tentativas com espera.
+    A chave nunca aparece em mensagem de erro (só o status/motivo).
+    """
     url = (
         "https://api.openweathermap.org/data/3.0/onecall"
         f"?lat={lat}&lon={lon}&appid={OWM_KEY}&units=metric&lang=pt_br"
         "&exclude=minutely,daily,alerts"
     )
+    tentativas = 0
     for attempt in range(3):
+        tentativas += 1
         try:
             with urllib.request.urlopen(url, timeout=20) as r:
-                return json.loads(r.read())
-        except (urllib.error.URLError, OSError):
-            if attempt == 2:
-                return None
-            time.sleep(2 ** attempt)
-    return None
+                return json.loads(r.read()), tentativas
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                raise OWMCotaEsgotada(tentativas) from None
+            if exc.code < 500:
+                print(f"  [OWM] HTTP {exc.code} — sem nova tentativa")
+                return None, tentativas
+            motivo = f"HTTP {exc.code}"
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            motivo = type(exc).__name__
+        if attempt < 2:
+            _sleep(2 ** attempt)
+    print(f"  [OWM] falhou após {tentativas} tentativas ({motivo})")
+    return None, tentativas
+
+
+# ── Open-Meteo → formato horário do OWM ──────────────────────────────────────
+def om_para_hourly_owm(om_data: dict | None, agora: datetime) -> list[dict]:
+    """Converte o batch horário do OM para a lista `hourly` do OWM, a partir da hora
+    atual, para reaproveitar compute_12h_metrics / compute_blocos_24h sem duplicar
+    regra.
+
+    - horários do OM: BRT sem offset ('2026-12-24T14:00'), começando às 00h de hoje
+      → interpreta como BRT e descarta as horas anteriores à hora atual;
+    - precipitação: campo `precipitation` (rain + showers + snow), nunca só `rain`;
+      vai em rain.1h porque é o campo que _precip_hora() lê;
+    - vento e rajada: OM em km/h → m/s (as funções de cálculo esperam m/s, igual ao OWM);
+    - pop: OM 0–100 → 0–1;
+    - None → 0 em chuva/vento/pop; temperatura None fica de fora (não vira 0 °C).
+    Horas sem precipitação nem temperatura (fim do horizonte do modelo) são ignoradas.
+    """
+    if not om_data:
+        return []
+    times   = om_data.get("times")   or []
+    precips = om_data.get("precips") or []
+    winds   = om_data.get("winds")   or []
+    rajadas = om_data.get("rajadas") or []
+    pops    = om_data.get("pops")    or []
+    temps   = om_data.get("temps")   or []
+
+    def _v(arr, i):
+        return arr[i] if i < len(arr) else None
+
+    hora_atual = agora.astimezone(BRT).replace(minute=0, second=0, microsecond=0)
+    hourly: list[dict] = []
+    for i, t in enumerate(times):
+        try:
+            dt = datetime.strptime(t[:16], "%Y-%m-%dT%H:%M").replace(tzinfo=BRT)
+        except (TypeError, ValueError):
+            continue
+        if dt < hora_atual:
+            continue
+        p, w, g, pp, tc = _v(precips, i), _v(winds, i), _v(rajadas, i), _v(pops, i), _v(temps, i)
+        if p is None and tc is None:
+            continue
+        h = {
+            "dt":         int(dt.timestamp()),
+            "rain":       {"1h": float(p or 0.0)},
+            "wind_speed": float(w or 0.0) / 3.6,
+            "wind_gust":  float(g or 0.0) / 3.6,
+            "pop":        float(pp or 0.0) / 100.0,
+        }
+        if tc is not None:
+            h["temp"] = float(tc)
+        hourly.append(h)
+    return hourly
 
 
 # ── Cálculos de previsão ─────────────────────────────────────────────────────
@@ -251,7 +394,7 @@ def veredicto_12h_simples(rain_12h: float, pico_12h: float, rajada_12h: float = 
 
 
 def compute_blocos_24h(hourly_oc: list, agora: datetime) -> list[dict]:
-    """4 blocos de 6h a partir de agora usando dados OWM."""
+    """4 blocos de 6h a partir de agora (hourly do OWM ou do OM via om_para_hourly_owm)."""
     blocos = []
     for i in range(4):
         ini = agora + timedelta(hours=i * 6)
@@ -264,7 +407,7 @@ def compute_blocos_24h(hourly_oc: list, agora: datetime) -> list[dict]:
         wind     = [h.get("wind_speed", 0) or 0.0 for h in horas]
         rajada     = [h.get("wind_gust", 0) or 0.0 for h in horas]
         pop      = [h.get("pop", 0) or 0.0 for h in horas]
-        temps    = [h.get("temp", 0) or 0.0 for h in horas]
+        temps    = [h["temp"] for h in horas if h.get("temp") is not None]
         temp_med = round(sum(temps) / len(temps)) if temps else 0
 
         blocos.append({
@@ -338,18 +481,74 @@ def compute_fds_om(om_data: dict, agora: datetime) -> dict:
     return result
 
 
+# ── Escolha de fonte por grupo ───────────────────────────────────────────────
+def escolher_fontes(grupos: dict, om_cache: dict, agora: datetime,
+                    usar_owm: bool, fetch_owm=None, log_api=None,
+                    pausa: float = 0.1) -> tuple[dict, dict, bool]:
+    """Para cada grupo: OWM (se usar_owm e a cota não acabou) → OM → nenhuma.
+
+    Retorna (hourly por grupo, fonte por grupo, cota_esgotada).
+    fonte ∈ {"owm", "om", None}; None = nenhuma das duas serviu (exit 1 no main).
+    """
+    fetch_owm = fetch_owm or fetch_owm_onecall
+    log_api = log_api or (lambda *a, **k: None)
+
+    hourly_por_grupo: dict[str, list] = {}
+    fonte_por_grupo: dict[str, str | None] = {}
+    owm_ativo = usar_owm
+    cota_esgotada = False
+
+    for lk, grupo in grupos.items():
+        hourly: list = []
+        fonte = None
+
+        if owm_ativo:
+            try:
+                data, tentativas = fetch_owm(grupo["lat"], grupo["lon"])
+            except OWMCotaEsgotada as exc:
+                data, tentativas = None, exc.tentativas
+                owm_ativo = False
+                cota_esgotada = True
+                print("  [OWM] HTTP 429 — cota esgotada; sem OWM no resto da execução, "
+                      "usando Open-Meteo nos grupos restantes")
+            ok_owm = bool(data and data.get("hourly"))
+            log_api("openweathermap", "onecall_hourly", chamadas=tentativas,
+                    sucesso=1 if ok_owm else 0, falhas=0 if ok_owm else 1)
+            if ok_owm:
+                hourly, fonte = data["hourly"], "owm"
+            if pausa:
+                time.sleep(pausa)
+
+        if not fonte:
+            conv = om_para_hourly_owm(om_cache.get(lk), agora)
+            if len(conv) >= _OM_MIN_HORAS:
+                hourly, fonte = conv, "om"
+
+        hourly_por_grupo[lk] = hourly
+        fonte_por_grupo[lk] = fonte
+
+    return hourly_por_grupo, fonte_por_grupo, cota_esgotada
+
+
 # ── Main ─────────────────────────────────────────────────────────────────────
-def main():
+def main() -> int:
     from mtb_api_logger import log_api, gravar_uso_api
 
-    print(f"[Forecast-only] {datetime.now(BRT).strftime('%Y-%m-%d %H:%M BRT')} — iniciando")
+    agora = datetime.now(BRT)
+    print(f"[Forecast-only] {agora.strftime('%Y-%m-%d %H:%M BRT')} — iniciando")
 
     if not SUPABASE_KEY:
         raise RuntimeError("SUPABASE_SERVICE_KEY ausente")
-    if not OWM_KEY:
-        raise RuntimeError("OPENWEATHER_KEY ausente")
 
-    # 1. Trilhas aprovadas + status atual (para não dar veredicto a SEM FAVORITO)
+    usar_owm = owm_hora_permitida(agora)
+    if usar_owm and not OWM_KEY:
+        print("[Forecast-only] AVISO: OPENWEATHER_KEY ausente — usando só Open-Meteo")
+        usar_owm = False
+    horas_owm = ",".join(str(h) for h in sorted(OWM_HORAS_BRT)) or "nenhuma"
+    print(f"[Forecast-only] OWM nesta execução: {'sim' if usar_owm else 'não'} "
+          f"(horas BRT com OWM: {horas_owm})")
+
+    # 1. Trilhas aprovadas + estado atual (SEM FAVORITO e veredicto_12h para não rebaixar)
     trails = load_trails()
     status_atual = load_status_atual()
 
@@ -367,20 +566,19 @@ def main():
             sucesso=1 if om_cache else 0,
             falhas=0 if om_cache else 1)
 
-    # 4. OWM onecall por grupo (~23 chamadas)
-    owm_cache: dict[str, dict] = {}
-    for lk, grupo in grupos.items():
-        data = fetch_owm_onecall(grupo["lat"], grupo["lon"])
-        if data:
-            owm_cache[lk] = data
-            log_api("openweathermap", "onecall_hourly", sucesso=1)
-        else:
-            log_api("openweathermap", "onecall_hourly", sucesso=0, falhas=1)
-        time.sleep(0.1)
+    # 4. Fonte da previsão horária por grupo: OWM (horas permitidas) → OM
+    hourly_por_grupo, fonte_por_grupo, cota_esgotada = escolher_fontes(
+        grupos, om_cache, agora, usar_owm, log_api=log_api)
 
-    print(f"[Forecast-only] OWM: {len(owm_cache)}/{len(grupos)} grupos")
+    for lk, fonte in fonte_por_grupo.items():
+        print(f"  [fonte] {lk}: {fonte or 'NENHUMA (OWM e OM falharam)'}")
+    n_owm = sum(1 for f in fonte_por_grupo.values() if f == "owm")
+    n_om  = sum(1 for f in fonte_por_grupo.values() if f == "om")
+    sem_fonte = [lk for lk, f in fonte_por_grupo.items() if not f]
+    print(f"[Forecast-only] Fontes: OWM={n_owm} · Open-Meteo={n_om} · "
+          f"nenhuma={len(sem_fonte)} (de {len(grupos)} grupos)"
+          + (" · OWM com cota esgotada (429)" if cota_esgotada else ""))
 
-    agora     = datetime.now(BRT)
     gerado_em = agora.isoformat()
     ok = 0
     erros = 0
@@ -390,20 +588,20 @@ def main():
         lk  = trail.get("local_key")
         tid = trail["supabase_id"]
 
-        owm = owm_cache.get(lk)
-        om  = om_cache.get(lk)
+        om        = om_cache.get(lk)
+        hourly_oc = hourly_por_grupo.get(lk) or []
+        fonte     = fonte_por_grupo.get(lk)
 
-        if not owm and not om:
+        if not hourly_oc and not om:
             continue
 
-        hourly_oc = owm.get("hourly", []) if owm else []
-
-        # ── métricas 12h (OWM) ──────────────────────────────────────
+        # ── métricas 12h, pico 48h, veredicto_12h e blocos (OWM ou OM) ──
         if hourly_oc:
             rain_12h, wind_12h, pop_12h, pico_3h, pico_12h, rajada_12h = compute_12h_metrics(hourly_oc)
             v12h   = veredicto_12h_simples(rain_12h, pico_12h, rajada_12h)
             blocos = compute_blocos_24h(hourly_oc, agora)
-            fds_owm_data = compute_fds_owm(hourly_oc, agora)
+            # D+1/D+2 pelo OWM só quando ele é a fonte; com OM, compute_fds_om já cobre
+            fds_owm_data = compute_fds_owm(hourly_oc, agora) if fonte == "owm" else {}
         else:
             rain_12h = wind_12h = pop_12h = pico_3h = rajada_12h = None
             v12h = None
@@ -426,8 +624,7 @@ def main():
         if pop_12h  is not None: patch["pop_12h"]   = pop_12h
         if pico_3h  is not None: patch["pico_3h"]   = pico_3h
         # nunca rebaixa; e só em trilha com modelo de solo (status existente e != SEM FAVORITO)
-        st = status_atual.get(tid, "")
-        if v12h and st and st != "SEM FAVORITO":
+        if deve_gravar_veredicto_12h(v12h, status_atual.get(tid)):
             patch["veredicto_12h"] = v12h
 
         for dk, d in fds.items():
@@ -470,6 +667,12 @@ def main():
     print(f"[Forecast-only] Concluído — {ok} OK / {erros} erro(s)")
     gravar_uso_api()
 
+    if sem_fonte:
+        print(f"[Forecast-only] ERRO: {len(sem_fonte)} grupo(s) sem previsão horária "
+              f"(OWM e Open-Meteo falharam): {', '.join(sem_fonte)}")
+        return 1
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

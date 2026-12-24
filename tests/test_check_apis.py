@@ -1,0 +1,186 @@
+"""Testes do scripts/check_apis.py — sem rede.
+
+Rodar:  python -m unittest discover -s tests -v
+"""
+
+import importlib.util
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+RAIZ = Path(__file__).resolve().parent.parent
+_spec = importlib.util.spec_from_file_location("check_apis", RAIZ / "scripts" / "check_apis.py")
+ca = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ca)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        ca.results.clear()
+        ca.avisos.clear()
+        self.sleep = mock.patch.object(ca.time, "sleep").start()
+        self.addCleanup(mock.patch.stopall)
+
+    def fila(self, respostas):
+        """Mocka _req_uma com uma fila de (status, body, ms, err)."""
+        return mock.patch.object(ca, "_req_uma", side_effect=list(respostas)).start()
+
+    def linha(self, nome):
+        return next(r for r in ca.results if r["name"] == nome)
+
+
+class TestRetry(Base):
+    def test_5xx_repete_ate_3(self):
+        m = self.fila([(502, None, 1, None)] * 3)
+        sc, _, _, _, n = ca.req("https://x")
+        self.assertEqual((sc, n, m.call_count), (502, 3, 3))
+        self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [3, 6])
+
+    def test_timeout_recupera(self):
+        self.fila([(None, None, 1, "TimeoutError: timed out"), (200, {"a": 1}, 1, None)])
+        sc, body, _, _, n = ca.req("https://x")
+        self.assertEqual((sc, body, n), (200, {"a": 1}, 2))
+
+    def test_nao_repete_401_403_429(self):
+        for code in (401, 403, 429, 404):
+            m = self.fila([(code, None, 1, None)])
+            sc, _, _, _, n = ca.req("https://x")
+            self.assertEqual((sc, n, m.call_count), (code, 1, 1), code)
+
+
+class TestOpenWeather(Base):
+    def test_429_nos_dois_endpoints_e_cota_esgotada_e_falha(self):
+        with mock.patch.dict(os.environ, {"OPENWEATHER_API_KEY": "chave-owm-secreta"}):
+            m = self.fila([(429, None, 5, None), (429, None, 5, None)])
+            ca.check_openweather()
+        self.assertEqual(m.call_count, 2)             # sem retry
+        for nome in ("OpenWeather One Call 3.0", "OpenWeather Day Summary"):
+            r = self.linha(nome)
+            self.assertEqual(r["emoji"], "🔴")
+            self.assertFalse(r["ok"])
+            self.assertIn("cota esgotada", r["detail"])
+        _, fail = ca.montar_painel("agora")
+        self.assertEqual(fail, 2)
+
+    def test_ok(self):
+        with mock.patch.dict(os.environ, {"OPENWEATHER_API_KEY": "chave-owm-secreta"}):
+            self.fila([(200, {"hourly": [{"rain": {"1h": 1.0}, "wind_speed": 5}]}, 5, None),
+                       (200, {"precipitation": {"total": 2.3}}, 5, None)])
+            ca.check_openweather()
+        self.assertEqual({r["emoji"] for r in ca.results}, {"🟢"})
+
+
+class TestConsumo(Base):
+    rows = [{"endpoint": "onecall_hourly", "chamadas": 570},
+            {"endpoint": "onecall", "chamadas": 124},
+            {"endpoint": "day_summary", "chamadas": 116}]
+
+    def test_abaixo_de_80(self):
+        ca.resultado_consumo("c", self.rows[:2], 1000)
+        self.assertEqual(ca.results[0]["emoji"], "🟢")
+        self.assertIn("694/1000", ca.results[0]["detail"])
+
+    def test_80_avisa_sem_falhar(self):
+        ca.resultado_consumo("c", self.rows, 1000)        # 810
+        r = ca.results[0]
+        self.assertEqual((r["emoji"], r["ok"]), ("🟡", True))
+        self.assertIn("81%", r["detail"])
+        self.assertTrue(ca.avisos)
+
+    def test_100_falha(self):
+        ca.resultado_consumo("c", self.rows + [{"endpoint": "onecall", "chamadas": 190}], 1000)
+        self.assertEqual(ca.results[0]["emoji"], "🔴")
+
+    def test_check_le_supabase(self):
+        env = {"SUPABASE_URL": "https://sb", "SUPABASE_SERVICE_KEY": "sb-chave-secreta"}
+        with mock.patch.dict(os.environ, env):
+            m = self.fila([(200, [{"limite_chamadas": 1000}], 3, None), (200, self.rows, 3, None)])
+            ca.check_consumo_owm()
+        self.assertIn("api_name=eq.openweathermap&tipo=eq.diario", m.call_args_list[0].args[0])
+        self.assertIn("criado_em=gte.", m.call_args_list[1].args[0])
+        self.assertTrue(m.call_args_list[1].args[0].endswith("T00:00:00Z"))
+        self.assertEqual(ca.results[0]["emoji"], "🟡")
+
+
+class TestModelos(Base):
+    def test_scan_do_repositorio(self):
+        achados = ca.scan_modelos_em_uso()
+        # Os modelos que o código usa hoje precisam ser encontrados pelo scan
+        self.assertIn("claude-haiku-4-5-20251001", achados.get("anthropic", {}))
+        self.assertIn("deepseek-chat", achados.get("deepseek", {}))
+        self.assertTrue(achados.get("gemini"))
+        self.assertTrue(achados.get("groq"))
+        self.assertNotIn("gfs", json.dumps(achados))            # modelo do Windy não é LLM
+
+    def test_provedor(self):
+        self.assertEqual(ca.provedor_do_modelo("openai/gpt-oss-120b"), "groq")
+        self.assertEqual(ca.provedor_do_modelo("gemini-3.6-flash"), "gemini")
+        self.assertIsNone(ca.provedor_do_modelo("gfs"))
+
+    def test_listado_verde_sem_sonda(self):
+        sonda = mock.Mock()
+        ca.verificar_modelos("P", {"m1": ["a.py"]}, {"m1", "m2"}, sonda, 2, 10)
+        sonda.assert_not_called()
+        self.assertEqual(ca.results[0]["emoji"], "🟢")
+
+    def test_fora_da_lista_mas_responde_amarelo(self):
+        sonda = mock.Mock(return_value=(True, "servido por `deepseek-flash`"))
+        ca.verificar_modelos("DeepSeek", {"deepseek-chat": ["a.py"]}, {"deepseek-flash"}, sonda, 2, 10)
+        r = ca.results[0]
+        self.assertEqual((r["emoji"], r["ok"]), ("🟡", True))
+        self.assertIn("nome legado", r["detail"])
+
+    def test_inexistente_vermelho(self):
+        sonda = mock.Mock(return_value=(False, "HTTP 404"))
+        ca.verificar_modelos("Gemini", {"gemini-2.0-flash": ["mtb-forecast.py"]},
+                             {"gemini-3.6-flash"}, sonda, 1, 10)
+        r = ca.results[0]
+        self.assertEqual((r["emoji"], r["ok"]), ("🔴", False))
+        self.assertIn("não existe", r["detail"])
+        self.assertIn("mtb-forecast.py", r["detail"])
+
+    def test_gemini_paginado(self):
+        p1 = {"models": [{"name": f"models/x-{i}"} for i in range(50)], "nextPageToken": "t2"}
+        p2 = {"models": [{"name": "models/gemini-2.0-flash"}]}
+        m = self.fila([(200, p1, 5, None), (200, p2, 5, None)])
+        sc, nomes, _, _, _ = ca.listar_modelos_gemini("k")
+        self.assertEqual(sc, 200)
+        self.assertIn("gemini-2.0-flash", nomes)
+        self.assertEqual(len(nomes), 51)
+        self.assertIn("pageSize=1000", m.call_args_list[0].args[0])
+        self.assertIn("pageToken=t2", m.call_args_list[1].args[0])
+
+    def test_check_gemini_modelo_morto(self):
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "gemini-chave-secreta"}):
+            self.fila([(200, {"models": [{"name": "models/gemini-3.6-flash"}]}, 5, None),
+                       (404, {"error": {}}, 5, None)])          # sonda generateContent
+            ca.check_gemini({"gemini-2.0-flash": ["mtb-forecast.py"]})
+        r = ca.results[0]
+        self.assertEqual(r["emoji"], "🔴")
+        self.assertNotIn("gemini-chave-secreta", r["detail"])
+
+
+class TestMascara(Base):
+    def test_segredo_nunca_aparece(self):
+        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "gsk_segredo123"}):
+            ca.add("X", "🔴", None, 0, "erro em https://x?key=gsk_segredo123", False)
+        self.assertNotIn("gsk_segredo123", ca.results[0]["detail"])
+        self.assertIn("***", ca.results[0]["detail"])
+
+
+class TestPainel(Base):
+    def test_exit_1_so_com_vermelho(self):
+        ca.add("A", "🟢", 200, 1, "", True)
+        ca.add("B", "🟡", 200, 1, "", True)
+        self.assertEqual(ca.montar_painel("t")[1], 0)
+        ca.add("C", "🔴", 500, 1, "", False)
+        painel, fail = ca.montar_painel("t")
+        self.assertEqual(fail, 1)
+        self.assertIn("🚨", painel)
+
+
+if __name__ == "__main__":
+    unittest.main()
