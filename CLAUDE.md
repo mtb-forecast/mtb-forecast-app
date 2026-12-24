@@ -448,6 +448,20 @@ custo extra de Tavily/LLM) e cuida só da parte de vídeo + publicação como Re
 
 ---
 
+## Report por e-mail (`mtb_email_html.py`) — reescrito em 24/12/2026
+
+Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
+- **Mesma regra de exibição do app**, portada em Python: pior entre 12h/48h, escala pra
+  "com alerta" só pelos sinais de `possuiAlertaVisivel` (rajada histórica aparece na lista de
+  alertas mas NÃO muda o status), status `fechada` dos riders vence, solo com drift
+  (`recalcularSolo`), vento em km/h. Mudou a regra no app → mudar aqui junto.
+- **HTML + texto puro**: `/api/send-email` aceita `text` opcional. O texto tem uma ficha por
+  trilha com rótulos FIXOS ("Status:", "Solo agora:", "Solo bom:", "Chuva últimas 48h:"…) que
+  o prompt do Muse usa — não renomear sem atualizar `app/muse/page.tsx`.
+- **Tamanho**: Gmail corta acima de ~102 KB. Estilos em classes no `<style>`; 25 trilhas ≈ 80 KB.
+- Teste: `--preview pasta/` (não envia) e `--somente email` (só esse destinatário).
+- O workflow `mtb-email.yml` faz checkout do `main`: mudança no e-mail só vale após o merge.
+
 ## INVARIANTES DO SISTEMA — nunca regredir
 
 1. **NUNCA reintroduzir timemachine como fonte de precipitação**
