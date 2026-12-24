@@ -476,6 +476,23 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
 - Teste: `--preview pasta/` (não envia) e `--somente email` (só esse destinatário).
 - O workflow `mtb-email.yml` faz checkout do `main`: mudança no e-mail só vale após o merge.
 
+## Verificar APIs (`check-apis.yml` → `scripts/check_apis.py`, 24/12/2026)
+
+- **Lógica em `scripts/check_apis.py`**, não inline no YAML. Testes em `tests/test_check_apis.py`.
+- **Retry:** até 3 tentativas com espera para timeout e 5xx. 401, 403, 429 e outros 4xx não são
+  repetidos.
+- **429 do OpenWeather** (One Call e Day Summary) = "cota esgotada" 🔴 e falha o job. Antes o One
+  Call 429 virava 🟡 verde.
+- **Modelos de LLM lidos do código** (`"model": "..."` e `models/<id>:generateContent`,
+  provedor pelo prefixo em `provedor_do_modelo`). São conferidos na lista do provedor; a do
+  Gemini é paginada (padrão de 50 por página). Fora da lista → sonda de 1 token: respondeu = 🟡
+  (nome legado), não respondeu = 🔴. Provedor novo → acrescentar o prefixo.
+- **Consumo OWM do dia UTC** (`api_usage_log` × `api_limits`): 🟡 + anotação `::warning::` a partir
+  de 80%, 🔴 a partir de 100%.
+- **A cada 6h:** cron-job.org → `workflow_dispatch`. O schedule nativo `0 3,9,15,21 * * *` fica
+  como fallback até o cron-job.org estar confirmado.
+- Segredos nunca vão para o painel (`_mascarar`).
+
 ## INVARIANTES DO SISTEMA — nunca regredir
 
 1. **NUNCA reintroduzir timemachine como fonte de precipitação**
