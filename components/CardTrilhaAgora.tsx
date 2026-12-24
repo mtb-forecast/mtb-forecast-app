@@ -21,20 +21,20 @@ export type CardTrilha = {
   chuva24: number | null
 }
 
-const COR: Record<Tom, string> = {
+export const COR: Record<Tom, string> = {
   verde: '#22C55E', amarelo: '#F59E0B', vermelho: '#EF4444', cinza: '#C4C8BE',
 }
 const ORDEM: Record<Tom, number> = { verde: 0, amarelo: 1, vermelho: 2, cinza: 3 }
 
 // Texto mais escuro (legível sobre fundo branco) e halo do ponto de status.
-const TEXTO_TOM: Record<Tom, string> = {
+export const TEXTO_TOM: Record<Tom, string> = {
   verde: '#15803D', amarelo: '#B45309', vermelho: '#B91C1C', cinza: '#6B7066',
 }
-const FUNDO_TOM: Record<Tom, string> = {
+export const FUNDO_TOM: Record<Tom, string> = {
   verde: 'rgba(34,197,94,.18)', amarelo: 'rgba(245,158,11,.2)', vermelho: 'rgba(239,68,68,.16)', cinza: 'rgba(0,0,0,.06)',
 }
 // Brilho do canto do card (mesma cor do veredicto, bem diluída)
-const BRILHO: Record<Tom, string> = {
+export const BRILHO: Record<Tom, string> = {
   verde: 'rgba(34,197,94,.16)', amarelo: 'rgba(245,158,11,.17)', vermelho: 'rgba(239,68,68,.13)', cinza: 'rgba(0,0,0,.035)',
 }
 

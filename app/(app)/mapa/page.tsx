@@ -4,10 +4,16 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase, getClientUser } from '@/lib/supabase'
 import type { Condicao } from '@/lib/types'
-import { selecionarVeredicto, veredictoComAlerta } from '@/lib/veredicto'
 import { decodePolyline } from '@/lib/polyline'
 import { condicoesArray } from '@/lib/display'
+import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
+import {
+  resumirTrilha, CardTrilhaEstilos, COR, TEXTO_TOM, FUNDO_TOM, BRILHO, type Tom,
+} from '@/components/CardTrilhaAgora'
 import 'leaflet/dist/leaflet.css'
+
+// Popup do mapa no mesmo padrão do CardTrilhaAgora (24/12/2026): cor/status/solo vêm de
+// resumirTrilha (mesma regra do app inteiro, inclusive "Trilha fechada" dos riders).
 
 type TrilhaMapData = {
   id: string
@@ -16,6 +22,8 @@ type TrilhaMapData = {
   lon: number
   polyline?: string | null
   exposicao?: string | null
+  regiao?: string | null
+  localidades?: { cidade: string; estado: string; localidade: string | null } | null
   condicoes?: Pick<Condicao,
     'veredicto' | 'veredicto_12h' | 'chuva_solo_48h' | 'ultima_chuva_h' |
     'rajada_max_kmh' | 'alerta_vento_nivel' | 'aderencia_status'>[]
@@ -33,43 +41,46 @@ type PumpTrackMapData = {
   condicoes_pumptrack?: { rain_mm: number | null; wind_kmh: number | null; gerado_em: string }[]
 }
 
-function getVeredictoColor(veredicto: string | undefined): string {
-  if (!veredicto) return '#999'
-  if (veredicto.includes('DROP LIBERADO') && !veredicto.includes('alerta')) return '#16a34a'
-  if (veredicto.includes('ATENÇÃO') || veredicto.includes('alerta')) return '#d97706'
-  return '#dc2626'
+const ROXO = '#7C3AED'
+
+// Nomes vêm do banco (cadastro de usuário) e entram em HTML do Leaflet: escapar sempre.
+function esc(v: string | null | undefined): string {
+  return (v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 }
 
-function getVeredictoLabel(veredicto: string | undefined): string {
-  if (!veredicto) return 'Sem atualização'
-  if (veredicto.includes('DROP LIBERADO') && !veredicto.includes('alerta')) return 'DROP LIBERADO'
-  if (veredicto.includes('ATENÇÃO') || veredicto.includes('alerta')) return 'ATENÇÃO'
-  return 'MELHOR ESPERAR'
+function ultimaChuvaTexto(h: number | null | undefined): string | null {
+  if (h == null) return null
+  if (h < 1) return 'Choveu agora há pouco'
+  if (h < 24) return `Última chuva há ${Math.round(h)}h`
+  const d = Math.floor(h / 24)
+  return d > 7 ? 'Sem chuva há mais de 7 dias' : `Última chuva há ${d}d`
 }
 
-function rainEmoji(mm: number | null | undefined): string {
-  const v = mm ?? 0
-  if (v === 0)    return '☀️'
-  if (v < 2)     return '🌤'
-  if (v < 8)     return '🌦'
-  if (v < 20)    return '🌧'
-  if (v < 40)    return '🌩'
-  return '⛈'
-}
+const CHIP_CSS = 'display:inline-flex;align-items:center;gap:5px;max-width:100%;font-size:11px;font-weight:500;border-radius:8px;padding:4px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'
+const CHIP_NEUTRO = CHIP_CSS + 'background:#F2F3EE;color:#4A5045;'
+const CHIP_CHUVA = CHIP_CSS + 'background:rgba(37,99,235,.08);color:#1D4ED8;'
+const CHIP_ALERTA = CHIP_CSS + 'background:rgba(245,158,11,.12);color:#B45309;'
 
-function windEmoji(kmh: number | null | undefined): string {
-  const v = kmh ?? 0
-  if (v > 50) return ' 🌪'
-  if (v > 25) return ' 💨'
-  return ''
-}
-
-function ultimaChuvaEmoji(h: number | null | undefined): string {
-  if (h == null) return '🕐 —'
-  if (h < 6)    return `🌧 ${Math.round(h)}h atrás`
-  if (h < 24)   return `💧 ${Math.round(h)}h atrás`
-  if (h < 72)   return `🌤 ${Math.floor(h / 24)}d atrás`
-  return `☀️ +${Math.floor(h / 24)}d atrás`
+function cardPopup(o: {
+  href: string; tom?: Tom; cor: string; textoCor: string; halo: string; brilho: string
+  status: string; nome: string; local: string; chips: string[]; dica?: string; cta: string; ctaCor?: string
+  extra?: string
+}): string {
+  return `
+    <div class="sta-topo mapa-pop-card" style="--brilho:${o.brilho}">
+      <div style="display:flex;align-items:center;gap:7px;font-family:var(--font-dm-mono),monospace;font-size:10px;font-weight:500;letter-spacing:.9px;text-transform:uppercase;color:${o.textoCor};padding-right:22px">
+        <span style="width:7px;height:7px;border-radius:50%;background:${o.cor};box-shadow:0 0 0 3px ${o.halo};flex-shrink:0"></span>
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(o.status)}</span>
+      </div>
+      <div style="font-family:var(--font-barlow-condensed),sans-serif;font-size:22px;font-weight:600;color:#161914;line-height:1.05;margin-top:12px">${esc(o.nome)}</div>
+      ${o.local ? `<div style="font-family:var(--font-dm-mono),monospace;font-size:10px;color:#9AA093;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(o.local)}</div>` : ''}
+      ${o.chips.length ? `<div style="display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin-top:12px">${o.chips.join('')}</div>` : ''}
+      ${o.dica ? `<div style="font-family:var(--font-dm-mono),monospace;font-size:10px;line-height:1.5;color:#9AA093;margin-top:12px">${esc(o.dica)}</div>` : ''}
+      <div style="display:flex;gap:6px;margin-top:14px">
+        ${o.extra ?? ''}
+        <a href="${o.href}" class="mapa-pop-cta" style="background:${o.ctaCor ?? '#1A1D18'}">${esc(o.cta)} <span aria-hidden="true">→</span></a>
+      </div>
+    </div>`
 }
 
 export default function MapaPage() {
@@ -92,7 +103,8 @@ export default function MapaPage() {
           supabase
             .from('trilhas')
             .select(`
-              id, name, lat, lon, polyline, exposicao,
+              id, name, lat, lon, polyline, exposicao, regiao,
+              localidades(cidade, estado, localidade),
               condicoes(veredicto, veredicto_12h, chuva_solo_48h, ultima_chuva_h, rajada_max_kmh, alerta_vento_nivel, aderencia_status)
             `)
             .eq('aprovada', true)
@@ -115,11 +127,13 @@ export default function MapaPage() {
         if (error) { setErro('Erro ao carregar trilhas.'); setLoading(false); return }
 
         const trilhasComFavorito = new Set((favData || []).map((f: { trilha_id: string }) => f.trilha_id))
-        const trilhas: TrilhaMapData[] = trilhasData || []
+        const trilhas = (trilhasData || []) as unknown as TrilhaMapData[]
         const pumptracks: PumpTrackMapData[] = ptData || []
+        // Status dos riders (ex.: fechada) — mesma regra dos cards; falha não derruba o mapa.
+        const statusMap = await fetchStatusAtivoPorTrilha(supabase, trilhas.map(t => t.id)).catch(() => ({} as Record<string, string[]>))
 
         setLoading(false)
-        buildMap(trilhas, pumptracks, L, trilhasComFavorito)
+        buildMap(trilhas, pumptracks, L, trilhasComFavorito, statusMap)
       } catch {
         setErro('Erro ao carregar o mapa. Tente recarregar a página.')
         setLoading(false)
@@ -130,7 +144,8 @@ export default function MapaPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  function buildMap(trilhas: TrilhaMapData[], pumptracks: PumpTrackMapData[], L: any, trilhasComFavorito: Set<string>) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function buildMap(trilhas: TrilhaMapData[], pumptracks: PumpTrackMapData[], L: any, trilhasComFavorito: Set<string>, statusMap: Record<string, string[]>) {
     if (!mapRef.current || leafletRef.current) return
 
     const defaultCenter: [number, number] = [-23.5505, -46.6333]
@@ -184,11 +199,9 @@ export default function MapaPage() {
       const condicao = condicoesArray(trilha.condicoes)[0]
       const hasFavorito = trilhasComFavorito.has(trilha.id)
       const inactive = !hasFavorito || !condicao
-      const veredictoBase = inactive ? undefined : (selecionarVeredicto(condicao?.veredicto, condicao?.veredicto_12h) ?? undefined)
-      // Mesma fonte usada por CondicaoCard/CardTrilhaAgora/TrilhaCard.
-      const veredicto = inactive ? undefined : (veredictoComAlerta(veredictoBase ?? null, condicao, trilha.exposicao) ?? undefined)
-      const cor = getVeredictoColor(veredicto)
-      const label = getVeredictoLabel(veredicto)
+      const card = resumirTrilha(trilha, inactive ? null : condicao, statusMap[trilha.id])
+      const tom: Tom = card.tom
+      const cor = COR[tom]
 
       const pinIcon = L.divIcon({
         html: `<div style="
@@ -198,7 +211,7 @@ export default function MapaPage() {
           transform:rotate(-45deg);
           border:2.5px solid #fff;
           box-shadow:0 2px 6px rgba(0,0,0,0.3);
-          opacity:${inactive ? '0.55' : '1'};
+          opacity:${tom === 'cinza' ? '0.6' : '1'};
         "></div>`,
         className: '',
         iconSize: [28, 28],
@@ -206,54 +219,26 @@ export default function MapaPage() {
         popupAnchor: [0, -30],
       })
 
-      const popupContent = inactive
-        ? `
-          <div style="font-family:Inter,sans-serif;padding:4px 0;">
-            <p style="margin:0 0 6px;font-size:13px;font-weight:700;color:#111;line-height:1.3;">
-              ${trilha.name}
-            </p>
-            <span style="
-              display:inline-block;
-              background:#f3f4f6;color:#6b7280;
-              font-size:10px;font-weight:700;
-              border-radius:4px;padding:2px 8px;
-              margin-bottom:8px;
-            ">SEM ATUALIZAÇÃO</span>
-            <p style="margin:0 0 10px;font-size:11px;color:#6b7280;line-height:1.5;">
-              ⭐ Favoritar esta trilha para receber atualizações diárias.
-            </p>
-            <a href="/trilhas/${trilha.id}" style="
-              font-size:11px;font-weight:600;color:#2a2e25;
-              text-decoration:none;display:inline-flex;align-items:center;gap:4px;
-            ">Ver trilha →</a>
-          </div>
-        `
-        : `
-          <div style="font-family:Inter,sans-serif;padding:4px 0;">
-            <span style="
-              display:inline-block;
-              background:${cor}22;color:${cor};
-              font-size:10px;font-weight:700;
-              border-radius:4px;padding:2px 8px;
-              margin-bottom:7px;
-            ">${label}</span>
-            <p style="margin:0 0 8px;font-size:13px;font-weight:700;color:#111;line-height:1.3;">
-              ${trilha.name}
-            </p>
-            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
-              <span style="font-size:28px;line-height:1;">${rainEmoji(condicao!.chuva_solo_48h)}${windEmoji(null)}</span>
-              <span style="font-size:11px;color:#555;line-height:1.5;">
-                ${ultimaChuvaEmoji(condicao!.ultima_chuva_h)}
-              </span>
-            </div>
-            <a href="/trilhas/${trilha.id}" style="
-              font-size:11px;font-weight:600;color:#2a2e25;
-              text-decoration:none;display:inline-flex;align-items:center;gap:4px;
-            ">Ver detalhes →</a>
-          </div>
-        `
+      const chips: string[] = []
+      if (card.aviso) chips.push(`<span style="${CHIP_ALERTA}">⚠ ${esc(card.aviso)}</span>`)
+      else if (card.solo) chips.push(`<span style="${CHIP_NEUTRO}">${esc(card.solo.texto)}</span>`)
+      if (!inactive && tom !== 'cinza') {
+        const ultima = ultimaChuvaTexto(condicao!.ultima_chuva_h)
+        if (ultima) chips.push(`<span style="${CHIP_NEUTRO}">${esc(ultima)}</span>`)
+        const c48 = condicao!.chuva_solo_48h
+        if (c48 != null && c48 >= 1) chips.push(`<span style="${CHIP_CHUVA}">${Math.round(c48)}mm nas últimas 48h</span>`)
+      }
 
-      const popup = L.popup({ maxWidth: 220, minWidth: 180 }).setContent(popupContent)
+      const popupContent = cardPopup({
+        href: `/trilhas/${trilha.id}`,
+        cor, textoCor: TEXTO_TOM[tom], halo: FUNDO_TOM[tom], brilho: BRILHO[tom],
+        status: inactive && card.status === 'Aguardando dados' ? 'Sem monitoramento' : card.status,
+        nome: card.nome, local: card.local, chips,
+        dica: inactive ? 'Favorite pra ativar o monitoramento' : undefined,
+        cta: 'Ver trilha',
+      })
+
+      const popup = L.popup({ maxWidth: 260, minWidth: 240, className: 'mapa-pop' }).setContent(popupContent)
 
       const marker = L.marker([trilha.lat, trilha.lon], { icon: pinIcon })
         .addTo(map)
@@ -307,46 +292,23 @@ export default function MapaPage() {
 
       const ptRainMm = cond?.rain_mm ?? null
       const ptWindKmh = cond?.wind_kmh ?? null
-      const hasForecast = ptRainMm != null || ptWindKmh != null
+      const chips: string[] = []
+      const superficie = [pt.tipo_superficie, pt.comprimento_estimado].filter(Boolean).join(' · ')
+      if (superficie) chips.push(`<span style="${CHIP_NEUTRO}">${esc(superficie)}</span>`)
+      if (ptRainMm != null && ptRainMm >= 1) chips.push(`<span style="${CHIP_CHUVA}">${Math.round(ptRainMm * 10) / 10}mm em 24h</span>`)
+      if (ptWindKmh != null && ptWindKmh >= 30) chips.push(`<span style="${CHIP_ALERTA}">Vento ${Math.round(ptWindKmh)} km/h</span>`)
 
-      const popupContent = `
-        <div style="font-family:Inter,sans-serif;padding:4px 0;min-width:160px;">
-          <div style="
-            display:inline-flex;align-items:center;gap:5px;
-            background:#EDE9FE;color:#7C3AED;
-            font-size:9px;font-weight:700;border-radius:4px;
-            padding:2px 7px;margin-bottom:7px;letter-spacing:0.04em;
-          ">● PUMP TRACK</div>
-          <p style="margin:0 0 4px;font-size:13px;font-weight:700;color:#111;line-height:1.3;">
-            ${pt.nome}
-          </p>
-          ${pt.cidade && pt.uf ? `<p style="margin:0 0 6px;font-size:11px;color:#6b7280;">${pt.cidade}, ${pt.uf}</p>` : ''}
-          ${pt.tipo_superficie ? `<p style="margin:0 0 8px;font-size:11px;color:#6b7280;">🛣 ${pt.tipo_superficie}${pt.comprimento_estimado ? ' · ' + pt.comprimento_estimado : ''}</p>` : ''}
-          ${hasForecast
-            ? `<div style="margin-bottom:10px;">
-                <span style="font-size:32px;line-height:1;">${rainEmoji(ptRainMm)}${windEmoji(ptWindKmh)}</span>
-              </div>`
-            : `<p style="margin:0 0 10px;font-size:11px;color:#9ca3af;font-style:italic;">Previsão em breve</p>`
-          }
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <a href="${wazeUrl}" target="_blank" rel="noopener noreferrer" style="
-              display:inline-flex;align-items:center;gap:5px;
-              background:#05C8F7;color:#fff;
-              border-radius:12px;padding:4px 10px;
-              font-size:11px;font-weight:600;text-decoration:none;
-            ">🗺 Como chegar</a>
-            <a href="/pump-track/${pt.id}" style="
-              display:inline-flex;align-items:center;gap:4px;
-              font-size:11px;font-weight:600;color:#7C3AED;text-decoration:none;
-              padding:4px 2px;
-            ">Ver detalhes →</a>
-          </div>
-        </div>
-      `
+      const popupContent = cardPopup({
+        href: `/pump-track/${pt.id}`,
+        cor: ROXO, textoCor: '#6D28D9', halo: 'rgba(124,58,237,.18)', brilho: 'rgba(124,58,237,.13)',
+        status: 'Pump track', nome: pt.nome, local: [pt.cidade, pt.uf].filter(Boolean).join(', '), chips,
+        cta: 'Ver detalhes', ctaCor: ROXO,
+        extra: `<a href="${wazeUrl}" target="_blank" rel="noopener noreferrer" class="mapa-pop-cta mapa-pop-cta-sec">Como chegar</a>`,
+      })
 
       L.marker([pt.latitude, pt.longitude], { icon: ptIcon })
         .addTo(map)
-        .bindPopup(L.popup({ maxWidth: 220, minWidth: 180 }).setContent(popupContent))
+        .bindPopup(L.popup({ maxWidth: 260, minWidth: 240, className: 'mapa-pop' }).setContent(popupContent))
     })
   }
 
@@ -361,6 +323,19 @@ export default function MapaPage() {
 
   return (
     <div style={{ position: 'relative', height: 'calc(100vh - 56px - 64px)', overflow: 'hidden' }}>
+      <CardTrilhaEstilos />
+      <style>{`
+        .mapa-pop .leaflet-popup-content-wrapper { padding: 0; border-radius: 18px; overflow: hidden; box-shadow: 0 12px 32px rgba(20,22,18,.22), 0 2px 6px rgba(20,22,18,.08); }
+        .mapa-pop .leaflet-popup-content { margin: 0; width: 248px !important; }
+        .mapa-pop .leaflet-popup-tip { box-shadow: none; }
+        .mapa-pop a.leaflet-popup-close-button { top: 10px; right: 10px; width: 24px; height: 24px; border-radius: 50%; background: rgba(255,255,255,.85); border: 1px solid rgba(0,0,0,.06); color: #6B7066; font: 16px/22px sans-serif; text-align: center; padding: 0; }
+        .mapa-pop a.leaflet-popup-close-button:hover { color: #1A1D18; background: #fff; }
+        .mapa-pop-card { padding: 14px 14px 14px; font-family: var(--font-dm-sans), sans-serif; }
+        .mapa-pop-cta { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border-radius: 11px; color: #F4F3EF !important; font-size: 13px; font-weight: 700; text-decoration: none; }
+        .mapa-pop-cta:hover { filter: brightness(1.15); }
+        .mapa-pop-cta-sec { background: #F2F3EE; color: #1A1D18 !important; }
+        .mapa-pop-cta-sec:hover { filter: none; background: #E8EAE2; }
+      `}</style>
 
       {loading && (
         <div style={{
@@ -396,40 +371,28 @@ export default function MapaPage() {
         style={{ width: '100%', height: '100%', zIndex: 0 }}
       />
 
-      {/* Legenda */}
+      {/* Legenda — mesmos nomes e cores do resto do app */}
       <div style={{
         position: 'absolute', bottom: 16, left: 16, zIndex: 400,
-        background: 'rgba(255,255,255,0.95)',
-        borderRadius: 10, padding: '10px 14px',
-        boxShadow: '0 2px 12px rgba(0,0,0,0.15)',
-        fontSize: 11,
+        background: 'rgba(255,255,255,0.96)', border: '1px solid rgba(0,0,0,.07)',
+        borderRadius: 14, padding: '10px 12px',
+        boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
       }}>
-        {[
-          { cor: '#16a34a', label: 'DROP LIBERADO',  shape: 'pin' },
-          { cor: '#d97706', label: 'ATENÇÃO',         shape: 'pin' },
-          { cor: '#dc2626', label: 'MELHOR ESPERAR', shape: 'pin' },
-          { cor: '#999',    label: 'Sem condições',    shape: 'pin' },
-        ].map(({ cor, label }) => (
-          <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 5 }}>
-            <div style={{
-              width: 10, height: 10, borderRadius: '50%',
-              background: cor, flexShrink: 0,
-            }} />
-            <span style={{ color: '#333', fontWeight: 500 }}>{label}</span>
+        {([
+          { tom: 'verde',    label: 'Liberado' },
+          { tom: 'amarelo',  label: 'Com alerta' },
+          { tom: 'vermelho', label: 'Melhor esperar' },
+          { tom: 'cinza',    label: 'Sem monitoramento' },
+        ] as { tom: Tom; label: string }[]).map(({ tom, label }) => (
+          <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: COR[tom], boxShadow: `0 0 0 3px ${FUNDO_TOM[tom]}`, flexShrink: 0 }} />
+            <span style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 10, letterSpacing: '.6px', textTransform: 'uppercase', color: TEXTO_TOM[tom] }}>{label}</span>
           </div>
         ))}
-        {/* Divisor */}
-        <div style={{ borderTop: '1px solid #E5E7EB', margin: '6px 0' }} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-          <div style={{
-            width: 16, height: 16, borderRadius: '50%',
-            background: '#7C3AED', border: '2px solid #fff',
-            boxShadow: '0 1px 4px rgba(0,0,0,0.25)',
-            flexShrink: 0,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 7, fontWeight: 800, color: '#fff',
-          }}>P</div>
-          <span style={{ color: '#7C3AED', fontWeight: 600 }}>Pump Track</span>
+        <div style={{ borderTop: '1px solid rgba(0,0,0,.07)', margin: '4px 0 6px' }} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ width: 8, height: 8, borderRadius: '50%', background: ROXO, boxShadow: '0 0 0 3px rgba(124,58,237,.18)', flexShrink: 0 }} />
+          <span style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 10, letterSpacing: '.6px', textTransform: 'uppercase', color: '#6D28D9' }}>Pump track</span>
         </div>
       </div>
     </div>
