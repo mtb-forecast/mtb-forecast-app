@@ -175,7 +175,8 @@ Gravadas em toda execução de pipeline completo. Usadas para diagnóstico: comp
 BottomNav com 4 abas: **Feed · Trilhas · Mapa · Perfil**. `/dashboard` e `/gravar` foram
 removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
 - Condição das favoritas vive no topo do Feed (`components/SuasTrilhasAgora.tsx`) — um
-  bloco fixo em carrossel horizontal de cards (scroll-snap nativo, sem JS; até 10 cards +
+  bloco fixo em carrossel horizontal de cards (scroll-snap nativo; no desktop, setas ‹ › via
+  `components/CarrosselTrilho.tsx`, só com `@media (hover:hover)`; até 10 cards +
   "+N ver todas"), cada card com status (ponto + DM Mono), nome em Barlow Condensed, brilho da cor do
   veredicto + curvas de nível no fundo (classe `.sta-topo`; no `<style>` usar `url()` sem aspas,
   o React escapa aspas), chips de solo e chuva prevista em 24h

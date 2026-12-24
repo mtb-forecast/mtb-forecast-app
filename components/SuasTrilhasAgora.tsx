@@ -3,10 +3,12 @@ import { IconChevronRight } from '@tabler/icons-react'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
 import { condicoesArray } from '@/lib/display'
+import CarrosselTrilho from './CarrosselTrilho'
 import { CardTrilhaAgora, CardTrilhaEstilos, CARD_BASE, CARD_ALTURA, resumirTrilha, ordenarCards } from './CardTrilhaAgora'
 
 // Bloco fixo no topo do Feed: condição atual das trilhas favoritas num carrossel
-// horizontal de cards (scroll-snap nativo, sem JS), toque leva aos detalhes.
+// horizontal de cards (scroll-snap nativo; no desktop, setas via CarrosselTrilho),
+// toque leva aos detalhes.
 // O card em si é o CardTrilhaAgora, o mesmo do grid de /favoritas.
 
 const MAX_CARDS = 10
@@ -68,7 +70,7 @@ export default async function SuasTrilhasAgora({ favTrilhaIds }: { favTrilhaIds:
           </Link>
         )}
       </div>
-      <div className="sta-trilho" style={{
+      <CarrosselTrilho style={{
         display: 'flex', gap: 10, overflowX: 'auto', scrollSnapType: 'x mandatory',
         scrollbarWidth: 'none', padding: '2px 2px 10px', margin: '0 -2px',
         WebkitOverflowScrolling: 'touch',
@@ -86,7 +88,7 @@ export default async function SuasTrilhasAgora({ favTrilhaIds }: { favTrilhaIds:
             <span style={{ fontSize: 10, fontFamily: 'var(--font-dm-mono)', letterSpacing: '.9px', textTransform: 'uppercase' }}>ver todas</span>
           </Link>
         )}
-      </div>
+      </CarrosselTrilho>
     </section>
   )
 }
