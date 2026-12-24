@@ -181,6 +181,11 @@ removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
   o React escapa aspas), chips de solo e chuva prevista em 24h
   (≥1mm, soma dos 4 blocos de `previsao_blocos`); toque leva a `/trilhas/[id]`. Não virar
   um card de feed por favorita: condição é estado, não evento.
+- O card é `components/CardTrilhaAgora.tsx` (`resumirTrilha` + `ordenarCards` + `CardTrilhaAgora`
+  + `<CardTrilhaEstilos />` uma vez por página), compartilhado com o grid de `/favoritas`
+  ("Ver todas"), que põe a estrela de desfavoritar no lugar da seta (`semSeta`). Mudança de
+  visual/regra de cor/ordem vale pros dois — não duplicar. `/trilhas` e `/mantenedores` ainda
+  usam o `DashboardTrailCard`.
 - Avisos (alertas desligados > perfil incompleto, um por vez) e `PWAInstallPrompt` no Feed;
   Seleções acessadas pelo Perfil.
 - Trilhas novas entram por import de GPX em `/trilhas/cadastrar` (gravação GPS no PWA foi

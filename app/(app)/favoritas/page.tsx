@@ -3,18 +3,8 @@ import Link from 'next/link'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import FavoritasGrid from './FavoritasGrid'
 import type { TrilhaComCondicao } from '@/lib/types'
-import { selecionarVeredicto } from '@/lib/veredicto'
 import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
 import { condicoesArray } from '@/lib/display'
-
-const RANKING_VEREDICTO: Record<string, number> = {
-  'DROP LIBERADO': 0,
-  'DROP LIBERADO - Veja os alertas': 1,
-  'MELHOR ESPERAR': 2,
-}
-const RANKING_ADERENCIA: Record<string, number> = {
-  'GRIP PERFEITO': 0, 'SECO': 1, 'BOA ADERÊNCIA': 2, 'BAIXA ADERÊNCIA': 3,
-}
 
 const TOPO_SVG = `
 <svg xmlns='http://www.w3.org/2000/svg' width='900' height='500' viewBox='0 0 900 500'>
@@ -86,15 +76,7 @@ export default async function FavoritasPage() {
     const statusMap = await fetchStatusAtivoPorTrilha(sb, mapped.map(t => t.id))
     mapped.forEach(t => { t.status_ativo = statusMap[t.id] ?? null })
 
-    mapped.sort((a, b) => {
-      const vA = RANKING_VEREDICTO[selecionarVeredicto(a.condicao?.veredicto, a.condicao?.veredicto_12h) || ''] ?? 99
-      const vB = RANKING_VEREDICTO[selecionarVeredicto(b.condicao?.veredicto, b.condicao?.veredicto_12h) || ''] ?? 99
-      if (vA !== vB) return vA - vB
-      const aA = RANKING_ADERENCIA[a.condicao?.aderencia_status || ''] ?? 99
-      const aB = RANKING_ADERENCIA[b.condicao?.aderencia_status || ''] ?? 99
-      return aA - aB
-    })
-
+    // Ordem (verde > amarelo > vermelho) é aplicada no FavoritasGrid, igual ao carrossel do Feed.
     trilhas = mapped
   }
 
