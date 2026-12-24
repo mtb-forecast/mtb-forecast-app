@@ -250,7 +250,7 @@ As duas páginas mantêm **estado e ações** no `page.tsx`; as seções são co
 apresentação em `_components/` ao lado, que recebem valores e setters por props:
 - `app/(app)/perfil/_components/`: `ContaTab` (+ `ReportEmailCard`), `PlanoTab`, `IntegracoesTab` (Muse + em breve),
   `PerfilHero` (hero escuro ponta a ponta no padrão da trilha, 24/12/2026: avatar, região, nome e
-  blocos Monitoradas X de 10 / Cadastradas / Seguidores) e `ui.tsx` (tokens, `Toggle`, `InfoRow`, `ProfileSection`…).
+  blocos Monitoradas X de 10 / Cadastradas / Seguidores; as abas no `page.tsx` seguem o visual dos chips `FiltroChip` de `/trilhas`) e `ui.tsx` (tokens, `Toggle`, `InfoRow`, `ProfileSection`…).
 - `app/(app)/trilhas/cadastrar/_components/`: `TipoSelector`, `LocalizacaoSection`,
   `TrilhaCampos`, `PumptrackCampos`, `SucessoCadastro`, `ui.tsx`, `mapsUrl.ts` e `gpx.ts`
   (`lerGpx()` — parser puro de GPX: centróide, distância, ganho, perfil de elevação ≤200 pts).
