@@ -156,7 +156,7 @@ const CHIP: React.CSSProperties = {
 
 export const CARD_ALTURA = 168
 
-export function CardTrilhaAgora({ card: l, style, semSeta, className, dicaSemDados }: {
+export function CardTrilhaAgora({ card: l, style, semSeta, className, dicaSemDados, href }: {
   card: CardTrilha
   style?: React.CSSProperties
   // Texto no rodapé quando a trilha não tem condição (cinza), ex.: chamar pra favoritar
@@ -164,10 +164,12 @@ export function CardTrilhaAgora({ card: l, style, semSeta, className, dicaSemDad
   // Sem a seta do canto (ex.: /favoritas põe a estrela de desfavoritar ali)
   semSeta?: boolean
   className?: string
+  // Destino do toque (padrão /trilhas/[id]; a landing usa a página pública /t/[id])
+  href?: string
 }) {
   const SoloIcon = l.aviso ? IconAlertTriangle : l.solo ? SOLO_ICON[l.solo.chave] : null
   return (
-    <Link href={`/trilhas/${l.id}`} className={`sta-card sta-topo${className ? ' ' + className : ''}`} style={{
+    <Link href={href ?? `/trilhas/${l.id}`} className={`sta-card sta-topo${className ? ' ' + className : ''}`} style={{
       ...CARD_BASE, textDecoration: 'none',
       display: 'flex', flexDirection: 'column', padding: '14px 14px 13px', minHeight: CARD_ALTURA,
       // Fundo (curvas + brilho) vem da classe .sta-topo — o branco inline do

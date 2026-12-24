@@ -198,6 +198,7 @@ removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
   `{ ok: false, motivo: 'limite' }` e a tela mostra `<AvisoLimiteFavoritas />`; trechos de trilha
   composta contam no limite (se não couberem todos, a composta não entra). Quem já passava de 10
   mantém as suas, só não adiciona novas.
+- **Landing `/` (24/12/2026)**: mesmo padrão (hero escuro com curvas de nível, cartões brancos). O topo mostra trilhas REAIS: `buscarVitrine()` em `app/page.tsx` pega as condições com `texto_dinamico` (só trilhas monitoradas têm), monta os cards com `resumirTrilha`, escolhe uma de cada cor + completa até 6, girando de hora em hora, e mostra a análise da primeira. Cards e link da análise apontam pra `/t/[id]` (pública; `/trilhas/[id]` exige login) via prop `href` do `CardTrilhaAgora`. Falha na busca = topo sem vitrine, nunca quebra a página. Horários do report vêm de `REPORT_SCHEDULE`, limite de `LIMITE_FAVORITAS`.
 - Avisos (alertas desligados > perfil incompleto, um por vez) e `PWAInstallPrompt` no Feed;
   Seleções acessadas pelo Perfil.
 - Trilhas novas entram por import de GPX em `/trilhas/cadastrar` (gravação GPS no PWA foi
