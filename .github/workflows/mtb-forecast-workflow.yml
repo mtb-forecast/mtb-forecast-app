@@ -4,7 +4,7 @@ on:
   # Disparo via cron-job.org chamando workflow_dispatch (ver project_github_actions_cron_instabilidade
   # em memória do usuário): schedule nativo do GitHub descartava ~80% dos ticks de cron.
   # Horários atuais (configurados no cron-job.org, timezone America/Sao_Paulo):
-  #   06h BRT (todo dia), 16h BRT (todo dia), 12h BRT (Sex/Sáb/Dom), 20h BRT (Sex/Sáb)
+  #   06h BRT (todo dia), 12h BRT (Sex/Sáb/Dom) — 16h e 20h desligadas em dez/2026
   # Ao alterar horários, atualize também lib/schedule.ts (usado na UI do site)
   workflow_dispatch:
     inputs:

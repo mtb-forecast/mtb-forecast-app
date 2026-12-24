@@ -42,7 +42,7 @@ PREFS_URL    = f"{APP_URL}/perfil?aba=report"  # rodapé: desativar o report
 BRT          = timezone(timedelta(hours=-3))
 
 # Janelas fixas de envio do pipeline (ver lib/schedule.ts / mtb-forecast-workflow.yml)
-_JANELAS = (6, 12, 16, 20)
+_JANELAS = (6, 12)
 
 # Espelha lib/display.ts DISPLAY_THR
 _RAJADA_ALERTA = {"aberta": 25, "fechada": 30}
