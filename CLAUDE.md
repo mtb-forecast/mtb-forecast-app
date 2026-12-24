@@ -186,7 +186,8 @@ removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
   + `<CardTrilhaEstilos />` uma vez por página) — é o card de trilha do app inteiro: carrossel do
   Feed e, via `components/GridTrilhasAgora.tsx` (grid + estrela de favoritar no lugar da seta),
   `/favoritas`, `/trilhas` e `/mantenedores/[id]` (o antigo `DashboardTrailCard` foi removido em
-  24/12/2026). Mudança de visual/regra de cor/ordem vale pra todos — não duplicar.
+  24/12/2026). O popup do `/mapa` segue o mesmo padrão (HTML do Leaflet montado com
+  `resumirTrilha` + cores exportadas `COR`/`TEXTO_TOM`/`FUNDO_TOM`/`BRILHO`; nomes sempre escapados). Mudança de visual/regra de cor/ordem vale pra todos — não duplicar.
   `/trilhas` (24/12/2026) abre no estado do perfil (`profiles.regiao`) quando não há `?estado=`,
   mostra no hero uma tag de local (nome do estado por extenso), o resumo por cor (liberadas / com alerta / esperar, via `resumirTrilha`; tocar
   filtra o grid) e usa chips de filtro `FiltroChip` (ícone + rótulo + valor; com mouse abre popover próprio `position:fixed` com busca acima de 8 opções, no toque usa o `<select>` nativo transparente por cima; busca em cima). Pump tracks usam `PumpTrackCard` no mesmo padrão/grid do `CardTrilhaAgora` (brilho roxo, detalhes em `/pump-track/[id]`). `/trilhas` e mantenedor ordenam com `desempate="entrada"` (mantém o ranking por grip / nome
