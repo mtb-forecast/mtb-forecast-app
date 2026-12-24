@@ -8,7 +8,7 @@ import {
   IconBrandStrava, IconMail, IconCircleCheck, IconRocket, IconUser,
   IconMapPin, IconDeviceMobile, IconArrowRight, IconLogout, IconDeviceFloppy,
   IconHeart, IconBell, IconCreditCard, IconPlug, IconPlus, IconShieldCheck, IconBike,
-  IconSparkles,
+  IconSparkles, IconCalendarEvent,
 } from '@tabler/icons-react'
 import { supabase, getClientUser } from '@/lib/supabase'
 import { Profile, Trilha, ESTADOS_BRASIL } from '@/lib/types'
@@ -552,7 +552,12 @@ export default function PerfilPage() {
         <InfoRow
           icon={<IconHeart size={18} color="#6d745f" />} label="Favoritas"
           value={`${trilhasFavoritas.length} trilha${trilhasFavoritas.length !== 1 ? 's' : ''}`}
-          onTap={() => { window.location.href = '/dashboard' }}
+          onTap={() => { window.location.href = '/favoritas' }}
+        />
+        <Divider />
+        <InfoRow
+          icon={<IconCalendarEvent size={18} color="#6d745f" />} label="Seleções" value="Rolês marcados com a galera"
+          onTap={() => { window.location.href = '/selecoes' }}
         />
         <Divider />
         <InfoRow

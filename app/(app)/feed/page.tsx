@@ -1,11 +1,12 @@
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { IconSparkles, IconChevronRight, IconPinned } from '@tabler/icons-react'
+import { IconSparkles, IconChevronRight, IconPinned, IconBellOff, IconUserExclamation } from '@tabler/icons-react'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import FeedEventCard from '@/components/FeedEventCard'
 import FeedLoadMore from './FeedLoadMore'
 import SuasTrilhasAgora, { SuasTrilhasAgoraSkeleton } from '@/components/SuasTrilhasAgora'
+import PWAInstallPrompt from '@/components/PWAInstallPrompt'
 import { getFeedContext, fetchFeedItems, brtDayRange } from '@/lib/feed'
 
 const TOPO_SVG = `
@@ -28,8 +29,20 @@ export default async function FeedPage() {
 
   const userId = session.user.id
 
-  const { trilhaIds, followingIds } = await getFeedContext(sb, userId)
+  const [{ trilhaIds, followingIds }, { data: profile }] = await Promise.all([
+    getFeedContext(sb, userId),
+    sb.from('profiles').select('nome, apelido, telefone, regiao, receber_email').eq('id', userId).single(),
+  ])
   const todayItems = await fetchFeedItems(sb, userId, trilhaIds, followingIds, brtDayRange(0))
+
+  // Um aviso por vez (vieram do antigo /dashboard): notificações desligadas
+  // têm prioridade sobre perfil incompleto.
+  const perfilIncompleto = !(profile?.nome && profile?.apelido && profile?.telefone && profile?.regiao)
+  const aviso = profile && !profile.receber_email
+    ? { Icon: IconBellOff, titulo: 'Você não está recebendo alertas', texto: 'Ative para saber quando suas trilhas liberarem — antes de acordar cedo à toa.' }
+    : perfilIncompleto
+      ? { Icon: IconUserExclamation, titulo: 'Complete seu perfil', texto: 'Com sua região e contato, os alertas e recomendações ficam certeiros.' }
+      : null
 
   const semRelacionamentos = trilhaIds.length === 0 && followingIds.length === 0
 
@@ -67,6 +80,22 @@ export default async function FeedPage() {
 
       {/* ── Conteúdo ── */}
       <div style={{ padding: '24px 28px 48px', maxWidth: 760, margin: '0 auto' }}>
+
+        {aviso && (
+          <Link href="/perfil" style={{
+            display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none',
+            background: '#FFFFFF', border: '1px solid rgba(0,0,0,.07)', borderLeft: '3px solid #F59E0B',
+            borderRadius: 16, padding: '14px 16px', marginBottom: 16,
+            boxShadow: '0 2px 10px rgba(0,0,0,.05)',
+          }}>
+            <aviso.Icon size={18} style={{ color: '#B45309', flexShrink: 0 }} />
+            <span style={{ flex: 1 }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: '#1A1D18', display: 'block' }}>{aviso.titulo}</span>
+              <span style={{ fontSize: 12, color: '#6B7066' }}>{aviso.texto}</span>
+            </span>
+            <IconChevronRight size={16} style={{ color: '#9AA093', flexShrink: 0 }} />
+          </Link>
+        )}
 
         {/* ── Condição atual das favoritas (substitui o antigo /dashboard) ──
             Sem favoritas e sem seguidos, o estado vazio do feed abaixo já convida. */}
@@ -149,6 +178,8 @@ export default async function FeedPage() {
           </>
         )}
       </div>
+
+      <PWAInstallPrompt />
     </div>
   )
 }

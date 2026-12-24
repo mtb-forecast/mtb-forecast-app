@@ -116,12 +116,12 @@ export default async function FavoritasPage() {
           }}
         />
         <div style={{ position: 'relative', zIndex: 1, maxWidth: 1200, margin: '0 auto' }}>
-          <Link href="/dashboard" style={{
+          <Link href="/feed" style={{
             fontFamily: 'var(--font-dm-mono)', fontSize: 11, letterSpacing: '1px',
             color: 'rgba(109,116,95,.7)', textDecoration: 'none',
             display: 'inline-block', marginBottom: 14,
           }}>
-            ← Dashboard
+            ← Feed
           </Link>
           <h1 style={{
             fontFamily: 'var(--font-barlow-condensed)', fontWeight: 800,
