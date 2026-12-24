@@ -211,6 +211,17 @@ carregam via `next/dynamic` (não aparecem no primeiro paint).
   badge de solo voltar, "Solo seco" só quando `aderencia_status === 'SECO'` ou acúmulo
   com drift < 0.3mm.
 
+### `/perfil` e `/trilhas/cadastrar` (divididos em 23/12/2026)
+
+As duas páginas mantêm **estado e ações** no `page.tsx`; as seções são componentes de
+apresentação em `_components/` ao lado, que recebem valores e setters por props:
+- `app/(app)/perfil/_components/`: `ContaTab`, `AlertasTab`, `PlanoTab`, `IntegracoesTab`,
+  `PerfilHero` (avatar + números) e `ui.tsx` (tokens, `Toggle`, `InfoRow`, `ProfileSection`…).
+- `app/(app)/trilhas/cadastrar/_components/`: `TipoSelector`, `LocalizacaoSection`,
+  `TrilhaCampos`, `PumptrackCampos`, `SucessoCadastro`, `ui.tsx`, `mapsUrl.ts` e `gpx.ts`
+  (`lerGpx()` — parser puro de GPX: centróide, distância, ganho, perfil de elevação ≤200 pts).
+Campo novo no formulário: estado no `page.tsx`, input no componente da seção.
+
 ### Drift de acumulo_ef no frontend
 
 `recalcularSolo()` em `components/condicao/helpers.ts` recalcula `acumulo_ef` com drift desde `gerado_em`:
