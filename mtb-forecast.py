@@ -3524,11 +3524,15 @@ def _narrativa_via_groq(prompt: str, r: dict) -> tuple | None:
 
 
 def _narrativa_via_deepseek(prompt: str, r: dict) -> tuple | None:
-    """DeepSeek Chat (OpenAI-compatible) — retorna (texto, cor, bg) ou None se falhar."""
+    """DeepSeek Flash (OpenAI-compatible) — retorna (texto, cor, bg) ou None se falhar."""
     if not DEEPSEEK_KEY:
         return None
     payload = json.dumps({
-        "model": "deepseek-chat",
+        # deepseek-chat (nome legado, descontinuado em 24/07/2026) era o modo SEM raciocínio
+        # do V4 Flash. deepseek-flash raciocina por padrão: thinking=disabled mantém o
+        # comportamento antigo (temperature vale e o raciocínio não come o max_tokens).
+        "model": "deepseek-flash",
+        "thinking": {"type": "disabled"},
         "messages": [{"role": "user", "content": prompt}],
         "max_tokens": 250,
         "temperature": 0.7,
@@ -3545,7 +3549,9 @@ def _narrativa_via_deepseek(prompt: str, r: dict) -> tuple | None:
         try:
             with urllib.request.urlopen(req, timeout=25) as resp:
                 data = json.loads(resp.read())
-                texto = data["choices"][0]["message"]["content"].strip()
+                texto = (data["choices"][0]["message"].get("content") or "").strip()
+                if not texto:
+                    raise ValueError("DeepSeek sem texto")   # cai no próximo provider
                 usage = data.get("usage", {})
                 _log_api("deepseek", "chat_completions",
                          tokens_in=usage.get("prompt_tokens", 0),

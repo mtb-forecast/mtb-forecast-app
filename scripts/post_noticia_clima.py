@@ -284,7 +284,7 @@ def _extrair_json(texto: str) -> dict:
 
 
 def _gerar_texto_deepseek(stats: dict) -> dict | None:
-    """DeepSeek Chat (OpenAI-compatible) — provider primário. Retorna None se
+    """DeepSeek Flash (OpenAI-compatible) — provider primário. Retorna None se
     falhar (sem chave, erro de rede, HTTP ou JSON inválido), acionando o
     fallback para Claude."""
     if not DEEPSEEK_KEY:
@@ -292,7 +292,9 @@ def _gerar_texto_deepseek(stats: dict) -> dict | None:
 
     prompt = _build_prompt(stats)
     payload = {
-        "model": "deepseek-chat",
+        # deepseek-flash raciocina por padrão; disabled = modo do antigo deepseek-chat
+        "model": "deepseek-flash",
+        "thinking": {"type": "disabled"},
         "messages": [{"role": "user", "content": prompt}],
         "max_tokens": 500,
         "temperature": 0.7,

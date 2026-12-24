@@ -211,13 +211,15 @@ def _montar_fontes_citadas(noticia: dict, fontes: list[dict]) -> list[dict]:
 
 
 def _resumo_via_deepseek(fontes: list[dict]) -> dict | None:
-    """DeepSeek Chat — provider primário do resumo. Retorna None se falhar,
+    """DeepSeek Flash — provider primário do resumo. Retorna None se falhar,
     acionando o fallback para Claude."""
     if not DEEPSEEK_KEY:
         return None
 
     payload = {
-        "model": "deepseek-chat",
+        # deepseek-flash raciocina por padrão; disabled = modo do antigo deepseek-chat
+        "model": "deepseek-flash",
+        "thinking": {"type": "disabled"},
         "messages": [{"role": "user", "content": _build_prompt_resumo(fontes)}],
         "max_tokens": 700,
         "temperature": 0.5,

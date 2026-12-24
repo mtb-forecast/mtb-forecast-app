@@ -371,7 +371,7 @@ Números de chuva (mm) e tempo (horas/dias) continuam aparecendo — só o jarg�
 sem LLM (`_resumo_secagem_local()`) segue o mesmo princípio.
 
 ### Cadeia de providers da narrativa (24/12/2026)
-DeepSeek (`deepseek-chat`) → Claude Haiku → Gemini (`_GEMINI_MODEL = "gemini-3.6-flash"`) →
+DeepSeek (`deepseek-flash`) → Claude Haiku → Gemini (`_GEMINI_MODEL = "gemini-3.6-flash"`) →
 Groq (`_GROQ_MODEL = "openai/gpt-oss-120b"`) → texto local.
 - **Por que trocou:** os antigos foram desligados (`gemini-2.0-flash` em 01/06/2026,
   `llama-3.3-70b-versatile` em 16/08/2026). Entre essas datas e esta troca, os dois fallbacks
@@ -385,7 +385,12 @@ Groq (`_GROQ_MODEL = "openai/gpt-oss-120b"`) → texto local.
     raciocínio e tratam resposta vazia como falha do provider.
 - **Groq:** `max_tokens` está obsoleto; o campo atual é `max_completion_tokens`.
 - **Trocar modelo:** mudar a constante. O check de APIs lê constantes `*MODEL* = "..."`.
-- `deepseek-chat` é nome legado (substituto documentado: `deepseek-flash`), ainda pendente.
+- **DeepSeek (24/12/2026):** `deepseek-chat` (nome legado, descontinuado em 24/07/2026) foi
+  trocado por `deepseek-flash` no pipeline e nos 4 scripts (composta, notícia clima, notícia
+  externa, reels). **O `deepseek-flash` raciocina por padrão.** Toda chamada manda
+  `"thinking": {"type": "disabled"}`, que é o modo do antigo `deepseek-chat`. Sem isso, o
+  raciocínio come o `max_tokens` e a `temperature` é ignorada. Chamada nova ao DeepSeek deve
+  fazer o mesmo.
 
 ---
 

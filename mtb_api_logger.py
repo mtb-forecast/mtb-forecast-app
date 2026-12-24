@@ -27,7 +27,9 @@ _PRECOS: dict[str, dict[str, float]] = {
     # Raciocínio conta como saída. O tier gratuito não cobra, então isto é teto.
     "gemini":    {"input": 1.50,  "output": 7.50},
     "groq":      {"input": 0.33,  "output": 0.71},  # openai/gpt-oss-120b (doc do Groq, 24/12/2026)
-    "deepseek":  {"input": 0.27,  "output": 1.10},  # deepseek-chat (V3/V4-flash)
+    # deepseek-flash (V4.1 Flash), preço de pico (teto): entrada sem cache US$0,30, saída US$1,20.
+    # Fora do pico custa metade (doc do DeepSeek, 24/12/2026).
+    "deepseek":  {"input": 0.30,  "output": 1.20},
 }
 
 
