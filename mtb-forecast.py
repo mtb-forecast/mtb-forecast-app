@@ -3395,8 +3395,30 @@ _GEMINI_LAST_CALL: float = 0.0
 _GEMINI_MIN_INTERVAL = 1.2  # segundos entre chamadas — evita 429 no free tier
 
 
+# Modelos dos fallbacks da narrativa. Trocados em 24/12/2026 pelos substitutos documentados:
+# gemini-2.0-flash foi desligado em 01/06/2026 e llama-3.3-70b-versatile em 16/08/2026.
+# Os dois novos "pensam" antes de responder e o raciocínio conta no limite de tokens de saída:
+# por isso o raciocínio vai no mínimo documentado e o limite subiu de 250 para 1024.
+# O check de APIs (scripts/check_apis.py) lê estes nomes do código e confere se existem.
+_GEMINI_MODEL = "gemini-3.6-flash"
+_GROQ_MODEL   = "openai/gpt-oss-120b"
+_FALLBACK_MAX_TOKENS = 1024
+
+
+def _extrair_texto_gemini(data: dict) -> str:
+    """Texto final do generateContent: junta as partes de texto que não são raciocínio
+    (`thought: true`). Levanta ValueError se não sobrar texto (ex.: finishReason MAX_TOKENS
+    com o limite consumido pelo raciocínio) — quem chama trata como falha do provider."""
+    cand = (data.get("candidates") or [{}])[0]
+    partes = (cand.get("content") or {}).get("parts") or []
+    texto = "".join(p.get("text", "") for p in partes if not p.get("thought")).strip()
+    if not texto:
+        raise ValueError(f"Gemini sem texto (finishReason={cand.get('finishReason')})")
+    return texto
+
+
 def _narrativa_via_gemini(prompt: str, r: dict) -> tuple | None:
-    """Gemini 2.0 Flash fallback — retorna (texto, cor, bg) ou None se falhar."""
+    """Gemini Flash fallback — retorna (texto, cor, bg) ou None se falhar."""
     global _GEMINI_LAST_CALL
     if not GEMINI_KEY:
         return None
@@ -3408,11 +3430,16 @@ def _narrativa_via_gemini(prompt: str, r: dict) -> tuple | None:
 
     url = (
         "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"gemini-2.0-flash:generateContent?key={GEMINI_KEY}"
+        f"{_GEMINI_MODEL}:generateContent?key={GEMINI_KEY}"
     )
     payload = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"maxOutputTokens": 250, "temperature": 0.7},
+        "generationConfig": {
+            "maxOutputTokens": _FALLBACK_MAX_TOKENS,
+            "temperature": 0.7,
+            # MINIMAL = "pouco ou nenhum raciocínio" (enum da ThinkingConfig, Gemini 3+)
+            "thinkingConfig": {"thinkingLevel": "MINIMAL"},
+        },
     }).encode("utf-8")
     req = urllib.request.Request(url, data=payload,
                                   headers={"Content-Type": "application/json"})
@@ -3421,11 +3448,13 @@ def _narrativa_via_gemini(prompt: str, r: dict) -> tuple | None:
             _GEMINI_LAST_CALL = time.time()
             with urllib.request.urlopen(req, timeout=20) as resp:
                 data = json.loads(resp.read())
-                texto = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                texto = _extrair_texto_gemini(data)
                 meta = data.get("usageMetadata", {})
                 _log_api("gemini", "generateContent",
                          tokens_in=meta.get("promptTokenCount", 0),
-                         tokens_out=meta.get("candidatesTokenCount", 0),
+                         # raciocínio é cobrado como saída
+                         tokens_out=(meta.get("candidatesTokenCount", 0) or 0)
+                                    + (meta.get("thoughtsTokenCount", 0) or 0),
                          sucesso=1)
                 cor, bg = _narrativa_cor_bg(r)
                 print("[Gemini Narrativa] OK")
@@ -3439,15 +3468,30 @@ def _narrativa_via_gemini(prompt: str, r: dict) -> tuple | None:
     return None
 
 
+def _extrair_texto_groq(data: dict) -> str:
+    """Texto final do chat completions do Groq. No gpt-oss o raciocínio vem em
+    message.reasoning (desligado com include_reasoning=false), nunca em content.
+    Levanta ValueError se content vier vazio."""
+    msg = ((data.get("choices") or [{}])[0].get("message") or {})
+    texto = (msg.get("content") or "").strip()
+    if not texto:
+        fr = (data.get("choices") or [{}])[0].get("finish_reason")
+        raise ValueError(f"Groq sem texto (finish_reason={fr})")
+    return texto
+
+
 def _narrativa_via_groq(prompt: str, r: dict) -> tuple | None:
-    """Groq llama-3.3-70b fallback — retorna (texto, cor, bg) ou None se falhar."""
+    """Groq (gpt-oss-120b) fallback — retorna (texto, cor, bg) ou None se falhar."""
     if not GROQ_KEY:
         return None
     payload = json.dumps({
-        "model": "llama-3.3-70b-versatile",
+        "model": _GROQ_MODEL,
         "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": 250,
+        # max_tokens está obsoleto no Groq; max_completion_tokens é o campo atual
+        "max_completion_tokens": _FALLBACK_MAX_TOKENS,
         "temperature": 0.7,
+        "reasoning_effort": "low",     # gpt-oss aceita low/medium/high (padrão medium)
+        "include_reasoning": False,    # não devolve o campo message.reasoning
     }).encode("utf-8")
     req = urllib.request.Request(
         "https://api.groq.com/openai/v1/chat/completions",
@@ -3461,7 +3505,7 @@ def _narrativa_via_groq(prompt: str, r: dict) -> tuple | None:
         try:
             with urllib.request.urlopen(req, timeout=20) as resp:
                 data = json.loads(resp.read())
-                texto = data["choices"][0]["message"]["content"].strip()
+                texto = _extrair_texto_groq(data)
                 usage = data.get("usage", {})
                 _log_api("groq", "chat_completions",
                          tokens_in=usage.get("prompt_tokens", 0),
