@@ -191,6 +191,12 @@ removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
   mostra no hero o resumo por cor (liberadas / com alerta / esperar, via `resumirTrilha`; tocar
   filtra o grid) e usa filtros em pílula (busca em cima). `/trilhas` e mantenedor ordenam com `desempate="entrada"` (mantém o ranking por grip / nome
   dentro de cada cor); sem `onToggleFavorito` (visitante deslogado) a estrela some.
+- **Limite de 10 trilhas monitoradas (favoritas) por usuário, todos os planos (24/12/2026)**:
+  `LIMITE_FAVORITAS` em `lib/limites.ts` + trigger `favoritos_limite` no banco (migration
+  `20261224120000_favoritos_limite.sql`) — mudar os dois juntos. `favoritarTrilha()` retorna
+  `{ ok: false, motivo: 'limite' }` e a tela mostra `<AvisoLimiteFavoritas />`; trechos de trilha
+  composta contam no limite (se não couberem todos, a composta não entra). Quem já passava de 10
+  mantém as suas, só não adiciona novas.
 - Avisos (alertas desligados > perfil incompleto, um por vez) e `PWAInstallPrompt` no Feed;
   Seleções acessadas pelo Perfil.
 - Trilhas novas entram por import de GPX em `/trilhas/cadastrar` (gravação GPS no PWA foi

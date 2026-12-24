@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
-import { favoritarTrilha } from '@/lib/favoritos'
+import { favoritarTrilha, LIMITE_FAVORITAS } from '@/lib/favoritos'
 import { Observacao } from '@/lib/types'
 import FavoritoButton from '@/components/FavoritoButton'
 import { STATUS_TRILHA_OPTIONS, STATUS_TRILHA_MAX_SELECAO, statusTrilhaLabel } from '@/lib/statusTrilha'
@@ -162,8 +162,10 @@ export default function TrailObservations({ trilhaId, veredictoAtual, isOwner }:
   async function handleFavoritar() {
     if (!userId || favoritando) return
     setFavoritando(true)
-    await favoritarTrilha(userId, trilhaId)
-    setPodeComentar(true)
+    setLimiteMsg(null)
+    const r = await favoritarTrilha(userId, trilhaId)
+    if (r.ok) setPodeComentar(true)
+    else if (r.motivo === 'limite') setLimiteMsg(`Você já monitora ${r.total} de ${LIMITE_FAVORITAS} trilhas. Remova uma favorita pra avaliar esta.`)
     setFavoritando(false)
   }
 
@@ -337,10 +339,9 @@ export default function TrailObservations({ trilhaId, veredictoAtual, isOwner }:
             {limiteMsg && (
               <p style={{ fontSize: 12, color: '#ef4444', marginTop: 8 }}>
                 {limiteMsg}{' '}
-                <a href="/planos" style={{ color: '#ef4444', fontWeight: 600, textDecoration: 'underline' }}>
-                  Faça upgrade
-                </a>{' '}
-                para monitorar mais trilhas.
+                <Link href="/favoritas" style={{ color: '#ef4444', fontWeight: 600, textDecoration: 'underline' }}>
+                  Gerenciar favoritas
+                </Link>
               </p>
             )}
           </>

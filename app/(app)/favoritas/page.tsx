@@ -5,6 +5,7 @@ import FavoritasGrid from './FavoritasGrid'
 import type { TrilhaComCondicao } from '@/lib/types'
 import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
 import { condicoesArray } from '@/lib/display'
+import { LIMITE_FAVORITAS } from '@/lib/limites'
 
 const TOPO_SVG = `
 <svg xmlns='http://www.w3.org/2000/svg' width='900' height='500' viewBox='0 0 900 500'>
@@ -113,7 +114,8 @@ export default async function FavoritasPage() {
             Minhas favoritas
           </h1>
           <p style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 12, color: 'rgba(154,160,147,.7)', marginTop: 8, marginBottom: 0 }}>
-            {trilhas.length} trilha{trilhas.length !== 1 ? 's' : ''} monitorada{trilhas.length !== 1 ? 's' : ''}
+            {ids.length} de {LIMITE_FAVORITAS} trilhas monitoradas
+            {ids.length >= LIMITE_FAVORITAS && ' · limite atingido'}
           </p>
           <div style={{ height: 1, background: 'rgba(109,116,95,.25)', marginTop: 20 }} />
         </div>

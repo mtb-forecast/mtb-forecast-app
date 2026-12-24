@@ -10,6 +10,7 @@ import { selecionarVeredicto } from '@/lib/veredicto'
 import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
 import { condicoesArray } from '@/lib/display'
 import GridTrilhasAgora from '@/components/GridTrilhasAgora'
+import AvisoLimiteFavoritas from '@/components/AvisoLimiteFavoritas'
 import { resumirTrilha, type Tom } from '@/components/CardTrilhaAgora'
 import PumpTrackCard from '@/components/PumpTrackCard'
 import {
@@ -58,6 +59,8 @@ function TrilhasContent() {
   const [loadingTrilhas, setLoadingTrilhas] = useState(false)
   const [search, setSearch] = useState('')
   const [filtroTom, setFiltroTom] = useState<Tom | null>(null)
+  const [avisoLimite, setAvisoLimite] = useState<{ total: number; precisa: number } | null>(null)
+  const fecharAviso = useCallback(() => setAvisoLimite(null), [])
 
   const [estadoSelecionado, setEstadoSelecionado] = useState(estadoInicial)
   const [cidadeSelecionada, setCidadeSelecionada] = useState('')
@@ -246,8 +249,9 @@ function TrilhasContent() {
       await desfavoritarTrilha(userId, trilhaId)
       setFavoritos(prev => { const s = new Set(prev); s.delete(trilhaId); return s })
     } else {
-      await favoritarTrilha(userId, trilhaId)
-      setFavoritos(prev => new Set([...prev, trilhaId]))
+      const r = await favoritarTrilha(userId, trilhaId)
+      if (r.ok) setFavoritos(prev => new Set([...prev, trilhaId]))
+      else if (r.motivo === 'limite') setAvisoLimite({ total: r.total, precisa: r.precisa })
     }
   }, [userId, favoritos])
 
@@ -333,6 +337,8 @@ function TrilhasContent() {
           .trilhas-dicas-grid { grid-template-columns: 1fr !important; }
         }
       `}</style>
+
+      <AvisoLimiteFavoritas aviso={avisoLimite} onFechar={fecharAviso} />
 
       {/* ── Hero ────────────────────────────────────────────────────────── */}
       <div style={{ position: 'relative', overflow: 'hidden', background: '#141612', padding: '28px 20px 26px' }}>

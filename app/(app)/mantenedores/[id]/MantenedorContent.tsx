@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { supabase, getClientUser } from '@/lib/supabase'
 import { favoritarTrilha, desfavoritarTrilha } from '@/lib/favoritos'
 import GridTrilhasAgora from '@/components/GridTrilhasAgora'
+import AvisoLimiteFavoritas from '@/components/AvisoLimiteFavoritas'
 import type { Mantenedor, TrilhaComCondicao } from '@/lib/types'
 
 type Props = { mantenedor: Mantenedor; trilhas: TrilhaComCondicao[] }
@@ -39,14 +40,18 @@ export default function MantenedorContent({ mantenedor, trilhas }: Props) {
     init()
   }, [])
 
+  const [avisoLimite, setAvisoLimite] = useState<{ total: number; precisa: number } | null>(null)
+  const fecharAviso = useCallback(() => setAvisoLimite(null), [])
+
   const toggleFavorito = useCallback(async (trilhaId: string) => {
     if (!userId) return
     if (favoritos.has(trilhaId)) {
       await desfavoritarTrilha(userId, trilhaId)
       setFavoritos(prev => { const s = new Set(prev); s.delete(trilhaId); return s })
     } else {
-      await favoritarTrilha(userId, trilhaId)
-      setFavoritos(prev => new Set([...prev, trilhaId]))
+      const r = await favoritarTrilha(userId, trilhaId)
+      if (r.ok) setFavoritos(prev => new Set([...prev, trilhaId]))
+      else if (r.motivo === 'limite') setAvisoLimite({ total: r.total, precisa: r.precisa })
     }
   }, [userId, favoritos])
 

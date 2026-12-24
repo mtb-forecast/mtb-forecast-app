@@ -4,6 +4,7 @@ import { useState, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import { favoritarTrilha, desfavoritarTrilha } from '@/lib/favoritos'
 import GridTrilhasAgora from '@/components/GridTrilhasAgora'
+import AvisoLimiteFavoritas from '@/components/AvisoLimiteFavoritas'
 import type { TrilhaComCondicao } from '@/lib/types'
 
 type Props = {
@@ -15,6 +16,8 @@ type Props = {
 export default function FavoritasGrid({ initialTrilhas, initialFavIds, userId }: Props) {
   const [favoritos, setFavoritos] = useState<Set<string>>(new Set(initialFavIds))
   const [trilhas, setTrilhas] = useState<TrilhaComCondicao[]>(initialTrilhas)
+  const [avisoLimite, setAvisoLimite] = useState<{ total: number; precisa: number } | null>(null)
+  const fecharAviso = useCallback(() => setAvisoLimite(null), [])
 
   // Ref estável para evitar re-renders em todos os cards ao alterar qualquer favorito
   const favoritosRef = useRef(favoritos)
@@ -27,8 +30,9 @@ export default function FavoritasGrid({ initialTrilhas, initialFavIds, userId }:
       setTrilhas(prev => prev.filter(t => t.id !== trilhaId))
       await desfavoritarTrilha(userId, trilhaId)
     } else {
-      await favoritarTrilha(userId, trilhaId)
-      setFavoritos(prev => new Set([...prev, trilhaId]))
+      const r = await favoritarTrilha(userId, trilhaId)
+      if (r.ok) setFavoritos(prev => new Set([...prev, trilhaId]))
+      else if (r.motivo === 'limite') setAvisoLimite({ total: r.total, precisa: r.precisa })
     }
   }, [userId]) // estável — lê favoritos via ref
 
@@ -53,5 +57,10 @@ export default function FavoritasGrid({ initialTrilhas, initialFavIds, userId }:
   }
 
   // Mesmo card e mesma ordem do carrossel "Suas trilhas agora" do Feed
-  return <GridTrilhasAgora trilhas={trilhas} favoritos={favoritos} onToggleFavorito={toggleFavorito} />
+  return (
+    <>
+      <GridTrilhasAgora trilhas={trilhas} favoritos={favoritos} onToggleFavorito={toggleFavorito} />
+      <AvisoLimiteFavoritas aviso={avisoLimite} onFechar={fecharAviso} />
+    </>
+  )
 }
