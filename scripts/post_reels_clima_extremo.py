@@ -74,15 +74,13 @@ from datetime import datetime, timezone
 import requests
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from mtb_api_logger import log_api
+from mtb_api_logger import log_api, gravar_uso_api
+import instagram_comum as ig
 
 SUPABASE_URL   = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY   = os.environ.get("SUPABASE_SERVICE_KEY", "")
 OG_API_BASE    = os.environ.get("OG_API_BASE", "https://mtbforecaster.com.br").rstrip("/")
-IG_TOKEN       = os.environ.get("INSTAGRAM_ACCESS_TOKEN", "")
-IG_USER_ID     = os.environ.get("INSTAGRAM_BUSINESS_ACCOUNT_ID", "")
 DEEPSEEK_KEY   = os.environ.get("DEEPSEEK_API_KEY", "")
-GRAPH_API      = "https://graph.facebook.com/v21.0"
 POLLINATIONS_API = "https://image.pollinations.ai/prompt/"
 
 ENABLED        = os.environ.get("REELS_CLIMA_EXTREMO_ENABLED", "1").strip() != "0"
@@ -128,15 +126,6 @@ def buscar_noticia_pendente() -> dict | None:
         print(f"[Reels Clima Extremo] Notícia #{noticia['id']} já virou Reels — nada a fazer")
         return None
     return noticia
-
-
-def _check_token() -> bool:
-    r = requests.get(f"{GRAPH_API}/me", params={"access_token": IG_TOKEN, "fields": "id,name"}, timeout=10)
-    if not r.ok:
-        print(f"  ⚠ Token inválido ou expirado: {r.text}")
-        return False
-    print(f"  ✓ Token OK — conta: {r.json().get('name')}")
-    return True
 
 
 _PALAVRAS_CHAVE_IMAGEM = [
@@ -395,58 +384,6 @@ def montar_caption(noticia: dict) -> str:
     return "\n".join(linhas)
 
 
-def publicar_reels(video_url: str, caption: str) -> bool:
-    r = requests.post(
-        f"{GRAPH_API}/{IG_USER_ID}/media",
-        data={
-            "video_url": video_url,
-            "media_type": "REELS",
-            "caption": caption,
-            "access_token": IG_TOKEN,
-        },
-        timeout=30,
-    )
-    if not r.ok:
-        print(f"  ✗ Erro ao criar container: {r.status_code} {r.text}")
-        return False
-    cid = r.json().get("id")
-    print(f"  ✓ Container criado: {cid}")
-
-    # Processamento de vídeo é assíncrono na Graph API — precisa aguardar
-    # status_code=FINISHED antes de publicar.
-    for tentativa in range(20):
-        time.sleep(6)
-        r = requests.get(
-            f"{GRAPH_API}/{cid}",
-            params={"fields": "status_code,status", "access_token": IG_TOKEN},
-            timeout=15,
-        )
-        if not r.ok:
-            print(f"  ⚠ Erro ao checar status (tentativa {tentativa+1}): {r.text}")
-            continue
-        status = r.json().get("status_code")
-        print(f"  … status: {status} (tentativa {tentativa+1})")
-        if status == "FINISHED":
-            break
-        if status == "ERROR":
-            print(f"  ✗ Processamento falhou: {r.json()}")
-            return False
-    else:
-        print("  ✗ Timeout aguardando processamento do vídeo")
-        return False
-
-    r = requests.post(
-        f"{GRAPH_API}/{IG_USER_ID}/media_publish",
-        data={"creation_id": cid, "access_token": IG_TOKEN},
-        timeout=30,
-    )
-    if not r.ok:
-        print(f"  ✗ Erro ao publicar: {r.status_code} {r.text}")
-        return False
-    print(f"  ✓ Publicado! media_id={r.json().get('id')}")
-    return True
-
-
 def marcar_postado(noticia_id: int) -> None:
     r = requests.patch(
         f"{SUPABASE_URL}/rest/v1/noticias_externas?id=eq.{noticia_id}",
@@ -459,6 +396,15 @@ def marcar_postado(noticia_id: int) -> None:
 
 
 def main() -> None:
+    # Grava o uso de API acumulado (DeepSeek, Instagram) mesmo se der erro —
+    # antes este script nunca chamava gravar_uso_api() e o uso se perdia.
+    try:
+        _main()
+    finally:
+        gravar_uso_api()
+
+
+def _main() -> None:
     if not ENABLED:
         print("[Reels Clima Extremo] REELS_CLIMA_EXTREMO_ENABLED=0 — desligado")
         return
@@ -488,20 +434,15 @@ def main() -> None:
         print("[Reels Clima Extremo] REELS_CLIMA_EXTREMO_INSTAGRAM=0 — vídeo gerado mas não publicado")
         return
 
-    required = {
-        "INSTAGRAM_ACCESS_TOKEN": IG_TOKEN,
-        "INSTAGRAM_BUSINESS_ACCOUNT_ID": IG_USER_ID,
-    }
-    missing = [k for k, v in required.items() if not v]
+    missing = ig.env_ausentes()
     if missing:
         raise SystemExit(f"Env vars ausentes p/ Instagram: {', '.join(missing)}")
 
-    if not _check_token():
+    if not ig.check_token():
         raise SystemExit("Token do Instagram inválido ou expirado")
 
     caption = montar_caption(noticia)
-    ok = publicar_reels(video_url, caption)
-    if not ok:
+    if not ig.publicar_reels(video_url, caption):
         log_api("instagram", "reels_clima_extremo", sucesso=0, falhas=1)
         raise SystemExit("Falha ao publicar Reels no Instagram")
 

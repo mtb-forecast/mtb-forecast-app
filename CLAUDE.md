@@ -280,6 +280,12 @@ sem LLM (`_resumo_secagem_local()`) segue o mesmo princípio.
 Stories não aceita `caption` na Graph API — todo texto vai renderizado dentro da imagem
 OG 1080x1920 (`/api/og/instagram/...`). Só a Dica do Dia é post de Feed de verdade.
 
+### Graph API centralizada em `scripts/instagram_comum.py` (23/12/2026)
+Todas as chamadas ao Instagram (`check_token`, `warmup`, `publicar_imagem` p/ Feed/Stories,
+`publicar_reels` com polling de processamento) ficam nesse módulo — script novo de post deve
+importá-lo (`import instagram_comum as ig`), nunca copiar as chamadas HTTP. As funções retornam
+None/False em falha (nunca levantam nem engolem); quem chama propaga com `raise SystemExit`.
+
 ### Falhas de publicação devem ser visíveis (fix 16/08/2026, commit `bc0a74c`)
 Todo script que primeiro grava no banco e depois tenta postar no Instagram deve
 **propagar falha da etapa de Instagram** (`raise SystemExit`) em vez de engolir com
