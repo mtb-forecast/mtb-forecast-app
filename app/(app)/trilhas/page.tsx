@@ -9,8 +9,7 @@ import { TrilhaComCondicao, PumpTrack } from '@/lib/types'
 import { selecionarVeredicto } from '@/lib/veredicto'
 import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
 import { condicoesArray } from '@/lib/display'
-import DashboardTrailCard from '@/components/DashboardTrailCard'
-import FavoritoButton from '@/components/FavoritoButton'
+import GridTrilhasAgora from '@/components/GridTrilhasAgora'
 import PumpTrackCard from '@/components/PumpTrackCard'
 import {
   IconChevronDown, IconSearch, IconRoute, IconShieldCheck,
@@ -123,7 +122,8 @@ function TrilhasContent() {
                 pico_3h, wind_ms, chuva_solo_48h, ultima_chuva_h,
                 rajada_max_kmh, alerta_vento_nivel,
                 texto_dinamico, frase_secagem, gerado_em
-              )
+              ),
+              previsao_blocos(bloco, rain_mm)
             `)
             .eq('aprovada', true)
             .eq('regiao', estadoSelecionado)
@@ -147,7 +147,11 @@ function TrilhasContent() {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const mapped = (trilhasData as any[]).map((t) => {
             const arr = condicoesArray(t.condicoes)
-            return { ...t, condicao: arr[0] ?? undefined } as TrilhaComCondicao
+            const condicao = arr[0] ?? undefined
+            // previsao_24h não é coluna: vem de previsao_blocos (chuva no card e no
+            // veredictoComAlerta, igual ao Feed)
+            if (condicao && Array.isArray(t.previsao_blocos) && t.previsao_blocos.length) condicao.previsao_24h = t.previsao_blocos
+            return { ...t, condicao } as TrilhaComCondicao
           })
           const statusMap = await fetchStatusAtivoPorTrilha(supabase, mapped.map(t => t.id))
           setTrilhasAll(mapped.map(t => ({ ...t, status_ativo: statusMap[t.id] ?? null })))
@@ -596,20 +600,13 @@ function TrilhasContent() {
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {filtered.map(t => (
-                  <div key={t.id} style={{ position: 'relative' }}>
-                    <DashboardTrailCard trilha={t} />
-                    <div style={{ position: 'absolute', top: 10, right: 44, zIndex: 10 }}>
-                      <FavoritoButton
-                        isFavorito={favoritos.has(t.id)}
-                        onClick={() => toggleFavorito(t.id)}
-                        size="sm"
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
+              // Ordem de entrada = rankTrilhas (grip); o grid só agrupa por cor
+              <GridTrilhasAgora
+                trilhas={filtered}
+                favoritos={favoritos}
+                onToggleFavorito={toggleFavorito}
+                desempate="entrada"
+              />
             )}
 
             {/* ── Seção Pump Tracks — sempre renderizada quando há resultados ── */}

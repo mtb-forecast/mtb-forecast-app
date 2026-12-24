@@ -61,7 +61,7 @@ function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) 
     : zone >= 45  ? 'Boa Aderência ✓'
     : 'Monitorar chuva'
 
-  // veredictoComAlerta (lib/veredicto.ts): mesma fonte usada por DashboardTrailCard,
+  // veredictoComAlerta (lib/veredicto.ts): mesma fonte usada por CardTrilhaAgora,
   // TrilhaCard e SuasTrilhasAgora — nunca mostra "DROP LIBERADO" limpo ao lado
   // de um alerta visível (rajada, vento histórico, chuva prevista, piora futura),
   // mesmo quando nenhum fator isolado bastou pra escalar o risco TOTAL no backend.

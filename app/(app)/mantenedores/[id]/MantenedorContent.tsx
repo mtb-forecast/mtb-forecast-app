@@ -4,8 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase, getClientUser } from '@/lib/supabase'
 import { favoritarTrilha, desfavoritarTrilha } from '@/lib/favoritos'
-import DashboardTrailCard from '@/components/DashboardTrailCard'
-import FavoritoButton from '@/components/FavoritoButton'
+import GridTrilhasAgora from '@/components/GridTrilhasAgora'
 import type { Mantenedor, TrilhaComCondicao } from '@/lib/types'
 
 type Props = { mantenedor: Mantenedor; trilhas: TrilhaComCondicao[] }
@@ -154,20 +153,12 @@ export default function MantenedorContent({ mantenedor, trilhas }: Props) {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {trilhas.map(t => (
-              <div key={t.id} style={{ position: 'relative' }}>
-                <DashboardTrailCard trilha={t} />
-                <div style={{ position: 'absolute', top: 10, right: 44, zIndex: 10 }}>
-                  <FavoritoButton
-                    isFavorito={favoritos.has(t.id)}
-                    onClick={() => toggleFavorito(t.id)}
-                    size="sm"
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+          <GridTrilhasAgora
+            trilhas={trilhas}
+            favoritos={favoritos}
+            onToggleFavorito={userId ? toggleFavorito : undefined}
+            desempate="entrada"
+          />
         )}
       </div>
     </div>

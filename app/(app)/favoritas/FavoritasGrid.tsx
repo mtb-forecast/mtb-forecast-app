@@ -1,10 +1,9 @@
 'use client'
 
-import { useState, useCallback, useRef, useMemo } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import Link from 'next/link'
-import { IconStarFilled } from '@tabler/icons-react'
 import { favoritarTrilha, desfavoritarTrilha } from '@/lib/favoritos'
-import { CardTrilhaAgora, CardTrilhaEstilos, resumirTrilha, ordenarCards } from '@/components/CardTrilhaAgora'
+import GridTrilhasAgora from '@/components/GridTrilhasAgora'
 import type { TrilhaComCondicao } from '@/lib/types'
 
 type Props = {
@@ -33,12 +32,6 @@ export default function FavoritasGrid({ initialTrilhas, initialFavIds, userId }:
     }
   }, [userId]) // estável — lê favoritos via ref
 
-  // Mesmo card e mesma ordem do carrossel "Suas trilhas agora" do Feed
-  const cards = useMemo(
-    () => ordenarCards(trilhas.map(t => resumirTrilha(t, t.condicao, t.status_ativo))),
-    [trilhas],
-  )
-
   if (trilhas.length === 0) {
     return (
       <div style={{
@@ -59,31 +52,6 @@ export default function FavoritasGrid({ initialTrilhas, initialFavIds, userId }:
     )
   }
 
-  return (
-    <>
-      <CardTrilhaEstilos />
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-        {cards.map(c => (
-          <div key={c.id} className="sta-cel" style={{ position: 'relative', display: 'flex' }}>
-            <CardTrilhaAgora card={c} semSeta style={{ flex: 1, minWidth: 0 }} />
-            <button
-              type="button"
-              onClick={() => toggleFavorito(c.id)}
-              aria-label={favoritos.has(c.id) ? `Remover ${c.nome} das favoritas` : `Favoritar ${c.nome}`}
-              title={favoritos.has(c.id) ? 'Remover das favoritas' : 'Favoritar'}
-              style={{
-                position: 'absolute', top: 8, right: 8, zIndex: 2,
-                width: 28, height: 28, borderRadius: '50%', cursor: 'pointer',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                background: 'rgba(255,255,255,.85)', border: '1px solid rgba(0,0,0,.06)',
-                color: favoritos.has(c.id) ? '#E5B800' : '#C4C8BE',
-              }}
-            >
-              <IconStarFilled size={14} />
-            </button>
-          </div>
-        ))}
-      </div>
-    </>
-  )
+  // Mesmo card e mesma ordem do carrossel "Suas trilhas agora" do Feed
+  return <GridTrilhasAgora trilhas={trilhas} favoritos={favoritos} onToggleFavorito={toggleFavorito} />
 }

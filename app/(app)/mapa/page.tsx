@@ -185,7 +185,7 @@ export default function MapaPage() {
       const hasFavorito = trilhasComFavorito.has(trilha.id)
       const inactive = !hasFavorito || !condicao
       const veredictoBase = inactive ? undefined : (selecionarVeredicto(condicao?.veredicto, condicao?.veredicto_12h) ?? undefined)
-      // Mesma fonte usada por CondicaoCard/DashboardTrailCard/TrilhaCard/SuasTrilhasAgora.
+      // Mesma fonte usada por CondicaoCard/CardTrilhaAgora/TrilhaCard.
       const veredicto = inactive ? undefined : (veredictoComAlerta(veredictoBase ?? null, condicao, trilha.exposicao) ?? undefined)
       const cor = getVeredictoColor(veredicto)
       const label = getVeredictoLabel(veredicto)
