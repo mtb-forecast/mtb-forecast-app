@@ -30,6 +30,10 @@ jobs:
       WINDY_API_KEY:        ${{ secrets.WINDY_API_KEY }}
       RESEND_API_KEY:       ${{ secrets.RESEND_API_KEY }}
       GH_DISPATCH_TOKEN:    ${{ secrets.GH_DISPATCH_TOKEN }}
+      # Validade do token do Instagram (debug_token da Meta, com o token de app ID|secret)
+      INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+      META_APP_ID:          ${{ secrets.META_APP_ID }}
+      META_APP_SECRET:      ${{ secrets.META_APP_SECRET }}
 
     steps:
       # O check lê do código os modelos de LLM em uso (scripts/check_apis.py → scan_modelos_em_uso)

@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """
-refresh_instagram_token.py — Renova o token de longa duração do Instagram.
+refresh_instagram_token.py — tenta renovar o token do Instagram e confere se a renovação funcionou.
 
-A Meta permite renovar um long-lived token (60 dias) chamando o mesmo
-endpoint de troca com o token atual. O novo token recebe mais 60 dias.
+Lição de out–dez/2026: `fb_exchange_token` aplicado a um token que JÁ é de longa duração
+devolve um token com a MESMA data de expiração. O workflow ficava verde todo mês e o token
+expirou em 26/10/2026 sem ninguém ver. Agora o script compara as datas e falha se o prazo não
+aumentou. A solução definitiva é um token de Página, que não expira (expires_at = 0): com ele,
+o script só confere a validade e sai sem renovar.
 
 Env vars obrigatórias:
-  META_APP_ID              ID do app no Meta Developer Dashboard
-  META_APP_SECRET          Secret do app
-  INSTAGRAM_ACCESS_TOKEN   Token atual (pode estar próximo de expirar)
+  META_APP_ID, META_APP_SECRET, INSTAGRAM_ACCESS_TOKEN
 
-Saída:
-  Imprime NEW_TOKEN=<valor> na última linha se a renovação for bem-sucedida.
-  Sai com código 1 em caso de erro.
+Saída (última linha, lida pelo workflow):
+  NEW_TOKEN=<valor>   renovação estendeu o prazo → atualizar o secret
+  SEM_RENOVACAO=1     token não expira → nada a fazer
+Sai com código 1 em qualquer outro caso (token inválido, renovação sem efeito, erro de API).
 """
 import datetime
 import os
@@ -20,76 +22,91 @@ import sys
 
 import requests
 
-APP_ID    = os.environ.get("META_APP_ID", "").strip()
-APP_SECRET= os.environ.get("META_APP_SECRET", "").strip()
-IG_TOKEN  = os.environ.get("INSTAGRAM_ACCESS_TOKEN", "").strip()
+GRAPH = "https://graph.facebook.com"
+# A renovação só conta se der pelo menos isso de prazo a mais que o token atual.
+GANHO_MINIMO_S = 24 * 3600
 
-if not all([APP_ID, APP_SECRET, IG_TOKEN]):
-    print("✗ Env vars obrigatórias: META_APP_ID, META_APP_SECRET, INSTAGRAM_ACCESS_TOKEN")
-    sys.exit(1)
 
-# ─── Inspeciona token atual ───────────────────────────────────────────────────
+def _fmt(ts: int) -> str:
+    if not ts:
+        return "não expira"
+    dt = datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc)
+    dias = (dt - datetime.datetime.now(tz=datetime.timezone.utc)).days
+    return f"{dt:%Y-%m-%d} ({dias} dias)"
 
-print("Verificando token atual...")
-r_debug = requests.get(
-    "https://graph.facebook.com/debug_token",
-    params={
-        "input_token":  IG_TOKEN,
-        "access_token": f"{APP_ID}|{APP_SECRET}",
-    },
-    timeout=10,
-)
-if r_debug.ok:
-    data = r_debug.json().get("data", {})
-    is_valid   = data.get("is_valid", False)
-    expires_at = data.get("expires_at", 0)
-    if expires_at:
-        dt_exp  = datetime.datetime.fromtimestamp(expires_at, tz=datetime.timezone.utc)
-        days_left = (dt_exp - datetime.datetime.now(tz=datetime.timezone.utc)).days
-        print(f"  Token válido: {is_valid}  |  Expira em: {days_left} dias ({dt_exp.strftime('%Y-%m-%d')})")
-    else:
-        print(f"  Token válido: {is_valid}  |  Sem data de expiração (token de página?)")
-else:
-    print(f"  ⚠ Não foi possível inspecionar token: {r_debug.status_code}")
 
-# ─── Renova token ─────────────────────────────────────────────────────────────
+def avaliar_renovacao(exp_atual: int, exp_novo: int) -> tuple[bool, str]:
+    """(ok, mensagem). expires_at = 0 significa token que não expira."""
+    if exp_novo == 0:
+        return True, "novo token não expira"
+    if exp_atual == 0:
+        return False, "o token atual não expira e o novo expira: mantendo o atual"
+    if exp_novo - exp_atual < GANHO_MINIMO_S:
+        return False, (f"a renovação NÃO estendeu o prazo (atual {_fmt(exp_atual)}, novo {_fmt(exp_novo)}). "
+                       "Gere um token de Página no Graph API Explorer (não expira) e salve em INSTAGRAM_ACCESS_TOKEN.")
+    return True, f"prazo estendido de {_fmt(exp_atual)} para {_fmt(exp_novo)}"
 
-print("Renovando token (fb_exchange_token)...")
-r = requests.get(
-    "https://graph.facebook.com/oauth/access_token",
-    params={
-        "grant_type":       "fb_exchange_token",
-        "client_id":        APP_ID,
-        "client_secret":    APP_SECRET,
-        "fb_exchange_token": IG_TOKEN,
-    },
-    timeout=10,
-)
 
-if not r.ok:
-    print(f"✗ Erro ao renovar token: {r.status_code} {r.text}")
-    sys.exit(1)
+def debug_token(token: str, app_token: str) -> dict:
+    r = requests.get(f"{GRAPH}/debug_token", params={"input_token": token, "access_token": app_token}, timeout=15)
+    r.raise_for_status()
+    return r.json().get("data", {})
 
-new_token = r.json().get("access_token", "").strip()
-if not new_token:
-    print(f"✗ Resposta inesperada da API: {r.text}")
-    sys.exit(1)
 
-# Confirma data de expiração do novo token
-r_debug2 = requests.get(
-    "https://graph.facebook.com/debug_token",
-    params={
-        "input_token":  new_token,
-        "access_token": f"{APP_ID}|{APP_SECRET}",
-    },
-    timeout=10,
-)
-if r_debug2.ok:
-    data2 = r_debug2.json().get("data", {})
-    exp2  = data2.get("expires_at", 0)
-    if exp2:
-        dt2 = datetime.datetime.fromtimestamp(exp2, tz=datetime.timezone.utc)
-        print(f"  ✓ Novo token válido até: {dt2.strftime('%Y-%m-%d')} (+{(dt2 - datetime.datetime.now(tz=datetime.timezone.utc)).days} dias)")
+def main() -> int:
+    app_id = os.environ.get("META_APP_ID", "").strip()
+    app_secret = os.environ.get("META_APP_SECRET", "").strip()
+    token = os.environ.get("INSTAGRAM_ACCESS_TOKEN", "").strip()
+    if not all([app_id, app_secret, token]):
+        print("✗ Env vars obrigatórias: META_APP_ID, META_APP_SECRET, INSTAGRAM_ACCESS_TOKEN")
+        return 1
+    app_token = f"{app_id}|{app_secret}"
 
-# Imprime na última linha para captura no workflow
-print(f"NEW_TOKEN={new_token}")
+    print("Verificando token atual...")
+    try:
+        atual = debug_token(token, app_token)
+    except requests.RequestException as exc:
+        print(f"✗ Não foi possível inspecionar o token: {exc}")
+        return 1
+    if not atual.get("is_valid"):
+        msg = (atual.get("error") or {}).get("message", "token inválido")
+        print(f"✗ Token atual inválido: {msg}. Gere um token de Página no Graph API Explorer.")
+        return 1
+    exp_atual = int(atual.get("expires_at") or 0)
+    print(f"  Token válido · expira: {_fmt(exp_atual)}")
+
+    if exp_atual == 0:
+        print("  ✓ Token não expira (token de Página) — nada a renovar.")
+        print("SEM_RENOVACAO=1")
+        return 0
+
+    print("Tentando renovar (fb_exchange_token)...")
+    r = requests.get(f"{GRAPH}/oauth/access_token", params={
+        "grant_type": "fb_exchange_token", "client_id": app_id,
+        "client_secret": app_secret, "fb_exchange_token": token,
+    }, timeout=15)
+    if not r.ok:
+        print(f"✗ Erro ao renovar token: HTTP {r.status_code}")
+        return 1
+    novo = (r.json().get("access_token") or "").strip()
+    if not novo:
+        print("✗ Resposta da API sem access_token")
+        return 1
+
+    try:
+        exp_novo = int(debug_token(novo, app_token).get("expires_at") or 0)
+    except requests.RequestException as exc:
+        print(f"✗ Não foi possível inspecionar o novo token: {exc}")
+        return 1
+
+    ok, msg = avaliar_renovacao(exp_atual, exp_novo)
+    if not ok:
+        print(f"✗ {msg}")
+        return 1
+    print(f"  ✓ {msg}")
+    print(f"NEW_TOKEN={novo}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

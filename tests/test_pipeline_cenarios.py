@@ -107,7 +107,7 @@ class TestHistoricoDeChuva(_Base):
         self.assertAlmostEqual(c["chuva_solo_48h"], round(8.0 * pen, 1), places=1)
         self.assertAlmostEqual(c["acumulo_ef"], ef_esperado(chuva, pen, c["meia_vida_h"]), delta=0.11)
         self.assertGreaterEqual(c["ultima_chuva_h"], 6.0)
-        self.assertLess(c["ultima_chuva_h"], 7.0)
+        self.assertLessEqual(c["ultima_chuva_h"], 7.0)  # arredonda p/ 7.0 nos últimos min da hora
         self.assertTextoCoerente(r)
 
     def test_chuva_de_anteontem_decai_mas_fica_fora_de_ontem_e_hoje(self):
@@ -231,7 +231,7 @@ class TestUltimaChuva(_Base):
     def test_chuva_medivel_conta(self):
         c = self.sim(chuva_passada={1: 0.1, 2: 0.4}).condicoes
         self.assertGreaterEqual(c["ultima_chuva_h"], 2.0)
-        self.assertLess(c["ultima_chuva_h"], 3.0)
+        self.assertLessEqual(c["ultima_chuva_h"], 3.0)  # idem
 
 
 class TestFalhasDeApi(_Base):

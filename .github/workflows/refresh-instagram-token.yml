@@ -1,9 +1,11 @@
 name: Renovar Token Instagram
 
 on:
-  # Roda no dia 1 de cada mês às 10h UTC — token dura 60 dias, renovação mensal é segura
+  # Toda segunda às 10h UTC. Era mensal, mas o schedule nativo do GitHub atrasa ou descarta
+  # ticks; semanal dá várias chances antes de o token vencer. Com token de Página (não expira),
+  # o script só confere a validade e sai.
   schedule:
-    - cron: "0 10 1 * *"
+    - cron: "0 10 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -26,28 +28,51 @@ jobs:
       - name: Instalar dependências
         run: pip install requests
 
-      - name: Renovar token
+      - name: Verificar e renovar token
+        id: renovar
         env:
           META_APP_ID:             ${{ secrets.META_APP_ID }}
           META_APP_SECRET:         ${{ secrets.META_APP_SECRET }}
           INSTAGRAM_ACCESS_TOKEN:  ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
         run: |
-          # Executa o script e captura o novo token da última linha (NEW_TOKEN=...)
-          python scripts/refresh_instagram_token.py | tee /tmp/refresh_output.txt
+          set -o pipefail
+          # O script falha (exit 1) se o token for inválido ou se a renovação não estender o prazo.
+          python scripts/refresh_instagram_token.py | tee /tmp/refresh_output.txt | grep -v "^NEW_TOKEN="
+          if grep -q "^SEM_RENOVACAO=1" /tmp/refresh_output.txt; then
+            echo "atualizar=0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           grep "^NEW_TOKEN=" /tmp/refresh_output.txt | sed 's/^NEW_TOKEN=//' > /tmp/new_token.txt
           if [ ! -s /tmp/new_token.txt ]; then
             echo "✗ Novo token não encontrado na saída do script"
             exit 1
           fi
-          echo "✓ Novo token capturado"
+          echo "::add-mask::$(cat /tmp/new_token.txt)"
+          echo "atualizar=1" >> "$GITHUB_OUTPUT"
 
       - name: Atualizar secret INSTAGRAM_ACCESS_TOKEN no GitHub
+        if: steps.renovar.outputs.atualizar == '1'
         env:
           GH_TOKEN: ${{ secrets.GH_DISPATCH_TOKEN }}
         run: |
           gh secret set INSTAGRAM_ACCESS_TOKEN < /tmp/new_token.txt
-          echo "✅ Secret INSTAGRAM_ACCESS_TOKEN atualizado com sucesso!"
+          echo "✅ Secret INSTAGRAM_ACCESS_TOKEN atualizado"
 
-      - name: Limpar arquivo temporário
+      - name: Limpar arquivos temporários
         if: always()
         run: rm -f /tmp/new_token.txt /tmp/refresh_output.txt
+
+      # Substitui o antigo alerta pelo Telegram (removido): e-mail para os admins.
+      - name: Avisar admins por e-mail
+        if: failure()
+        env:
+          SUPABASE_URL:         https://eydlkvrjopffyqpdstzh.supabase.co
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SEND_EMAIL_SECRET:    ${{ secrets.SEND_EMAIL_SECRET }}
+        run: |
+          python scripts/alerta_admin.py \
+            --assunto "Token do Instagram precisa de atenção" \
+            --mensagem "A verificação/renovação automática do token do Instagram falhou.
+          Sem token válido, os posts do Instagram (Stories, Dica e Reels) param.
+          Solução definitiva: gerar um token de Página no Graph API Explorer (não expira) e salvar no secret INSTAGRAM_ACCESS_TOKEN." \
+            --link "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"

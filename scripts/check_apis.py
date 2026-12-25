@@ -40,8 +40,12 @@ ALERTA_COTA_PCT = 80
 _SEGREDOS = (
     "OPENWEATHER_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY", "GEMINI_API_KEY",
     "GROQ_API_KEY", "SUPABASE_SERVICE_KEY", "WEATHERAPI_KEY", "WINDY_API_KEY",
-    "RESEND_API_KEY", "GH_DISPATCH_TOKEN",
+    "RESEND_API_KEY", "GH_DISPATCH_TOKEN", "INSTAGRAM_ACCESS_TOKEN", "META_APP_SECRET",
 )
+
+# Token do Instagram: 🟡 abaixo de 21 dias para expirar, 🔴 abaixo de 7 (ou já inválido).
+TOKEN_IG_AVISO_DIAS = 21
+TOKEN_IG_FALHA_DIAS = 7
 
 _ssl_ctx = ssl.create_default_context()
 results: list[dict] = []
@@ -577,6 +581,62 @@ def check_supabase():
         add("Supabase REST", "🔴", sc, ms, _falha_generica(sc, err), False, n)
 
 
+def resultado_token_instagram(nome, data: dict, agora: datetime, ms=0, n=1):
+    """Status do token a partir do `data` do debug_token da Meta.
+
+    expires_at = 0 → token que não expira (token de Página). data_access_expires_at é o
+    prazo de acesso a dados (90 dias, renovado quando o token é usado); só gera aviso.
+    Em 26/10/2026 o token expirou sem ninguém ver: a renovação mensal não estendia o
+    prazo e o alerta ia para o Telegram, que já tinha sido removido."""
+    if not data.get("is_valid"):
+        msg = (data.get("error") or {}).get("message") or "token inválido"
+        add(nome, "🔴", 200, ms, f"Token **inválido**: {msg} — gerar de novo no Graph API Explorer", False, n)
+        return
+
+    def dias_ate(ts):
+        return (datetime.fromtimestamp(ts, tz=timezone.utc) - agora).total_seconds() / 86400
+
+    exp = int(data.get("expires_at") or 0)
+    acesso = int(data.get("data_access_expires_at") or 0)
+    extra = ""
+    if acesso:
+        d_acesso = dias_ate(acesso)
+        extra = f" · acesso a dados até {datetime.fromtimestamp(acesso, tz=timezone.utc):%d/%m/%Y}"
+        if d_acesso < TOKEN_IG_FALHA_DIAS:
+            avisos.append(f"Acesso a dados do token do Instagram vence em {d_acesso:.0f} dia(s)")
+
+    if exp == 0:
+        add(nome, "🟢", 200, ms, f"Token válido · **não expira**{extra}", True, n)
+        return
+
+    dias = dias_ate(exp)
+    quando = f"{datetime.fromtimestamp(exp, tz=timezone.utc):%d/%m/%Y}"
+    detalhe = f"Expira em **{dias:.0f} dia(s)** ({quando}){extra}"
+    if dias < TOKEN_IG_FALHA_DIAS:
+        add(nome, "🔴", 200, ms, f"{detalhe} — trocar por token de Página (não expira)", False, n)
+    elif dias < TOKEN_IG_AVISO_DIAS:
+        add(nome, "🟡", 200, ms, f"{detalhe} — trocar por token de Página (não expira)", True, n)
+        avisos.append(f"Token do Instagram expira em {dias:.0f} dia(s) ({quando})")
+    else:
+        add(nome, "🟢", 200, ms, detalhe, True, n)
+
+
+def check_instagram_token():
+    nome = "Instagram (token)"
+    tok = os.getenv("INSTAGRAM_ACCESS_TOKEN", "")
+    app_id = os.getenv("META_APP_ID", "")
+    app_secret = os.getenv("META_APP_SECRET", "")
+    if not (tok and app_id and app_secret):
+        add(nome, "⚠️", "—", 0, "INSTAGRAM_ACCESS_TOKEN, META_APP_ID ou META_APP_SECRET ausente nos secrets", False)
+        return
+    q = urllib.parse.urlencode({"input_token": tok, "access_token": f"{app_id}|{app_secret}"})
+    sc, body, ms, err, n = req(f"https://graph.facebook.com/debug_token?{q}")
+    if sc == 200 and isinstance(body, dict) and isinstance(body.get("data"), dict):
+        resultado_token_instagram(nome, body["data"], datetime.now(timezone.utc), ms, n)
+    else:
+        add(nome, "🔴", sc, ms, f"debug_token falhou: {_falha_generica(sc, err)}", False, n)
+
+
 def check_github():
     tok = os.getenv("GH_DISPATCH_TOKEN", "")
     if not tok:
@@ -655,6 +715,7 @@ def main() -> int:
     check_weatherapi()
     check_supabase()
     check_github()
+    check_instagram_token()
 
     painel, fail = montar_painel(agora_txt)
     caminho = os.getenv("GITHUB_STEP_SUMMARY")

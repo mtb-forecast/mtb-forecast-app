@@ -125,6 +125,11 @@ def buscar_noticia_pendente() -> dict | None:
     if noticia.get("reels_postado_em"):
         print(f"[Reels Clima Extremo] Notícia #{noticia['id']} já virou Reels — nada a fazer")
         return None
+    # Notícia sem conteúdo ("não há alerta hoje", sem bullets/fontes) não vira Reels.
+    # post_noticia_externa.py já deixa de gravar esse caso; isto cobre as linhas antigas.
+    if not noticia.get("bullets") or not noticia.get("fontes"):
+        print(f"[Reels Clima Extremo] Notícia #{noticia['id']} sem conteúdo (sem bullets/fontes) — nada a postar")
+        return None
     return noticia
 
 
