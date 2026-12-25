@@ -48,8 +48,9 @@ Histórico de chuva divergia da realidade. Causa raiz tripla, confirmada em log 
   `past_hours=6&forecast_hours=1&models=icon_seamless` (7 entradas). Com `forecast_days=0`, a API
   ignorava o parâmetro e devolvia cerca de 390h. Até 24/12/2026 o overlay nunca casava com o
   histórico, porque o histórico parava ontem 23h. Corrige lag de 4–6h do ERA5
-  para chuva convectiva recente. Overlay: para cada hora nos últimos 6h, aplica
-  `precips[idx] = max(era5_val, nowcast_val)`. Resultado cacheado em
+  para chuva convectiva recente. Overlay com concordância (25/12/2026, `_combinar_hora_recente`):
+  para cada hora nas últimas 6h, se os dois modelos têm ≥ 0.2 mm, vale o maior; se discordam,
+  vale o menor, que não vira "última chuva". Resultado cacheado em
   `_CACHE_OM_NOWCAST_RAW` por `local_key`. **Nunca modificar `precips` in-place**
   — fazer `precips = list(precips)` (cópia) antes do overlay para não corromper o
   cache ERA5 global.
@@ -408,7 +409,12 @@ Bugs que os cenários pegaram e que não podem voltar:
 ## Nowcast bridge — regras de implementação (jun/2026)
 
 - **3ª chamada batch OM**: `past_hours=6&forecast_hours=1&models=icon_seamless` — corrige lag ERA5 de 4–6h
-- **Overlay take-max**: `precips[idx] = max(era5_val, nowcast_val)` — nunca substituir, sempre pegar o maior
+- **Overlay com concordância (25/12/2026, `_combinar_hora_recente`)**: nas últimas 6h, uma hora só conta
+  como chuva se o OM e o ICON tiverem ≥ 0.2 mm. Se concordam, vale o maior (pega a pancada que um assimilou
+  antes). Se discordam, vale o menor. Antes era take-max puro, e 0.4 mm de garoa do OM sob céu limpo
+  (Reserva Natural Park, 25/12, ICON 0.0) virava "última chuva há 2h". Chuva real que os dois perderem
+  entra pelo detector de lag do `day_summary`. Na resposta real de 24/12 (Pindamonhangaba), a pancada
+  continua sendo pega: das 14h às 17h os dois viram chuva, +14.9 mm. Sem ICON (falha), fica o OM.
 - **NUNCA modificar o array do cache ERA5 in-place** — sempre `precips = list(precips)` antes do overlay
 - Cache separado `_CACHE_OM_NOWCAST_RAW` por `local_key` — independente do cache ERA5
 - Validado em 23/06/2026: capturou +14.3mm de chuva convectiva que o ERA5 ainda não tinha assimilado
