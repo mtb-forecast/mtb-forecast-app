@@ -1,13 +1,13 @@
 # Generated from requirements.txt — pin exact versions to enable pip cache in CI
 # Regenerate: pip install -r requirements.txt && pip freeze > requirements-lock.txt (keep only relevant packages)
 annotated-types==0.7.0
-anyio==4.13.0
-certifi==2026.5.20
+anyio==4.14.2
+certifi==2026.11.20
 colorama==0.4.6
 deprecation==2.1.0
 h11==0.16.0
-h2==4.3.0
-hpack==4.1.0
+h2==4.4.1
+hpack==4.2.0
 httpcore==1.0.9
 httpx==0.28.1
 hyperframe==6.1.0
