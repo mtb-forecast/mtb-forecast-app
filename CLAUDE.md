@@ -383,6 +383,15 @@ Bugs que os cenários pegaram e que não podem voltar:
 - **Tempestade no dia futuro.** Rajada ≥ 50 km/h no dia → card do dia em MELHOR ESPERAR, mesmo limiar
   de `_aplicar_override_vento_futuro`. Antes, hoje dava ESPERAR por causa de amanhã e o card de
   amanhã dava "Veja os alertas".
+- **Chuva prevista passa pela mata.** Ela só vira acúmulo no solo multiplicada por
+  `chuva_penetracao`, como a chuva passada (invariante 2). Vale para `aderencia_futura`,
+  `acumulo_ate`, `ef_pos_chuva` dos cards D+N e `estimar_horas_para_grip`. `rain`/`pico_3h` seguem
+  crus, porque são sinais do tempo, não do solo. O fator vai em `condicoes.dados_json.chuva_penetracao`
+  (string JSON). O app aplica esse fator na régua de solo (`recalcularSolo` → `chuvaPenetracao()` em
+  `components/condicao/helpers.ts`, com 1 quando o dado falta). Antes, em mata fechada, 4 mm
+  previstos davam BAIXA, e os mesmos 4 mm já caídos davam BOA.
+- **Relato de lama → MELHOR ESPERAR** (`ajustar_por_observacoes`). O relato põe a aderência em BAIXA, e
+  BAIXA sozinha já dá ESPERAR no modelo. Antes, o teto de +2 deixava "Veja os alertas" num dia seco.
 
 ## Nowcast bridge — regras de implementação (jun/2026)
 

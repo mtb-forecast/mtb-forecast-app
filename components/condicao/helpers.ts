@@ -23,6 +23,19 @@ export function aderSev(s: string | null | undefined): number {
   return ({ 'SECO': 0, 'GRIP PERFEITO': 1, 'BOA ADERÊNCIA - ÚMIDO': 2, 'BAIXA ADERÊNCIA': 3 } as Record<string, number>)[s ?? ''] ?? 0
 }
 
+// Fração da chuva que chega ao solo sob a mata (condicoes.dados_json.chuva_penetracao).
+// A chuva prevista dos blocos é chuva de céu; o acumulo_ef é chuva de solo. Somar as duas
+// cruas inflava o prazo até o grip em mata fechada (CLAUDE.md, invariante 2).
+// Sem o dado (report antigo), 1 = comportamento anterior.
+export function chuvaPenetracao(condicao: Pick<Condicao, 'dados_json'>): number {
+  let d: unknown = condicao.dados_json
+  if (typeof d === 'string') {
+    try { d = JSON.parse(d) } catch { return 1 }
+  }
+  const v = (d as { chuva_penetracao?: unknown } | null)?.chuva_penetracao
+  return typeof v === 'number' && v > 0 && v <= 1 ? v : 1
+}
+
 // Drift do acúmulo efetivo desde gerado_em — nunca exibir condicoes.acumulo_ef bruto (CLAUDE.md).
 export function recalcularSolo(condicao: Condicao) {
   const agora    = new Date()
@@ -34,6 +47,7 @@ export function recalcularSolo(condicao: Condicao) {
   const meiaVida    = condicao.meia_vida_h ?? 24
   const acumuloBase = condicao.acumulo_ef ?? 0
   const GRIP_THRESHOLD = condicao.grip_threshold_ef ?? 3.0
+  const penetracao = chuvaPenetracao(condicao)
 
   const acumuloAgora = acumuloBase * Math.pow(0.5, driftHoras / meiaVida)
   const trilhaSecaEmAgora = acumuloAgora > GRIP_THRESHOLD
@@ -54,7 +68,7 @@ export function recalcularSolo(condicao: Condicao) {
 
     const h        = (horaBloco.getTime() - agora.getTime()) / 3600000
     const accStart = prevAcc * Math.pow(0.5, (h - prevH) / meiaVida)
-    const accAfter = accStart + bloco.rain_mm
+    const accAfter = accStart + bloco.rain_mm * penetracao
 
     if (bloco.rain_mm > 0.5) {
       lastRainEndH      = h + 6

@@ -9,7 +9,10 @@ Bugs que estes cenários pegaram (25/12/2026):
   - OWM fora: a chuva que já caiu hoje entrava como previsão (OM começa às 00h);
   - OM histórico fora: KeyError derrubava a trilha (condição ficava velha);
   - tempestade amanhã: card do dia mais leve que o veredicto de hoje;
-  - chuva da tarde de D+2 sumia (OWM tem 48h e o meio dia era usado como dia inteiro).
+  - chuva da tarde de D+2 sumia (OWM tem 48h e o meio dia era usado como dia inteiro);
+  - relato de lama punha a aderência em BAIXA, mas o veredicto ficava em "Veja os alertas";
+  - chuva PREVISTA entrava no solo sem a interceptação da mata (invariante 2): em mata
+    fechada, 4 mm previstos davam BAIXA e os mesmos 4 mm já caídos davam BOA.
 
 Rodar:  python -m unittest discover -s tests -v
 """
@@ -217,6 +220,59 @@ class TestPrevisao(_Base):
         self.assertAlmostEqual(c["fds_d1_rajada"], 36.0, places=1)
         self.assertAlmostEqual(c["alerta_rajada_kmh"], 33.0, places=1)
         self.assertTrue(0 <= c["pop_24h"] <= 100)
+
+
+class TestChuvaPrevistaNaMata(_Base):
+    def test_chuva_prevista_passa_pela_mata_como_a_chuva_passada(self):
+        pen = coef_bioma(Cenario(exposicao="fechada"))["chuva_penetracao"]
+        self.assertLess(pen, 0.9)
+        for mm in (2.0, 4.0, 6.0, 10.0):
+            passada = self.sim(chuva_passada={1: mm}).condicoes
+            futura = self.sim(chuva_futura={8: mm}).condicoes
+            # a mesma chuva, ainda por cair, não pode deixar o solo pior do que já caída
+            self.assertLessEqual(ADER_SEV[futura["aderencia_futura_status"]],
+                                 ADER_SEV[passada["aderencia_status"]], mm)
+
+    def test_fator_da_mata_vai_para_o_app(self):
+        import json
+        c = self.sim(chuva_futura={8: 4.0}).condicoes
+        dados = json.loads(c["dados_json"])
+        self.assertAlmostEqual(dados["chuva_penetracao"],
+                               coef_bioma(Cenario())["chuva_penetracao"], places=3)
+
+    def test_card_de_amanha_usa_a_chuva_que_chega_ao_solo(self):
+        h0 = datetime.now(BRT).replace(minute=0, second=0, microsecond=0)
+        k = int(((h0.replace(hour=10) + timedelta(days=1)) - h0).total_seconds() // 3600)
+        f = self.sim(chuva_futura={k: 6.0}, exposicao="fechada").condicoes
+        a = self.sim(chuva_futura={k: 6.0}, exposicao="aberta").condicoes
+        self.assertEqual(f["fds_d1_rain"], a["fds_d1_rain"])        # chuva do céu igual
+        self.assertLessEqual(sev_v(f["fds_d1_veredicto"]), sev_v(a["fds_d1_veredicto"]) + 1)
+
+
+class TestRelatosDeRider(_Base):
+    def _obs(self, *conds):
+        agora = datetime.now(BRT)
+        return [{"condicao_encontrada": c, "veredicto_sistema": "DROP LIBERADO",
+                 "created_at": (agora - timedelta(hours=2)).isoformat()} for c in conds]
+
+    def test_relato_de_lama_em_dia_seco_manda_esperar(self):
+        r = self.sim(observacoes=self._obs("lama"))
+        c = r.condicoes
+        self.assertEqual(c["aderencia_status"], "BAIXA ADERÊNCIA")
+        self.assertEqual(c["veredicto"], "MELHOR ESPERAR")
+        self.assertIn("lama", (c["motivo_veredicto"] or "").lower())
+        self.assertTextoCoerente(r)
+
+    def test_relato_de_baixa_aderencia_nunca_deixa_liberado_limpo(self):
+        c = self.sim(observacoes=self._obs("baixa")).condicoes
+        self.assertEqual(c["aderencia_status"], "BAIXA ADERÊNCIA")
+        self.assertNotEqual(c["veredicto"], "DROP LIBERADO")
+
+    def test_relato_bom_nao_muda_nada(self):
+        base = self.sim().condicoes
+        c = self.sim(observacoes=self._obs("seco", "grip")).condicoes
+        self.assertEqual((c["veredicto"], c["aderencia_status"]),
+                         (base["veredicto"], base["aderencia_status"]))
 
 
 class TestCondicoesEspeciais(_Base):

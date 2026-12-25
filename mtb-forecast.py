@@ -2523,6 +2523,9 @@ def gravar_supabase(trilha_name: str, resultado: dict):
                 "bioma":      resultado.get("bioma"),
                 "trail_type": resultado.get("trail_type"),
                 "exposicao":  resultado.get("exposicao_raw"),
+                # Fração da chuva que chega ao solo: o app aplica na chuva prevista dos
+                # blocos (recalcularSolo), igual a estimar_horas_para_grip.
+                "chuva_penetracao": resultado.get("chuva_penetracao"),
             }),
             "historico_atualizado_em": resultado.get("historico_atualizado_em"),
         }).encode("utf-8")
@@ -2911,6 +2914,10 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
         + [(h["dt"], h["precip"]) for h in hourly_om if h["dt"] > _ultimo_dt_oc]
     )
 
+    # Chuva prevista vira acumulo_ef só depois da interceptação da mata, como a chuva passada
+    # (invariante 2). rain/pico_3h seguem crus: são sinais do tempo, não do solo.
+    pen_chuva = chuva_penetracao_blend
+
     def acumulo_ate(alvo: date) -> float:
         # FIX #8: aplicar decaimento exponencial sobre acumulo_ef até o dia alvo
         # Sem isso, D+2 e D+3 superestimavam umidade residual pois ignoravam secagem
@@ -2924,7 +2931,7 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
             mm for dt, mm in serie_chuva_prevista
             if datetime.fromtimestamp(dt, tz=BRT).strftime("%Y-%m-%d") < alvo_str
         )
-        return round(ef_decaido + chuva_prevista, 1)
+        return round(ef_decaido + chuva_prevista * pen_chuva, 1)
 
     def resumo_12h_oc() -> dict:
         h12      = hourly_oc[:12]
@@ -2989,7 +2996,7 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
         for i, bloco in enumerate(blocos[1:], start=1):
             h = i * 6.0
             acc_start = prev_acc * (0.5 ** ((h - prev_h) / meia_vida_h))
-            acc_after = acc_start + bloco["rain_mm"]
+            acc_after = acc_start + bloco["rain_mm"] * pen_chuva
             if bloco["rain_mm"] > 0.5:
                 last_rain_end_h = h + 6
                 peak_at_last_rain_end = acc_after * (0.5 ** (6 / meia_vida_h))
@@ -3032,7 +3039,7 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
                 pior = {"status": adh["status"], "emoji": adh["emoji"],
                         "cor": adh["cor"], "label": label, "score": adh["score"],
                         "rain_mm": rain_bloco}
-            chuva_anterior += rain_bloco
+            chuva_anterior += rain_bloco * pen_chuva
         if pior is None or _ordem.get(pior["status"], 0) <= _ordem.get(aderencia["status"], 0):
             pior = {"status": aderencia["status"], "emoji": aderencia["emoji"],
                     "cor": aderencia["cor"], "label": "24h", "score": aderencia["score"],
@@ -3086,7 +3093,7 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
         # Para dias futuros, o veredicto representa a condição APÓS a chuva do dia cair.
         # Sem isso, D+1 com 17mm aparece como DROP LIBERADO porque o solo "começa seco"
         # e a chuva do dia não entra em acumulo_ef — só aparecia no D+2.
-        ef_pos_chuva = round(acumulo_ate_val + r, 1)
+        ef_pos_chuva = round(acumulo_ate_val + r * pen_chuva, 1)
         ader = calcular_aderencia(r, trail, ef_pos_chuva, p3, mes, enso)
         # Rajada do dia sobrepõe o rajada_max_kmh "agora" do trail — sem isso, o
         # veredicto de D+1/D+2/D+3 avaliaria vento com a rajada atual, não a do dia futuro.
@@ -3226,6 +3233,7 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
         "bioma":          trail.get("bioma", "Desconhecido"),
         "trail_type":     trail.get("trail_type", "natural"),
         "exposicao_raw":  trail.get("exposicao", "aberta"),
+        "chuva_penetracao": chuva_penetracao_blend,
         "rajada_max_kmh":   rajada_max_kmh,
         "desnivel_m":     trail.get("desnivel_m"),
         "extensao_km":    trail.get("extensao_km"),
@@ -3361,7 +3369,8 @@ def ajustar_por_observacoes(resultado: dict, trail: dict) -> dict:
     Pós-processador isolado: não toca em veredicto().
     Consulta observacoes_trilha das últimas 24h e ajusta o veredicto
     se riders reportaram condições piores que o previsto.
-    Máximo de +2 no risco para não sobrescrever a física.
+    Máximo de +2 no risco para não sobrescrever a física. Exceção: relato de lama
+    leva a MELHOR ESPERAR, coerente com a aderência BAIXA que ele impõe.
     """
     trilha_id = trail.get("supabase_id")
     if not trilha_id or not SUPABASE_KEY:
@@ -3406,6 +3415,11 @@ def ajustar_por_observacoes(resultado: dict, trail: dict) -> dict:
         vered = resultado.get("veredicto", {})
         risco_atual = vered.get("risco", 0)
         novo_risco  = risco_atual + delta
+        if "lama" in condicoes_negativas:
+            # Lama relatada põe a aderência em BAIXA, e no modelo BAIXA sozinha já dá
+            # MELHOR ESPERAR (peso aderencia_baixa >= limiar). Com o teto de +2, um
+            # dia seco ficava em "Veja os alertas" com a trilha relatada como lama.
+            novo_risco = max(novo_risco, 3)
 
         if novo_risco >= 3 and vered.get("texto") != "MELHOR ESPERAR":
             vered["texto"]  = "MELHOR ESPERAR"
