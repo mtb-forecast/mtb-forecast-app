@@ -3396,15 +3396,15 @@ def _resumo_secagem_local(r: dict) -> str:
                 f"em janelas de 3h nas próximas horas — verifique as condições antes de sair.",
                 "#d97706", "#fffbeb"
             )
-        return "Não choveu nas últimas 48h. Solo seco e estável — condição ideal para pedalar.", "#16a34a", "#f0fdf4"
+        return "Não choveu ontem nem hoje. Solo seco e estável — condição ideal para pedalar.", "#16a34a", "#f0fdf4"
 
     reducao_pct = round((1 - efetivo / bruto) * 100) if bruto > 0 else 0
     if reducao_pct >= 70:
-        parte_chuva = f"Choveu {bruto}mm nas últimas 48h, mas a maior parte já escoou — impacto real no solo é de apenas {efetivo}mm"
+        parte_chuva = f"Choveu {bruto}mm entre ontem e hoje, mas a maior parte já escoou — impacto real no solo é de apenas {efetivo}mm"
     elif reducao_pct >= 40:
-        parte_chuva = f"Choveu {bruto}mm nas últimas 48h. Com a secagem natural, o impacto efetivo no solo é de {efetivo}mm"
+        parte_chuva = f"Choveu {bruto}mm entre ontem e hoje. Com a secagem natural, o impacto efetivo no solo é de {efetivo}mm"
     else:
-        parte_chuva = f"Choveu {bruto}mm nas últimas 48h e boa parte ainda está retida no solo — cerca de {efetivo}mm"
+        parte_chuva = f"Choveu {bruto}mm entre ontem e hoje e boa parte ainda está retida no solo — cerca de {efetivo}mm"
 
     if ult_h is None:     parte_tempo = ""
     elif ult_h < 3:       parte_tempo = f", e a chuva parou há menos de {max(1,round(ult_h))}h"
@@ -3669,7 +3669,7 @@ def _build_narrativa_prompt(r: dict) -> str:
         return f"{vt} · {rn}mm"
 
     return f"""Você é especialista em trilhas de mountain bike DH e Enduro no Brasil.
-Escreva uma análise (3 a 5 frases) em português do Brasil contando a história completa das condições desta trilha: o que aconteceu nas últimas 48h, como está o solo agora e o que esperar nos próximos dias.
+Escreva uma análise (3 a 5 frases) em português do Brasil contando a história completa das condições desta trilha: o que aconteceu ontem e hoje, como está o solo agora e o que esperar nos próximos dias.
 
 REGRA CRÍTICA: seja 100% consistente com os dados abaixo — eles são a verdade absoluta.
 NUNCA contradiga o veredicto. NUNCA sugira condição melhor do que o veredicto indica.
@@ -3678,7 +3678,7 @@ Se pico previsto (próximas 48h) >= 3mm: mencione que chuva está chegando e ori
 
 Trilha: {trail_name}{f" · bioma {bioma}" if bioma else ""}
 
-PASSADO — últimas 48h:
+PASSADO — ontem e hoje (desde ontem 00h até agora):
 - Chuva acumulada (precipitação total captada): {bruto}mm
 - Umidade retida no solo agora (após dossel + tempo): {efetivo}mm
 - Última chuva: {ult_h_str}
@@ -3711,12 +3711,12 @@ pra pedalar — NÃO como um relatório técnico. Evite jargão de hidrologia/so
   rider a entender a situação. Só o vocabulário técnico deve ser evitado.
 
 Estilo obrigatório — escreva como o exemplo abaixo, direto e com os números:
-"Choveu 31.4mm nas últimas 48h, mas a maior parte já escoou — no solo mesmo ainda tem
+"Choveu 31.4mm entre ontem e hoje, mas a maior parte já escoou — no solo mesmo ainda tem
 uns 6.3mm de umidade, e a última chuva foi há 9h. Esse solo seca rápido. Tá com boa
 aderência — pode ir sem medo."
 
 Regras:
-- Frase 1: chuva bruta das últimas 48h + contraste com o que realmente ficou no solo
+- Frase 1: chuva bruta de ontem e hoje + contraste com o que realmente ficou no solo
   (acumulo_ef, sem chamar de "acúmulo efetivo") + tempo desde última chuva
 - Frase 2: como esse solo/mata se comporta (seca rápido ou demora), em linguagem natural
 - Frase 3: estado atual da aderência + recomendação direta coerente com o veredicto

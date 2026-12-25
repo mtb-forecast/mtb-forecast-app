@@ -255,7 +255,7 @@ export default function MapaPage() {
         const ultima = ultimaChuvaTexto(condicao!.ultima_chuva_h)
         if (ultima) chips.push(chip(CHIP_NEUTRO, 'relogio', ultima))
         const c48 = condicao!.chuva_solo_48h
-        if (c48 != null && c48 >= 1) chips.push(chip(CHIP_CHUVA, 'chuva', `${Math.round(c48)}mm nas últimas 48h`))
+        if (c48 != null && c48 >= 1) chips.push(chip(CHIP_CHUVA, 'chuva', `${Math.round(c48)}mm de chuva ontem e hoje`))
       }
 
       const popupContent = cardPopup({

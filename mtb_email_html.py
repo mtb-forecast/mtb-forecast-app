@@ -14,7 +14,7 @@ exibição do app (24/12/2026), pra o e-mail nunca divergir da tela:
   - vento/rajada em km/h.
 
 Agentes de IA (Muse, Duet…) leem este e-mail: a parte em texto puro tem uma ficha
-por trilha com rótulos FIXOS ("Status:", "Solo agora:", "Chuva últimas 48h:"…).
+por trilha com rótulos FIXOS ("Status:", "Solo agora:", "Chuva de ontem e hoje:"…).
 Não renomear rótulos sem necessidade — prompts de usuários dependem deles.
 
 Uso:
@@ -441,7 +441,7 @@ def _gerar_texto(apelido: str, fichas: list, data_hora: str) -> str:
             f"Status: {f['rotulo'].upper()}",
             f"Solo agora: {f['solo']}",
             f"Solo bom: {f['prazo']}",
-            f"Chuva últimas 48h: {_fmt_mm(f['chuva48']) if f['chuva48'] is not None else 'sem dado'}",
+            f"Chuva de ontem e hoje: {_fmt_mm(f['chuva48']) if f['chuva48'] is not None else 'sem dado'}",
             f"Última chuva: {f['ultima']}",
             f"Chuva prevista 24h: {_fmt_mm(f['chuva24'])} ({blocos})",
             f"Rajada máxima prevista 24h: {str(f['rajada24']) + ' km/h' if f['rajada24'] else 'sem dado'}",
@@ -522,7 +522,7 @@ def _card(f: dict) -> str:
     tiles = "".join([
         _tile("Solo", f["solo"], sub_solo),
         _tile("Última chuva", f["ultima"].replace("há ", "")),
-        _tile("Chuva 48h", chuva48),
+        _tile("Chuva ontem e hoje", chuva48),
         _tile("Prevista 24h", _fmt_mm(f["chuva24"]), f"rajada {f['rajada24']} km/h" if f["rajada24"] else "",
               "#2563EB" if f["chuva24"] >= _CHUVA_MIN_MM else ""),
     ])
