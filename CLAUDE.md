@@ -17,6 +17,16 @@ Histórico de chuva divergia da realidade. Causa raiz tripla, confirmada em log 
   `/data/3.0/onecall/day_summary` hoje+ontem (detector de lag).
   Regra: se `ow_chuva_solo_mm > om_chuva_solo_48h_mm + 1.0mm` → lag detectado → soma a diferença ao
   efetivo com peso 0.9 (conservador, protege o rider de falso "solo seco").
+- **O `day_summary` de HOJE inclui a previsão do resto do dia (25/12/2026)**. O One Call devolve o
+  dia inteiro, e as horas que ainda não passaram vêm da previsão. `chuva_prevista_resto_de_hoje()`
+  desconta a chuva prevista do agora até 24h, pelo One Call ou, sem ele, pelo Open-Meteo, antes do
+  detector de lag, do `chuva_bruta_mm` e do `chuva-timing`. Ontem é dia fechado e não muda. O
+  WeatherAPI (`hoje_fonte="weatherapi"`) fica como veio. Caso: Reserva Natural Park, 25/12 às 15h50,
+  com céu limpo. O OWM deu "hoje=6.2mm" por causa da chuva prevista para 17h–22h. O efeito foi lag
+  falso, solo úmido e o texto "choveu 6.3mm". Provavelmente parte dos "lags" de 11/06 e 24/12 era isso.
+- **"Última chuva" só a partir de 0.2 mm/h** (`_CHUVA_MIN_ULTIMA_MM`, resolução de pluviômetro).
+  0.1 mm é traço de modelo: garoa de previsão curta virava "choveu há 1h" sob céu limpo. O acúmulo
+  continua somando tudo.
 - **`chuva_penetracao` (interceptação de dossel, via `_lookup_bioma`) DEVE ser aplicado a
   TODAS as fontes antes de qualquer comparação/max()**. Comparar chuva crua de uma
   fonte com chuva interceptada de outra infla o histórico em mata fechada.
@@ -390,6 +400,8 @@ Bugs que os cenários pegaram e que não podem voltar:
   (string JSON). O app aplica esse fator na régua de solo (`recalcularSolo` → `chuvaPenetracao()` em
   `components/condicao/helpers.ts`, com 1 quando o dado falta). Antes, em mata fechada, 4 mm
   previstos davam BAIXA, e os mesmos 4 mm já caídos davam BOA.
+- **"Hoje" do OWM sem a previsão do resto do dia** e **"última chuva" ≥ 0.2 mm**. Ver a seção do
+  histórico de chuva. O simulador monta o `day_summary` como a API real, com observado + previsto.
 - **Relato de lama → MELHOR ESPERAR** (`ajustar_por_observacoes`). O relato põe a aderência em BAIXA, e
   BAIXA sozinha já dá ESPERAR no modelo. Antes, o teto de +2 deixava "Veja os alertas" num dia seco.
 
