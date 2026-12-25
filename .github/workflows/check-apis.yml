@@ -1,12 +1,10 @@
 name: Verificar APIs
 
-# A cada 6h. Disparo principal: cron-job.org chamando workflow_dispatch (o schedule nativo do
-# GitHub atrasa/descarta ticks — o das 06h de 24/12/2026 rodou às 12:59). O schedule abaixo
-# fica como fallback até o cron-job.org estar confirmado; depois pode sair (ver
-# project_github_actions_cron_instabilidade na memória do usuário).
+# A cada 6h (00h, 06h, 12h e 18h BRT), disparado só pelo cron-job.org via workflow_dispatch.
+# O schedule nativo do GitHub foi removido em 25/12/2026: atrasava ou descartava os ticks (o das
+# 06h de 24/12 rodou às 12:59; o das 00h de 25/12 não apareceu). Mudou o horário? Ajuste no
+# cron-job.org.
 on:
-  schedule:
-    - cron: "0 3,9,15,21 * * *"  # 00h, 06h, 12h e 18h BRT (UTC-3)
   workflow_dispatch:
 
 permissions:
