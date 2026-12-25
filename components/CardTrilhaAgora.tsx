@@ -5,11 +5,14 @@ import {
 import { selecionarVeredicto, veredictoComAlerta } from '@/lib/veredicto'
 import { statusTrilhaLabel } from '@/lib/statusTrilha'
 import { formatLocalidade } from '@/lib/geocoding'
+import { CHUVA_RECENTE_MIN_MM, formatarChuvaRecente } from '@/lib/chuvaRecente'
 
 // Card de condição atual de uma trilha (status, nome, solo, chuva 24h, curvas de nível
 // no fundo). Usado no carrossel "Suas trilhas agora" do Feed e, via GridTrilhasAgora,
 // em /favoritas, /trilhas e /mantenedores/[id] — mesmo visual e mesma regra de cor/ordem
-// em todos. Sem hooks: serve a server e client.
+// em todos. Sem hooks: serve a server e client. A chuva desde o último report
+// (`chuvaRecente`) vem de fora, de useChuvaRecente (lib/chuvaRecente.ts): só um chip de
+// aviso, não muda status, cor nem ordem.
 
 export type Tom = 'verde' | 'amarelo' | 'vermelho' | 'cinza'
 export type SoloChave = 'seco' | 'umido' | 'escorregadio'
@@ -156,8 +159,10 @@ const CHIP: React.CSSProperties = {
 
 export const CARD_ALTURA = 168
 
-export function CardTrilhaAgora({ card: l, style, semSeta, className, dicaSemDados, href }: {
+export function CardTrilhaAgora({ card: l, style, semSeta, className, dicaSemDados, href, chuvaRecente }: {
   card: CardTrilha
+  // mm de chuva depois do último report (useChuvaRecente); aviso a partir de CHUVA_RECENTE_MIN_MM
+  chuvaRecente?: number | null
   style?: React.CSSProperties
   // Texto no rodapé quando a trilha não tem condição (cinza), ex.: chamar pra favoritar
   dicaSemDados?: string
@@ -168,6 +173,9 @@ export function CardTrilhaAgora({ card: l, style, semSeta, className, dicaSemDad
   href?: string
 }) {
   const SoloIcon = l.aviso ? IconAlertTriangle : l.solo ? SOLO_ICON[l.solo.chave] : null
+  // Sem aviso em trilha sem monitoramento (cinza) ou fechada: não há report a contradizer
+  const recente = chuvaRecente != null && chuvaRecente >= CHUVA_RECENTE_MIN_MM
+    && l.tom !== 'cinza' && l.status !== 'Trilha fechada' ? chuvaRecente : null
   return (
     <Link href={href ?? `/trilhas/${l.id}`} className={`sta-card sta-topo${className ? ' ' + className : ''}`} style={{
       ...CARD_BASE, textDecoration: 'none',
@@ -216,12 +224,21 @@ export function CardTrilhaAgora({ card: l, style, semSeta, className, dicaSemDad
           {dicaSemDados}
         </span>
       )}
-      {(l.solo || l.aviso || l.chuva24 !== null) && (
+      {(l.solo || l.aviso || recente !== null || l.chuva24 !== null) && (
         <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 5, marginTop: 12 }}>
           {(l.solo || l.aviso) && (
             <span style={{ ...CHIP, background: '#F2F3EE', color: '#4A5045' }}>
               {SoloIcon && <SoloIcon size={13} style={{ flexShrink: 0 }} />}
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.aviso ?? l.solo?.texto}</span>
+            </span>
+          )}
+          {recente !== null && (
+            <span
+              style={{ ...CHIP, background: 'rgba(245,158,11,.14)', color: '#B45309' }}
+              title="Choveu depois do último report: o solo pode estar mais úmido do que o status indica"
+            >
+              <IconDroplet size={13} style={{ flexShrink: 0 }} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>+{formatarChuvaRecente(recente)}mm desde o report</span>
             </span>
           )}
           {l.chuva24 !== null && (

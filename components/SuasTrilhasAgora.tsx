@@ -3,8 +3,9 @@ import { IconChevronRight } from '@tabler/icons-react'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
 import { condicoesArray } from '@/lib/display'
-import CarrosselTrilho from './CarrosselTrilho'
-import { CardTrilhaAgora, CardTrilhaEstilos, CARD_BASE, CARD_ALTURA, resumirTrilha, ordenarCards } from './CardTrilhaAgora'
+import TrilhoSuasTrilhas from './TrilhoSuasTrilhas'
+import { CardTrilhaEstilos, CARD_BASE, CARD_ALTURA, resumirTrilha, ordenarCards } from './CardTrilhaAgora'
+import type { PontoChuva } from '@/lib/chuvaRecente'
 
 // Bloco fixo no topo do Feed: condição atual das trilhas favoritas num carrossel
 // horizontal de cards (scroll-snap nativo; no desktop, setas via CarrosselTrilho),
@@ -29,7 +30,7 @@ export default async function SuasTrilhasAgora({ favTrilhaIds }: { favTrilhaIds:
   const sb = await createSupabaseServerClient()
   const { data } = await sb.from('trilhas')
     .select(`
-      id, name, regiao, exposicao,
+      id, name, lat, lon, regiao, exposicao,
       localidades(cidade, estado, localidade),
       condicoes(
         veredicto, veredicto_12h, aderencia_status,
@@ -58,6 +59,15 @@ export default async function SuasTrilhasAgora({ favTrilhaIds }: { favTrilhaIds:
   const visiveis = linhas.slice(0, MAX_CARDS)
   const sobra = linhas.length - visiveis.length
 
+  // Para o aviso de chuva desde o último report (consultado no navegador, em lote)
+  const visiveisIds = new Set(visiveis.map(l => l.id))
+  const pontos: PontoChuva[] = trilhas.flatMap(t => {
+    const gerado = condicoesArray(t.condicoes)[0]?.gerado_em
+    return visiveisIds.has(t.id) && gerado && t.lat != null && t.lon != null
+      ? [{ id: t.id, lat: Number(t.lat), lon: Number(t.lon), geradoEm: gerado }]
+      : []
+  })
+
   return (
     <section style={{ marginBottom: 20 }}>
       <CardTrilhaEstilos />
@@ -70,25 +80,7 @@ export default async function SuasTrilhasAgora({ favTrilhaIds }: { favTrilhaIds:
           </Link>
         )}
       </div>
-      <CarrosselTrilho style={{
-        display: 'flex', gap: 10, overflowX: 'auto', scrollSnapType: 'x mandatory',
-        scrollbarWidth: 'none', padding: '2px 2px 10px', margin: '0 -2px',
-        WebkitOverflowScrolling: 'touch',
-      }}>
-        {visiveis.map(l => (
-          <CardTrilhaAgora key={l.id} card={l} style={{ flex: `0 0 ${LARGURA}px`, scrollSnapAlign: 'start' }} />
-        ))}
-        {sobra > 0 && (
-          <Link href="/favoritas" className="sta-card" style={{
-            ...CARD_BASE, flex: '0 0 112px', scrollSnapAlign: 'start', textDecoration: 'none',
-            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-            gap: 4, minHeight: CARD_ALTURA, background: '#F8F9F5', color: '#6d745f',
-          }}>
-            <span style={{ fontFamily: 'var(--font-barlow-condensed)', fontSize: 30, fontWeight: 600, lineHeight: 1 }}>+{sobra}</span>
-            <span style={{ fontSize: 10, fontFamily: 'var(--font-dm-mono)', letterSpacing: '.9px', textTransform: 'uppercase' }}>ver todas</span>
-          </Link>
-        )}
-      </CarrosselTrilho>
+      <TrilhoSuasTrilhas cards={visiveis} pontos={pontos} sobra={sobra} largura={LARGURA} />
     </section>
   )
 }

@@ -42,7 +42,7 @@ export default async function FavoritasPage() {
     const { data } = await sb
       .from('trilhas')
       .select(`
-        id, name, bioma, trail_type, regiao, exposicao,
+        id, name, lat, lon, bioma, trail_type, regiao, exposicao,
         localidades(cidade, estado, localidade),
         mantenedor:mantenedores(id,nome,nome_primario,nome_secundario,cor_primaria,cor_secundaria,logo_url,site_url),
         condicoes(
