@@ -697,6 +697,10 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
 - **A cada 6h:** só o cron-job.org (`workflow_dispatch`). O schedule nativo foi removido em
   25/12/2026 porque atrasava ou descartava os ticks.
 - Segredos nunca vão para o painel (`_mascarar`).
+- **E-mail de status em toda rodada (25/12/2026)**: o passo `if: always()` manda aos admins o
+  `resumo_status()` (assunto 🟢 tudo ok / 🟡 N avisos / 🔴 N falhas; falhas e avisos detalhados, 🟢 só pelo
+  nome) via `alerta_admin.py --de-arquivo`. Pedido do usuário: quer saber como estão os serviços mesmo sem
+  falha. Se o script quebrar antes do painel, sai um e-mail 🔴 "o check não rodou".
 - **Token do Instagram** (`check_instagram_token`, 25/12/2026): `debug_token` com o app token. 🟡 a menos de
   21 dias da expiração, 🔴 a menos de 7 ou token inválido, 🟢 se não expira (token de Página).
 
