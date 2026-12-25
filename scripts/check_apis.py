@@ -694,6 +694,40 @@ def montar_painel(agora_txt: str) -> tuple[str, int]:
     return "\n".join(lines), fail
 
 
+def _plural(n: int, um: str, varios: str) -> str:
+    return f"{n} {um if n == 1 else varios}"
+
+
+def resumo_status(agora_txt: str) -> dict:
+    """Relatório de toda rodada para o e-mail dos admins (texto puro, segredos mascarados).
+
+    Assunto com o pior estado; corpo com falhas e avisos detalhados e os 🟢 só pelo nome."""
+    def limpo(t):
+        return _mascarar(t).replace("**", "").replace("`", "")
+
+    verm = [r for r in results if r["emoji"] == "🔴"]
+    amar = [r for r in results if r["emoji"] == "🟡"]
+    verd = [r for r in results if r["emoji"] == "🟢"]
+    extras = [limpo(a) for a in avisos]
+
+    if verm:
+        icone, assunto = "🔴", f"Verificar APIs: {_plural(len(verm), 'falha', 'falhas')}"
+    elif amar or extras:
+        icone, assunto = "🟡", f"Verificar APIs: {_plural(len(amar) + len(extras), 'aviso', 'avisos')}"
+    else:
+        icone, assunto = "🟢", "Verificar APIs: tudo ok"
+
+    blocos = [f"Rodada de {agora_txt}."]
+    if verm:
+        blocos.append("🔴 Falhas:\n" + "\n".join(f"- {r['name']}: {limpo(r['detail'])}" for r in verm))
+    if amar or extras:
+        linhas = [f"- {r['name']}: {limpo(r['detail'])}" for r in amar] + [f"- {a}" for a in extras]
+        blocos.append("🟡 Avisos:\n" + "\n".join(linhas))
+    if verd:
+        blocos.append(f"🟢 Funcionando ({len(verd)}): " + ", ".join(r["name"] for r in verd))
+    return {"icone": icone, "assunto": f"{icone} {assunto}", "mensagem": "\n\n".join(blocos)}
+
+
 def main() -> int:
     results.clear()
     avisos.clear()
@@ -729,6 +763,11 @@ def main() -> int:
     for r in results:
         if r["emoji"] == "🔴":
             print(f"::error title={r['name']}::{_mascarar(r['detail'])}")
+    # Relatório para o e-mail dos admins, enviado pelo workflow em toda rodada
+    arq_relatorio = os.getenv("RELATORIO_ARQUIVO")
+    if arq_relatorio:
+        with open(arq_relatorio, "w", encoding="utf-8") as f:
+            json.dump(resumo_status(agora_txt), f, ensure_ascii=False)
     return 1 if fail else 0
 
 

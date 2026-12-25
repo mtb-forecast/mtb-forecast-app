@@ -243,3 +243,33 @@ class TestTokenInstagram(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestResumoStatus(Base):
+    def test_falha_vai_no_assunto_e_detalhada(self):
+        ca.add("OpenWeather One Call 3.0", "🔴", 429, 10, "**Cota esgotada** (`HTTP 429`)", False)
+        ca.add("Groq", "🟡", 200, 10, "nome legado", True)
+        ca.add("Supabase", "🟢", 200, 10, "ok", True)
+        r = ca.resumo_status("25/12/2026 18:00 BRT")
+        self.assertEqual(r["assunto"], "🔴 Verificar APIs: 1 falha")
+        self.assertIn("- OpenWeather One Call 3.0: Cota esgotada (HTTP 429)", r["mensagem"])
+        self.assertIn("- Groq: nome legado", r["mensagem"])
+        self.assertIn("🟢 Funcionando (1): Supabase", r["mensagem"])
+
+    def test_tudo_verde_tambem_gera_email(self):
+        ca.add("Supabase", "🟢", 200, 10, "ok", True)
+        ca.add("Resend", "🟢", 200, 10, "ok", True)
+        r = ca.resumo_status("25/12/2026 18:00 BRT")
+        self.assertEqual((r["icone"], r["assunto"]), ("🟢", "🟢 Verificar APIs: tudo ok"))
+        self.assertNotIn("Falhas", r["mensagem"])
+
+    def test_aviso_extra_conta_como_amarelo(self):
+        ca.add("Instagram token", "🟢", 200, 10, "ok", True)
+        ca.avisos.append("Instagram: acesso a dados vence em 3 dias")
+        r = ca.resumo_status("x")
+        self.assertEqual(r["assunto"], "🟡 Verificar APIs: 1 aviso")
+
+    def test_nao_vaza_segredo(self):
+        with mock.patch.dict(os.environ, {"GROQ_API_KEY": "gsk_segredo_123456"}):
+            ca.add("Groq", "🔴", 401, 10, "falhou com gsk_segredo_123456", False)
+            self.assertNotIn("gsk_segredo_123456", ca.resumo_status("x")["mensagem"])

@@ -8,6 +8,7 @@ e-mail fica no código ou nos secrets (o repositório é público).
 
 Uso:
   python scripts/alerta_admin.py --assunto "..." --mensagem "..." [--link URL]
+  python scripts/alerta_admin.py --de-arquivo relatorio.json [--link URL]
 
 Env vars: SUPABASE_URL, SUPABASE_SERVICE_KEY, SEND_EMAIL_SECRET.
 Sai com código 1 se não conseguir enviar (o passo do workflow fica vermelho).
@@ -39,24 +40,34 @@ def emails_admins(sb_url: str, sb_key: str) -> list[str]:
     return sorted({r["email"].strip() for r in rows if (r.get("email") or "").strip()})
 
 
-def montar_email(assunto: str, mensagem: str, link: str | None) -> dict:
+def montar_email(assunto: str, mensagem: str, link: str | None, icone: str = "⚠️") -> dict:
     paragrafos = "".join(f"<p style='margin:0 0 12px'>{html.escape(p)}</p>" for p in mensagem.split("\n") if p.strip())
     botao = (f"<p style='margin:20px 0 0'><a href='{html.escape(link, quote=True)}' "
              "style='background:#1e2e1a;color:#fff;padding:10px 18px;border-radius:8px;"
              "text-decoration:none;font-weight:700'>Ver detalhes</a></p>") if link else ""
     corpo = (f"<div style='font-family:Arial,sans-serif;font-size:15px;color:#1f2418;max-width:560px'>"
-             f"<h2 style='margin:0 0 16px;font-size:18px'>⚠️ {html.escape(assunto)}</h2>{paragrafos}{botao}"
-             f"<p style='margin:24px 0 0;font-size:12px;color:#6b7066'>Alerta automático do MTB Forecaster</p></div>")
+             f"<h2 style='margin:0 0 16px;font-size:18px'>{html.escape(icone + ' ' if icone and not assunto.startswith(icone) else '')}{html.escape(assunto)}</h2>{paragrafos}{botao}"
+             f"<p style='margin:24px 0 0;font-size:12px;color:#6b7066'>Aviso automático do MTB Forecaster</p></div>")
     texto = f"{assunto}\n\n{mensagem}" + (f"\n\nDetalhes: {link}" if link else "")
     return {"subject": f"[MTB Forecaster] {assunto}", "html": corpo, "text": texto}
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--assunto", required=True)
-    ap.add_argument("--mensagem", required=True)
+    ap.add_argument("--assunto")
+    ap.add_argument("--mensagem")
     ap.add_argument("--link")
+    ap.add_argument("--de-arquivo", help="JSON com assunto, mensagem e icone (opcional)")
     args = ap.parse_args(argv)
+    icone = "⚠️"
+    if args.de_arquivo:
+        with open(args.de_arquivo, encoding="utf-8") as f:
+            dados = json.load(f)
+        args.assunto = args.assunto or dados.get("assunto")
+        args.mensagem = args.mensagem or dados.get("mensagem")
+        icone = dados.get("icone", icone)
+    if not (args.assunto and args.mensagem):
+        ap.error("informe --assunto e --mensagem, ou --de-arquivo")
 
     sb_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     sb_key = os.getenv("SUPABASE_SERVICE_KEY", "")
@@ -74,7 +85,7 @@ def main(argv=None) -> int:
         print("✗ Nenhum admin com e-mail em profiles")
         return 1
 
-    email = montar_email(args.assunto, args.mensagem, args.link)
+    email = montar_email(args.assunto, args.mensagem, args.link, icone)
     try:
         _req(f"{APP_URL}/api/send-email", method="POST", data={"to": destinos, **email},
              headers={"Authorization": f"Bearer {segredo}", "Content-Type": "application/json"})
@@ -84,7 +95,7 @@ def main(argv=None) -> int:
     except urllib.error.URLError as exc:
         print(f"✗ Falha ao enviar: {exc}")
         return 1
-    print(f"✓ Alerta enviado para {len(destinos)} admin(s)")
+    print(f"✓ E-mail enviado para {len(destinos)} admin(s)")
     return 0
 
 

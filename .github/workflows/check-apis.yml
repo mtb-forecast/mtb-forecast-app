@@ -46,4 +46,23 @@ jobs:
           python-version: '3.12'
 
       - name: Verificar APIs e gerar painel
+        env:
+          RELATORIO_ARQUIVO: ${{ runner.temp }}/relatorio_apis.json
         run: python scripts/check_apis.py
+
+      # Toda rodada manda o status dos serviços aos admins (🟢/🟡/🔴 no assunto), passe ou falhe
+      - name: E-mail de status aos admins
+        if: always()
+        env:
+          SEND_EMAIL_SECRET: ${{ secrets.SEND_EMAIL_SECRET }}
+          ARQ: ${{ runner.temp }}/relatorio_apis.json
+          LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -s "$ARQ" ]; then
+            python scripts/alerta_admin.py --de-arquivo "$ARQ" --link "$LINK"
+          else
+            python scripts/alerta_admin.py \
+              --assunto "🔴 Verificar APIs: o check não rodou" \
+              --mensagem "O script terminou com erro antes de montar o painel. Veja o log." \
+              --link "$LINK"
+          fi
