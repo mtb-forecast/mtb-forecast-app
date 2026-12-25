@@ -4,7 +4,7 @@ Plataforma completa de monitoramento climático para **trilhas MTB (DH, Enduro, 
 
 Composta por dois sistemas integrados:
 
-- **Web App** — Next.js 14 App Router com autenticação (e-mail + Google OAuth via `@supabase/ssr`), favoritos, avaliações de riders, integração Strava, cadastro manual de trilhas e pump tracks, notificações por Telegram, compartilhamento por WhatsApp e PWA
+- **Web App** — Next.js 14 App Router com autenticação (e-mail + Google OAuth via `@supabase/ssr`), favoritos, avaliações de riders, integração Strava, cadastro manual de trilhas e pump tracks, compartilhamento por WhatsApp e PWA
 - **Agente Python** — executa via GitHub Actions com schedule diferenciado por dia da semana (Seg–Qui: 7h · Sex/Sáb: 7h, 13h e 21h · Dom: 7h e 13h BRT), coleta dados de 2 fontes meteorológicas em batch, modela condição do solo com 15+ tabelas de configuração no Supabase e grava resultados no banco. Pump tracks processam apenas previsão (sem modelo de solo)
 
 ---
@@ -26,7 +26,6 @@ Composta por dois sistemas integrados:
 - [Web App — Componentes](#web-app--componentes)
 - [PWA — Progressive Web App](#pwa--progressive-web-app)
 - [Integração Strava](#integração-strava)
-- [Integração Telegram](#integração-telegram)
 - [Banco de dados — Supabase](#banco-de-dados--supabase)
 - [Agente Python — Pipeline completo](#agente-python--pipeline-completo)
 - [Modelo de solo e aderência](#modelo-de-solo-e-aderência)
@@ -103,7 +102,7 @@ Composta por dois sistemas integrados:
 │  /pump-track/[id]         Detalhe pump track: previsão + fotos + reviews  │
 │  /mapa                    Mapa Leaflet: pins trilhas + pins roxo "P" pump │
 │  /t/[id]                  Preview público (sem login) para WhatsApp       │
-│  /perfil                  Dados pessoais + foto de perfil + Telegram      │
+│  /perfil                  Dados pessoais + foto de perfil                 │
 │  /perfil/strava           Gerenciamento de segmentos Strava               │
 │  /planos                  Planos de assinatura (Stripe)                   │
 │  /admin                   Aprovações de trilhas + sugestões Strava        │
@@ -118,7 +117,7 @@ Composta por dois sistemas integrados:
 
 **Rotas públicas** (sem autenticação):
 ```
-/login · /cadastro · /auth/callback · /t/ · /api/telegram/ · /planos
+/login · /cadastro · /auth/callback · /t/ · /planos
 /manifest.json · /sw.js · /icons/ · /mantenedores/
 ```
 
@@ -176,13 +175,11 @@ Implementado com `Suspense` boundary para suportar `useSearchParams()`.
 | Telefone / WhatsApp | máscara `+55 (XX) XXXXX-XXXX`, mínimo 10 dígitos |
 | Região | select com 27 estados + DF (`ESTADOS_BRASIL`) |
 
-**Campo opcional:** Telegram (prefixo `@` automático)
-
 **Steps internos:**
 1. `validate()` — retorna objeto `Errors` com todos os campos inválidos
 2. Botão desabilitado (`opacity: 0.5`) até formulário válido após primeiro submit
-3. `supabase.auth.signUp({ email, password, options: { data: { nome, apelido, regiao, telegram_username } } })`
-4. `supabase.from('profiles').upsert({ id, email, nome, apelido, telefone, telegram_username, regiao, is_admin: false })`
+3. `supabase.auth.signUp({ email, password, options: { data: { nome, apelido, regiao } } })`
+4. `supabase.from('profiles').upsert({ id, email, nome, apelido, telefone, regiao, is_admin: false })`
 5. `localStorage.setItem('show-pwa-prompt', 'true')` — aciona prompt de instalação PWA
 6. Redireciona para `/login` após 3 segundos
 
@@ -282,7 +279,7 @@ Página acessível **sem autenticação** para compartilhamento via WhatsApp.
 
 Formulário de edição de dados pessoais com 3 estados de salvamento (`idle` / `success` / `error`). Formulário único inline (sem bottom sheets).
 
-**Campos editáveis:** nome, apelido, e-mail (read-only), telefone (máscara), checkbox WhatsApp, Telegram (prefixo `@` automático), região.
+**Campos editáveis:** nome, apelido, e-mail (read-only), telefone (máscara), checkbox WhatsApp, região.
 
 **Seção "Trilhas que cadastrei":** busca `trilhas_pendentes` do usuário com badges de 3 estados: `pendente` / `aprovada` / `rejeitada` (com `motivo_rejeicao` inline).
 
@@ -290,8 +287,6 @@ Formulário de edição de dados pessoais com 3 estados de salvamento (`idle` / 
 - **Receber emails** — ativa/desativa todos os emails (`receber_email`)
 - **Trilhas favoritas** — inclui condição das trilhas favoritadas (`email_trilhas_favoritas`)
 - **Trilhas do Strava** — inclui condição dos segmentos Strava (`email_trilhas_strava`)
-
-**Seção Telegram:** exibe status de conexão (`telegram_ativo`). Instruções para ativar notificações via bot.
 
 **Seção Strava:**
 - Se `trilhasPessoais.length > 0`: link para `/perfil/strava` + botão "Desconectar Strava"
@@ -486,38 +481,6 @@ GET /api/strava/callback?code=...
 | `polyline` | `s.map.summary_polyline` |
 | `solo_type`, `exposicao`, `trail_type`, `bioma` | configurado pelo rider na UI |
 | `regiao` | derivado de `s.state` |
-
----
-
-## Integração Telegram
-
-O agente Python envia notificações personalizadas por Telegram após cada processamento.
-
-### Fluxo de ativação
-
-1. Rider acessa o bot pelo link fornecido no `/perfil` e envia `/start`
-2. Bot salva `telegram_chat_id` em `profiles` e ativa `telegram_ativo = true`
-3. A cada execução do agente, notificações são enviadas via `Bot API → sendMessage`
-
-### Endpoint `/start` no agente
-
-O webhook `POST /telegram/webhook` captura a mensagem `/start`, lê o `chat_id` do payload e faz:
-```python
-supabase.from('profiles').update({ 'telegram_chat_id': chat_id, 'telegram_ativo': True })
-```
-
-### Conteúdo das notificações
-
-Para cada usuário com `telegram_ativo = true`:
-- Trilhas favoritadas com veredicto atual
-- Condições críticas destacadas (MELHOR ESPERAR)
-- Texto em Markdown com `parse_mode: "Markdown"`
-
-### Variável de ambiente necessária
-
-```env
-TELEGRAM_BOT_TOKEN=seu_token_aqui
-```
 
 ---
 
@@ -788,7 +751,6 @@ GitHub Actions (schedule + workflow_dispatch)
         ▼
 10. Notificações personalizadas
     Email: profiles com receber_email = true
-    Telegram: profiles com telegram_ativo = true
         │
         ▼
 11. Log e artefato
@@ -904,7 +866,6 @@ env:
   SUPABASE_SERVICE_KEY:      ${{ secrets.SUPABASE_SERVICE_KEY }}
   SUPABASE_URL:              https://[projeto].supabase.co
   SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-  TELEGRAM_BOT_TOKEN:        ${{ secrets.TELEGRAM_BOT_TOKEN }}
 ```
 
 ---
@@ -1150,7 +1111,6 @@ ZigZag - Campos do Jordao - SP;-22.768683;-45.614767;preto;fechada;1630;natural;
 | [Supabase](https://supabase.com) | Banco de dados + Auth (e-mail + Google OAuth) + Storage | Sim |
 | [Strava API v3](https://developers.strava.com) | OAuth + segmentos favoritos starred | Sim |
 | [Nominatim (OpenStreetMap)](https://nominatim.openstreetmap.org) | Geocodificação reversa na aprovação de trilhas | Não |
-| [Telegram Bot API](https://core.telegram.org/bots/api) | Notificações personalizadas por chat_id | Sim |
 | [Stripe](https://stripe.com) | Planos de assinatura | Sim |
 | [Pollinations.ai (Flux)](https://pollinations.ai) | Geração de backgrounds para cards Instagram — 5 prompts fixos por categoria climática, cacheados em `instagram-bg` | Não |
 | [Meta Graph API v21.0](https://developers.facebook.com/docs/graph-api) | Publicação no Instagram Feed e Stories via `/{user_id}/media` + `/media_publish` | Sim |

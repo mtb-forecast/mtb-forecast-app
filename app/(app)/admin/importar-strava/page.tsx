@@ -6,6 +6,7 @@ import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { supabase, getClientUser } from '@/lib/supabase'
 import { geocodeLatLon } from '@/lib/geocoding'
+import { acharPossivelDuplicata, type TrilhaParaComparar } from '@/lib/stravaDuplicata'
 
 const TrailMap = dynamic(() => import('@/components/TrailMap'), { ssr: false })
 
@@ -64,6 +65,8 @@ function ImportarStravaContent() {
   const [importError, setImportError] = useState<Record<number, string>>({})
   // IDs cujo detalhe já foi tentado buscar (para exibir placeholder "sem mapa")
   const [enriched, setEnriched] = useState<Set<number>>(new Set())
+  // Trilhas já cadastradas, para avisar quando um segmento parece ser uma delas
+  const [trilhasExistentes, setTrilhasExistentes] = useState<TrilhaParaComparar[]>([])
 
   const erroParam = searchParams.get('erro')
 
@@ -144,17 +147,18 @@ function ImportarStravaContent() {
       const data: StravaSegment[] = await res.json()
       setHasToken(true)
 
-      // Filtrar segmentos já importados: verifica trilhas
+      // Esconde os segmentos já importados (mesmo strava_segment_id). As
+      // trilhas também servem para avisar quando um segmento parece ser uma
+      // trilha cadastrada à mão, sem strava_segment_id (lib/stravaDuplicata.ts).
       let disponiveis = data
       if (data.length > 0) {
-        const ids = data.map(s => s.strava_segment_id)
         const { data: existentes } = await supabase
           .from('trilhas')
-          .select('strava_segment_id')
-          .not('strava_segment_id', 'is', null)
-          .in('strava_segment_id', ids)
+          .select('id, name, lat, lon, extensao_km, strava_segment_id')
+        const trilhas = (existentes ?? []) as TrilhaParaComparar[]
+        setTrilhasExistentes(trilhas)
 
-        const usados = new Set((existentes ?? []).map((r: { strava_segment_id: number }) => r.strava_segment_id))
+        const usados = new Set(trilhas.map(t => t.strava_segment_id).filter(id => id != null))
         if (usados.size > 0) disponiveis = data.filter(s => !usados.has(s.strava_segment_id))
       }
 
@@ -218,6 +222,29 @@ function ImportarStravaContent() {
       // Remove o card da lista após importar com sucesso
       setSegments(prev => prev.filter(s => s.strava_segment_id !== seg.strava_segment_id))
     }
+  }
+
+  // Liga o segmento a uma trilha que já existe, em vez de criar outra.
+  async function vincularSegmento(seg: StravaSegment, trilhaId: string) {
+    setImportStatus(s => ({ ...s, [seg.strava_segment_id]: 'loading' }))
+    setImportError(e => ({ ...e, [seg.strava_segment_id]: '' }))
+
+    const res = await fetch('/api/admin/editar-trilha', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: trilhaId, strava_segment_id: seg.strava_segment_id }),
+    })
+
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}))
+      setImportStatus(s => ({ ...s, [seg.strava_segment_id]: 'error' }))
+      setImportError(e => ({ ...e, [seg.strava_segment_id]: body.error || `HTTP ${res.status}` }))
+      return
+    }
+    setTrilhasExistentes(prev => prev.map(t =>
+      t.id === trilhaId ? { ...t, strava_segment_id: seg.strava_segment_id } : t
+    ))
+    setSegments(prev => prev.filter(s => s.strava_segment_id !== seg.strava_segment_id))
   }
 
   if (loading) {
@@ -352,6 +379,9 @@ function ImportarStravaContent() {
                 const errMsg = importError[seg.strava_segment_id]
                 const isLoading = status === 'loading'
                 const tentouPolyline = enriched.has(seg.strava_segment_id)
+                const dup = acharPossivelDuplicata(seg, trilhasExistentes)
+                // Só dá para vincular se a trilha ainda não tem outro segmento
+                const podeVincular = dup != null && dup.trilha.strava_segment_id == null
 
                 return (
                   <div
@@ -396,9 +426,9 @@ function ImportarStravaContent() {
                           onClick={() => importarSegmento(seg)}
                           disabled={isLoading}
                           style={{
-                            background: isLoading ? 'rgba(0,0,0,.08)' : '#FC4C02',
-                            color: isLoading ? '#9AA093' : '#fff',
-                            border: 'none', borderRadius: 999,
+                            background: isLoading ? 'rgba(0,0,0,.08)' : dup ? '#FFFFFF' : '#FC4C02',
+                            color: isLoading ? '#9AA093' : dup ? '#9a3412' : '#fff',
+                            border: dup && !isLoading ? '1px solid #fdba74' : 'none', borderRadius: 999,
                             padding: '9px 20px', fontFamily: 'var(--font-barlow-condensed)',
                             fontWeight: 700, fontSize: 13, textTransform: 'uppercase', letterSpacing: '.5px',
                             cursor: isLoading ? 'not-allowed' : 'pointer',
@@ -413,9 +443,42 @@ function ImportarStravaContent() {
                               borderRadius: '50%', animation: 'spin 0.7s linear infinite',
                             }} />
                           )}
-                          {isLoading ? 'Importando...' : 'Importar'}
+                          {isLoading ? 'Salvando...' : dup ? 'Importar mesmo assim' : 'Importar'}
                         </button>
                       </div>
+
+                      {dup && (
+                        <div style={{
+                          background: '#fff7ed', border: '1px solid #fdba74', color: '#9a3412',
+                          borderRadius: 8, padding: '10px 14px', fontSize: 12, marginTop: 12,
+                          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                          gap: 12, flexWrap: 'wrap',
+                        }}>
+                          <span style={{ lineHeight: 1.45 }}>
+                            Parece já estar cadastrada: <strong>{dup.trilha.name}</strong>
+                            {' '}({dup.motivo === 'nome' ? 'mesmo nome' : 'mesmo lugar e extensão parecida'},
+                            {' '}a {Math.round(dup.distanciaM)} m
+                            {dup.trilha.extensao_km != null && `, ${dup.trilha.extensao_km} km`}).
+                            {!podeVincular && ' Essa trilha já tem outro segmento do Strava.'}
+                          </span>
+                          {podeVincular && (
+                            <button
+                              onClick={() => vincularSegmento(seg, dup.trilha.id)}
+                              disabled={isLoading}
+                              style={{
+                                background: isLoading ? 'rgba(0,0,0,.08)' : '#FC4C02',
+                                color: isLoading ? '#9AA093' : '#fff',
+                                border: 'none', borderRadius: 999, padding: '7px 16px',
+                                fontFamily: 'var(--font-barlow-condensed)', fontWeight: 700,
+                                fontSize: 12, textTransform: 'uppercase', letterSpacing: '.5px',
+                                cursor: isLoading ? 'not-allowed' : 'pointer', flexShrink: 0,
+                              }}
+                            >
+                              Vincular a esta trilha
+                            </button>
+                          )}
+                        </div>
+                      )}
 
                       {status === 'error' && (
                         <div style={{
@@ -423,7 +486,7 @@ function ImportarStravaContent() {
                           color: '#DC2626', borderRadius: 8,
                           padding: '10px 14px', fontSize: 12, marginTop: 12,
                         }}>
-                          Erro ao importar: {errMsg || 'Tente novamente.'}
+                          Erro ao salvar: {errMsg || 'Tente novamente.'}
                         </div>
                       )}
                     </div>
