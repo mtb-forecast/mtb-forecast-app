@@ -256,7 +256,7 @@ async function TrilhaPreviewContent({ id }: { id: string }) {
 
           <p style={{ textAlign: 'center', fontFamily: 'var(--font-dm-mono)', fontSize: 11, color: '#9AA093', marginTop: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, flexWrap: 'wrap' }}>
             <IconSun size={13} /> MTB Forecaster · condição de trilhas MTB e pump tracks
-            <IconClock size={13} /> previsão de hora em hora
+            <IconClock size={13} /> previsão atualizada a cada 4 horas
           </p>
         </div>
       </div>

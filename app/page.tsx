@@ -265,7 +265,7 @@ export default async function LandingPage() {
               </Link>
             </div>
             <p style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 12, color: '#8E9585', margin: '24px 0 0', lineHeight: 1.7 }}>
-              Previsão atualizada de hora em hora · Report por e-mail das suas trilhas
+              Previsão atualizada a cada 4 horas · Report por e-mail das suas trilhas
             </p>
           </div>
 

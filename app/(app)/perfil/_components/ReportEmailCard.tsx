@@ -79,7 +79,7 @@ export default function ReportEmailCard({ email, receberEmail, emailToggleSaving
         </div>
         <p style={{ fontSize: 11, color: T.dim, margin: '10px 0 0', lineHeight: 1.6 }}>
           Sai depois de cada rodada completa, que recalcula o solo, só com as trilhas que você monitora.
-          A previsão do tempo no app é atualizada de hora em hora.
+          A previsão do tempo no app é atualizada a cada 4 horas.
         </p>
       </div>
 

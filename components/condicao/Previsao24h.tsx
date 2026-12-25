@@ -34,11 +34,11 @@ export default function Previsao24h({ condicao }: { condicao: Condicao }) {
           const mins = Math.round((Date.now() - new Date(blocoTs).getTime()) / 60000)
           const label = mins < 2 ? 'agora mesmo' : mins < 60 ? `há ${mins} min` : `há ${Math.round(mins / 60)}h`
           return (
-            // O job horário (mtb-forecast-only.py) regrava estes blocos a cada hora.
-            <span title="A previsão do tempo é atualizada de hora em hora" style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 10, color: '#16A34A', display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
+            // O job de previsão (mtb-forecast-only.py) regrava estes blocos a cada 4 horas.
+            <span title="A previsão do tempo é atualizada a cada 4 horas" style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 10, color: '#16A34A', display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
               <span style={{ display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: '#22C55E', animation: 'cc-pulse 1.8s ease-in-out infinite' }} />
               {label}
-              <span style={{ color: '#9AA093' }}>· atualiza de hora em hora</span>
+              <span style={{ color: '#9AA093' }}>· atualiza a cada 4h</span>
             </span>
           )
         })()}
