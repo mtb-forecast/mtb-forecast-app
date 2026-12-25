@@ -78,6 +78,14 @@ OWM responde HTTP 429. Consumo medido no `api_usage_log` em 24/12/2026:
 - O retry antigo (`except URLError`) também repetia o 429 (`HTTPError` herda de `URLError`) e o
   logger registrava `chamadas=1`. Por isso o `api_usage_log` subconta as horas de falha. No Hourly,
   o 429 não é mais repetido e `chamadas` registra as requisições reais.
+- **Pipeline completo com cota esgotada (25/12/2026, `_owm_get` / `_OWM_COTA_ESGOTADA`)**: o 429
+  não é repetido e desliga o OWM no resto da execução. A previsão vem do Open-Meteo e a chuva
+  diária do WeatherAPI. Outros 4xx não são repetidos; timeout e 5xx têm até 3 tentativas. Antes,
+  cada 429 era tentado 3 vezes com espera, e as rodadas de 24/12 13h10 UTC e 25/12 00h05 UTC
+  levaram cerca de 15 min, contra ~5 min normais (144 consultas × 3). Testes em
+  `tests/test_pipeline_owm_cota.py`.
+- A cota parece **não zerar exatamente às 00h UTC**: em 24/12 o 429 continuou às 00h15 UTC e
+  sumiu às 01h15 UTC. Não agendar rodada com OWM logo depois da meia-noite UTC.
 OM: **3 chamadas batch** no pipeline completo (forecast + histórico ERA5 + nowcast ICON) e 1 no Hourly.
 Testes da janela do histórico: `tests/test_om_historico_janela.py`, com respostas reais gravadas em
 `tests/fixtures/om_historico_24dez2026.json`.
