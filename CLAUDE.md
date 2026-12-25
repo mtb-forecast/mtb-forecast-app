@@ -556,6 +556,15 @@ manualmente no app do Instagram.
   termina sem gravar nem postar, e o Reels também ignora a linha. Testes em
   `tests/test_noticia_vazia.py`.
 
+### Token do Instagram (25/12/2026)
+- `fb_exchange_token` aplicado a um token de longa duração **não estende a expiração**. A renovação
+  mensal "deu certo" por meses sem mudar a data (o token de 02/12 venceria em 13/01/2027). O certo é um
+  **token de Página** (`expires_at=0`), gerado à mão no Graph API Explorer e salvo em `INSTAGRAM_ACCESS_TOKEN`.
+- `refresh-instagram-token.yml` (semanal) usa `scripts/refresh_instagram_token.py`: token que não expira
+  não é trocado; se a troca não aumentar a validade em 24h ou mais, o job falha. Falha avisa os admins
+  (`profiles.is_admin`) por e-mail via `scripts/alerta_admin.py` → `/api/send-email`. O Telegram não existe mais.
+- Testes: `tests/test_token_instagram.py`.
+
 ### Graph API centralizada em `scripts/instagram_comum.py` (23/12/2026)
 Todas as chamadas ao Instagram (`check_token`, `warmup`, `publicar_imagem` p/ Feed/Stories,
 `publicar_reels` com polling de processamento) ficam nesse módulo — script novo de post deve
@@ -688,6 +697,8 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
 - **A cada 6h:** só o cron-job.org (`workflow_dispatch`). O schedule nativo foi removido em
   25/12/2026 porque atrasava ou descartava os ticks.
 - Segredos nunca vão para o painel (`_mascarar`).
+- **Token do Instagram** (`check_instagram_token`, 25/12/2026): `debug_token` com o app token. 🟡 a menos de
+  21 dias da expiração, 🔴 a menos de 7 ou token inválido, 🟢 se não expira (token de Página).
 
 ## INVARIANTES DO SISTEMA — nunca regredir
 
