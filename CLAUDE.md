@@ -694,7 +694,7 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
   (nome legado), não respondeu = 🔴. Provedor novo → acrescentar o prefixo.
 - **Consumo OWM do dia UTC** (`api_usage_log` × `api_limits`): 🟡 + anotação `::warning::` a partir
   de 80%, 🔴 a partir de 100%.
-- **A cada 6h:** só o cron-job.org (`workflow_dispatch`). O schedule nativo foi removido em
+- **Uma vez por dia, às 06h BRT** (era a cada 6h até 25/12/2026): só o cron-job.org (`workflow_dispatch`). O schedule nativo foi removido em
   25/12/2026 porque atrasava ou descartava os ticks.
 - Segredos nunca vão para o painel (`_mascarar`).
 - **Consumo do Resend** (`check_consumo_resend`, 25/12/2026): lista os e-mails pela API e conta os
