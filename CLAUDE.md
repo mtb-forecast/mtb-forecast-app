@@ -25,15 +25,27 @@ Histórico de chuva divergia da realidade. Causa raiz tripla, confirmada em log 
   `latitude=a,b,c&longitude=x,y,z` → resposta vira array; com 1 coordenada é
   objeto único — tratar ambos). Fallback para chamadas individuais com retry se o
   batch falhar.
+- **Janela do histórico OM (24/12/2026, `_OM_JANELA_HIST` / `_om_past_hours_hist`)**:
+  `past_hours=48+hora_atual&forecast_hours=1` = de anteontem 00h até a hora corrente.
+  Antes era `past_days=2&forecast_days=0`, que no OM termina **ontem 23h** (hoje é o dia 1 da
+  previsão): a chuva de hoje nunca entrava em `efetivo`/`ultima_chuva_h`/`chuva_solo_48h` nem no
+  vento e clima do histórico. Ela só chegava pelo detector de lag (×0.9, sem decaimento), que
+  disparava em qualquer chuva de hoje. Nunca usar janela móvel de 48h, porque ela corta a chuva
+  de 48 a 69h atrás que o modelo já considerava. Nunca voltar a `forecast_days=0`.
+  `forecast_hours=1` é necessário porque `past_hours` termina na hora anterior, e a precipitação
+  em T é a soma de T-1→T.
 - **Nowcast bridge ICON seamless** (`_fetch_om_nowcast_bridge`): 3ª chamada batch,
-  `past_hours=6&forecast_days=0&models=icon_seamless`. Corrige lag de 4–6h do ERA5
+  `past_hours=6&forecast_hours=1&models=icon_seamless` (7 entradas). Com `forecast_days=0`, a API
+  ignorava o parâmetro e devolvia cerca de 390h. Até 24/12/2026 o overlay nunca casava com o
+  histórico, porque o histórico parava ontem 23h. Corrige lag de 4–6h do ERA5
   para chuva convectiva recente. Overlay: para cada hora nos últimos 6h, aplica
   `precips[idx] = max(era5_val, nowcast_val)`. Resultado cacheado em
   `_CACHE_OM_NOWCAST_RAW` por `local_key`. **Nunca modificar `precips` in-place**
   — fazer `precips = list(precips)` (cópia) antes do overlay para não corromper o
   cache ERA5 global.
 - **Clima histórico (temp/vento/nuvens/umidade)**: vem do batch histórico do OM
-  (48 amostras horárias, corte em `agora`). Timemachine OW foi REMOVIDO — suas
+  (anteontem 00h → hora corrente, corte em `agora`; o remendo de 13/12 com horas de hoje do
+  batch de forecast virou rede de segurança). Timemachine OW foi REMOVIDO — suas
   3 amostras caíam sempre no mesmo horário do dia, enviesando temperatura média
   para baixo e inflando a meia-vida de secagem.
   Atenção: OM entrega vento em km/h; converter para m/s antes de
@@ -67,9 +79,16 @@ OWM responde HTTP 429. Consumo medido no `api_usage_log` em 24/12/2026:
   logger registrava `chamadas=1`. Por isso o `api_usage_log` subconta as horas de falha. No Hourly,
   o 429 não é mais repetido e `chamadas` registra as requisições reais.
 OM: **3 chamadas batch** no pipeline completo (forecast + histórico ERA5 + nowcast ICON) e 1 no Hourly.
+Testes da janela do histórico: `tests/test_om_historico_janela.py`, com respostas reais gravadas em
+`tests/fixtures/om_historico_24dez2026.json`.
 
 ### Validação
-- 11/06/2026: lag capturado em produção em 22 trilhas, números coerentes com CGE.
+- 11/06/2026: "lag" capturado em produção em 22 trilhas, números coerentes com CGE.
+  **Revisão de 24/12/2026:** a maior parte disso era provavelmente o histórico sem as horas de
+  hoje, não lag de assimilação. A consulta `past_days=2&forecast_days=0` (desde 24/05/2026)
+  terminava ontem 23h. Em 24/12, 15 de 96 grupos tinham chuva hoje que o histórico não via
+  (Passo do Sabão: 13.8 mm hoje, contra 1.4 mm na janela "hoje+ontem"). Depois do fix, o detector
+  só dispara em lag real.
 
 ---
 
@@ -311,7 +330,7 @@ Job de hora em hora que só atualiza colunas de previsão e faz UPGRADE do `vere
 
 ## Nowcast bridge — regras de implementação (jun/2026)
 
-- **3ª chamada batch OM**: `past_hours=6&forecast_days=0&models=icon_seamless` — corrige lag ERA5 de 4–6h
+- **3ª chamada batch OM**: `past_hours=6&forecast_hours=1&models=icon_seamless` — corrige lag ERA5 de 4–6h
 - **Overlay take-max**: `precips[idx] = max(era5_val, nowcast_val)` — nunca substituir, sempre pegar o maior
 - **NUNCA modificar o array do cache ERA5 in-place** — sempre `precips = list(precips)` antes do overlay
 - Cache separado `_CACHE_OM_NOWCAST_RAW` por `local_key` — independente do cache ERA5

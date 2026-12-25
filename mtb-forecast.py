@@ -604,11 +604,11 @@ def fetch_onecall_historico(trail: dict) -> dict:
             if eh_diurno: amostras_humidity_dia.append(humidity[i])
         if i < len(dew_points)  and dew_points[i]   is not None: amostras_dew.append(dew_points[i])
 
-    # O batch "histórico" (past_days=2&forecast_days=0) só cobre ontem e
-    # anteontem — HOJE nunca aparece em times_cl. Sem isso, sol forte de hoje
-    # não tem como entrar na média diurna acima: completamos com temp/nuvens/
-    # umidade de hoje vindas do batch de forecast (que já cobre o dia atual),
-    # cortando no mesmo agora_str.
+    # Remendo de 13/12/2026: o batch "histórico" antigo (past_days=2&forecast_days=0)
+    # não trazia HOJE, então temp/nuvens/umidade de hoje vinham do batch de forecast.
+    # Desde 24/12/2026 o histórico já inclui hoje até a hora corrente (_OM_JANELA_HIST);
+    # o remendo fica como rede de segurança e não duplica horas (só entra o que for
+    # posterior a times_cl[-1] e <= agora_str — normalmente nada).
     fc_hourly = (_CACHE_OM_FORECAST.get(lk, {}) or {}).get("hourly", {}) if lk else {}
     fc_times   = fc_hourly.get("time", [])
     fc_temp    = fc_hourly.get("temperature_2m", [])
@@ -617,9 +617,8 @@ def fetch_onecall_historico(trail: dict) -> dict:
     fc_precip  = fc_hourly.get("precipitation", [])
     fc_weather = fc_hourly.get("weather_code", [])
 
-    # Horas de hoje (fora do batch histórico) também completam os arrays brutos
-    # usados pela detecção de garoa abaixo — mesmo motivo: sem isso, garoa de
-    # hoje nunca é detectada porque times_cl para em anteontem/ontem.
+    # Horas fora do batch histórico (se houver) também completam os arrays brutos
+    # usados pela detecção de garoa abaixo.
     times_hoje     = []
     humidity_hoje  = []
     clouds_hoje    = []
@@ -668,8 +667,7 @@ def fetch_onecall_historico(trail: dict) -> dict:
     dew_point_media = round(sum(amostras_dew)     / len(amostras_dew),      1) if amostras_dew      else None
 
     # WMO weather_code nas últimas 4h: 45/48=névoa, 51-57=garoa/drizzle
-    # Usa times_garoa/weather_garoa (histórico + hoje) — times_cl sozinho nunca
-    # cobre as últimas 4h reais, porque o batch histórico para em ontem 23h.
+    # Usa times_garoa/weather_garoa (histórico + eventual complemento do forecast).
     _WMO_GAROA = {45, 48, 51, 53, 55, 56, 57}
     agora_m4h_str = (agora - timedelta(hours=4)).strftime("%Y-%m-%dT%H:00")
     is_garoa_wmo = any(
@@ -738,7 +736,7 @@ def fetch_historico_chuva_om(trail: dict, meia_vida: float) -> dict:
                 url = (
                     "https://api.open-meteo.com/v1/forecast"
                     f"?latitude={trail['lat']}&longitude={trail['lon']}"
-                    "&past_days=2&forecast_days=0"
+                    f"&past_hours={_om_past_hours_hist()}&forecast_hours=1"  # anteontem 00h → hora corrente (ver _OM_JANELA_HIST)
                     "&hourly=precipitation"
                     "&timezone=America%2FSao_Paulo"
                 )
@@ -843,7 +841,7 @@ def fetch_historico_chuva_om(trail: dict, meia_vida: float) -> dict:
 
 def _fetch_om_nowcast_bridge(trail: dict) -> dict:
     """
-    Busca últimas 6h via Open-Meteo ICON seamless (past_hours=6).
+    Busca últimas 6h até a hora corrente via Open-Meteo ICON seamless (ver _OM_JANELA_HIST).
     ICON tem lag ~1-2h vs 4-6h da análise NWP — patch para chuva recente não assimilada.
     Retorna {time_str: precip_bruto_mm}. Vazio em caso de falha (degradação elegante).
     """
@@ -854,7 +852,7 @@ def _fetch_om_nowcast_bridge(trail: dict) -> dict:
         url = (
             "https://api.open-meteo.com/v1/forecast"
             f"?latitude={trail['lat']}&longitude={trail['lon']}"
-            "&past_hours=6&forecast_days=0"
+            "&past_hours=6&forecast_hours=1"   # 6h + a hora que acabou de fechar (ver _OM_JANELA_HIST)
             "&hourly=precipitation"
             "&models=icon_seamless"
             "&timezone=America%2FSao_Paulo"
@@ -1101,7 +1099,7 @@ def fetch_vento_historico(trail: dict, ow_vento_max_kmh: float | None = None) ->
     agora     = datetime.now(BRT)
     agora_str = agora.strftime("%Y-%m-%dT%H:00")
 
-    # Open-Meteo /forecast com past_days=2: fonte de vento sustentado + rajadas históricas
+    # Open-Meteo /forecast, anteontem 00h até a hora corrente: vento sustentado + rajadas históricas
     om_rajada_max = None
     om_vento_max  = None
     lk = trail.get("local_key")
@@ -1112,7 +1110,7 @@ def fetch_vento_historico(trail: dict, ow_vento_max_kmh: float | None = None) ->
             url_om = (
                 "https://api.open-meteo.com/v1/forecast"
                 f"?latitude={trail['lat']}&longitude={trail['lon']}"
-                "&past_days=2&forecast_days=0"
+                f"&past_hours={_om_past_hours_hist()}&forecast_hours=1"  # anteontem 00h → hora corrente (ver _OM_JANELA_HIST)
                 "&hourly=windspeed_10m,windgusts_10m"
                 "&timezone=America%2FSao_Paulo"
             )
@@ -1218,6 +1216,24 @@ _CACHE_OW_ONECALL: dict = {}      # local_key → raw JSON forecast
 _CACHE_OM_CLIMA_RAW: dict = {}     # local_key → {times, temp, humidity, clouds, wind_speed, dew_point, weather_codes} do batch hist
 _CACHE_OW_DAY_SUMMARY: dict = {}   # local_key → {"chuva_ow_mm", "hoje", "ontem"}
 _CACHE_OM_FORECAST: dict = {}      # local_key → raw JSON forecast
+# _OM_JANELA_HIST — janela das consultas de histórico/nowcast do Open-Meteo (24/12/2026).
+# Era past_days=2&forecast_days=0: no OM "hoje" é o dia 1 da previsão, então a resposta
+# terminava ONTEM 23h e a chuva de hoje (00h→agora) nunca entrava no histórico, no
+# acumulo_ef nem no ultima_chuva_h — só chegava pelo detector de lag do OW day_summary
+# (soma ×0.9 sem decaimento) e por uma estimativa sintética de horário. O nowcast bridge
+# (últimas 6h, de hoje) também nunca casava com o histórico. Agora:
+#   histórico: past_hours=48+hora_atual&forecast_hours=1   nowcast: past_hours=6&forecast_hours=1
+# O histórico começa no MESMO ponto de antes (anteontem 00h) e vai até a hora corrente: não
+# perde a chuva de 48–69h atrás que o efetivo/ultima_chuva_h já consideravam (uma janela
+# móvel de 48h cortaria isso). past_hours=N termina na hora ANTERIOR à corrente; a precipitação
+# do OM em T é a soma da hora anterior (T-1→T), então forecast_hours=1 traz a entrada de
+# T=hora corrente, que já fechou (ex.: 20h54 → entrada 20:00 = chuva 19h–20h). O corte
+# t <= agora_str mantém ela.
+def _om_past_hours_hist(agora: datetime | None = None) -> int:
+    """Horas passadas pedidas ao OM para o histórico: de anteontem 00h até a hora corrente."""
+    return 48 + (agora or datetime.now(BRT)).hour
+
+
 _CACHE_OM_CHUVA_RAW: dict = {}     # local_key → (times, precips)
 _CACHE_OM_VENTO_RAW: dict = {}     # local_key → (times, speeds, rajadas)
 _CACHE_OM_NOWCAST_RAW: dict = {}   # local_key → {time_str: precip_bruto_mm} — ICON seamless, past_hours=6
@@ -2646,9 +2662,9 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
     hist         = fetch_onecall_historico(trail)
     hist_om      = fetch_historico_chuva_om(trail, hist["meia_vida_h"])
 
-    # ── Blend OW day_summary + OM past_days ───────────────────────────────
+    # ── Blend OW day_summary + OM histórico horário ───────────────────────
     # OW day_summary: total diário real (hoje + ontem), sem lag NWP
-    # OM past_days: série horária completa com decaimento exponencial por hora
+    # OM histórico: anteontem 00h até a hora corrente (_OM_JANELA_HIST), decaimento por hora
     # Fonte primária de efetivo = OM (granularidade horária)
     # OW detecta lag: se OW > OM + 1mm, chuva não chegou ao OM ainda
 
@@ -2669,7 +2685,11 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
     chuva_solo_48h    = max(om_chuva_solo_48h_mm, ow_chuva_solo_mm)
     chuva_bruta_mm = round(max(hist_om.get("chuva_ceu_48h_mm", om_chuva_ceu_mm), ow_chuva_ceu_mm), 1)
 
-    # Comparação de lag usa janela alinhada (ambas cobrem hoje+ontem)
+    # Comparação de lag usa janela alinhada (ambas cobrem hoje+ontem). Até 24/12/2026 o
+    # histórico OM não trazia hoje, então a janela "hoje+ontem" era só ontem e o detector
+    # disparava em QUALQUER chuva de hoje (era ele que carregava a chuva do dia). Com
+    # _OM_JANELA_HIST as janelas ficaram de fato iguais: a regra (limiar 1mm, peso 0.9,
+    # chuva_penetracao nas duas fontes) não mudou, só passa a disparar em lag real.
     LAG_THRESHOLD = 1.0   # mm de diferença para considerar lag do OM
     lag_detectado = ow_chuva_solo_mm > om_chuva_solo_48h_mm + LAG_THRESHOLD
 
@@ -3828,11 +3848,11 @@ def prefetch_om_batch(trails: list) -> None:
         print(f"  [OM batch forecast] Falha: {exc} — chamadas individuais como fallback")
         _log_api("open_meteo", "forecast_batch", sucesso=0, falhas=1)
 
-    # ── 2. Histórico past_days=2 — alimenta fetch_historico_chuva_om + fetch_vento_historico + fetch_onecall_historico
+    # ── 2. Histórico anteontem 00h → hora corrente — alimenta fetch_historico_chuva_om + fetch_vento_historico + fetch_onecall_historico
     url_hist = (
         "https://api.open-meteo.com/v1/forecast"
         f"?latitude={lat_s}&longitude={lon_s}"
-        "&past_days=2&forecast_days=0"
+        f"&past_hours={_om_past_hours_hist()}&forecast_hours=1"  # anteontem 00h → hora corrente (ver _OM_JANELA_HIST)
         "&hourly=precipitation,windspeed_10m,windgusts_10m,temperature_2m,relative_humidity_2m,cloud_cover,dew_point_2m,weather_code"
         "&timezone=America%2FSao_Paulo"
     )
@@ -3871,11 +3891,11 @@ def prefetch_om_batch(trails: list) -> None:
         print(f"  [OM batch histórico] Falha: {exc} — chamadas individuais como fallback")
         _log_api("open_meteo", "historico_era5_batch", sucesso=0, falhas=1)
 
-    # ── 3. Nowcast bridge past_hours=6 (ICON seamless) — patch últimas 6h sem lag NWP ──────────
+    # ── 3. Nowcast bridge 6h até a hora corrente (ICON seamless) — patch últimas 6h sem lag NWP ──
     url_nowcast = (
         "https://api.open-meteo.com/v1/forecast"
         f"?latitude={lat_s}&longitude={lon_s}"
-        "&past_hours=6&forecast_days=0"
+        "&past_hours=6&forecast_hours=1"   # 6h + a hora que acabou de fechar (ver _OM_JANELA_HIST)
         "&hourly=precipitation"
         "&models=icon_seamless"
         "&timezone=America%2FSao_Paulo"
