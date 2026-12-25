@@ -22,7 +22,7 @@ const TOPO_SVG = `
 
 const PROMPT_MUSE = `Quero criar um espaço sobre MTB, só com o painel de trilhas.
 
-Conecte meu Gmail e leia os e-mails do MTB Forecaster (noreply@mtbforecaster.com.br). Cada e-mail traz uma ficha por trilha com rótulos fixos — use esses campos: Status (Liberado / Com alerta / Melhor esperar / Trilha fechada), Solo agora, Solo bom, Chuva últimas 48h, Última chuva, Chuva prevista 24h, Rajada máxima prevista 24h, Alertas, Status dos riders e Próximos dias. Mostre cada trilha com esses dados, as liberadas primeiro.
+Conecte meu Gmail e leia os e-mails do MTB Forecaster (noreply@mtbforecaster.com.br). Cada e-mail traz uma ficha por trilha com rótulos fixos — use esses campos: Status (Liberado / Com alerta / Melhor esperar / Trilha fechada), Solo agora, Solo bom, Chuva de ontem e hoje, Última chuva, Chuva prevista 24h, Rajada máxima prevista 24h, Alertas, Status dos riders e Próximos dias. Mostre cada trilha com esses dados, as liberadas primeiro.
 
 No topo do painel, deixe sempre o áudio do último report, com botão para ouvir, e logo abaixo o link www.mtbforecaster.com.br (site oficial do MTB Forecaster).
 
