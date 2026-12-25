@@ -262,7 +262,7 @@ existem numa região — esse número não existe nos dados de propósito.
 Responda APENAS com um JSON válido (sem markdown, sem texto fora do JSON) no
 formato exato:
 {{
-  "frase_destaque": "1 frase (até 220 caracteres) resumindo o contraste climático regional mais notável hoje — só clima, sem contagem de trilhas",
+  "frase_destaque": "1 frase curta de manchete (até 130 caracteres) resumindo o contraste climático regional mais notável hoje — só clima, sem contagem de trilhas",
   "bullets": [
     {{"regiao": "NOME DA MACRO-REGIÃO", "texto": "1 frase curta (até 120 caracteres) só sobre o clima dessa região (chuva/vento/temperatura) — sem contagem de trilhas"}}
   ]

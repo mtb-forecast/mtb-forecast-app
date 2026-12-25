@@ -187,7 +187,7 @@ eventos que não estejam neles —, escreva um resumo estilo manchete de clima
 extremo no país. Responda APENAS com um JSON válido (sem markdown, sem
 cercas ```, sem texto fora do JSON) no formato exato:
 {{
-  "frase_destaque": "1 frase (até 220 caracteres) resumindo o contraste climático mais notável no país hoje, tom direto de manchete",
+  "frase_destaque": "1 frase curta de manchete (até 130 caracteres) resumindo o contraste climático mais notável no país hoje, tom direto de manchete",
   "bullets": [
     {{"regiao": "NOME DA REGIÃO OU TEMA", "texto": "1 frase curta (até 140 caracteres) baseada só nos trechos acima", "fontes_indices": [1]}}
   ]
@@ -323,6 +323,12 @@ def buscar_e_resumir() -> tuple[dict, list[dict]]:
     return noticia, fontes_citadas
 
 
+def noticia_tem_conteudo(noticia: dict, fontes: list[dict]) -> bool:
+    """Só vale publicar com pelo menos 1 bullet de texto e 1 fonte citada."""
+    bullets = [b for b in (noticia.get("bullets") or []) if (b.get("texto") or "").strip()]
+    return bool(bullets) and bool(fontes)
+
+
 def gravar_noticia(noticia: dict, fontes: list[dict]) -> int:
     r = requests.post(
         f"{SUPABASE_URL}/rest/v1/noticias_externas",
@@ -380,6 +386,14 @@ def _main():
     print(f"  ✓ {len(fontes)} fonte(s) citada(s):")
     for f in fontes:
         print(f"    • {f['titulo']} — {f['url']}")
+
+    # Dia sem notícia relevante: o resumo volta com bullets vazio ("não há alerta de
+    # clima extremo hoje"). Isso não é falha. Antes, o script gravava e postava
+    # mesmo assim: Story só com essa frase e "FONTES" vazio (25/12/2026). Agora
+    # termina sem gravar nem postar (exit 0), e o Reels do dia também não sai.
+    if not noticia_tem_conteudo(noticia, fontes):
+        print("\n— Sem notícia de clima extremo com fonte hoje. Nada gravado, nada postado.")
+        return
 
     if DRY_RUN:
         print("\nDRY RUN — nada foi gravado nem postado.")

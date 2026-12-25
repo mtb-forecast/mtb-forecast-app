@@ -185,5 +185,61 @@ class TestPainel(Base):
         self.assertIn("🚨", painel)
 
 
+class TestTokenInstagram(Base):
+    AGORA = ca.datetime(2026, 12, 25, 12, 0, tzinfo=ca.timezone.utc)
+    NOME = "Instagram (token)"
+
+    def _ts(self, dias):
+        return int((self.AGORA + ca.timedelta(days=dias)).timestamp())
+
+    def test_situacao_de_25_12_2026_fica_amarela(self):
+        # Token real em 25/12/2026: expira 13/01/2027 (19 dias)
+        ca.resultado_token_instagram(self.NOME, {"is_valid": True, "expires_at": self._ts(19)}, self.AGORA)
+        r = self.linha(self.NOME)
+        self.assertEqual(r["emoji"], "🟡")
+        self.assertTrue(r["ok"])
+        self.assertIn("19 dia", r["detail"])
+        self.assertEqual(len(ca.avisos), 1)
+
+    def test_menos_de_7_dias_falha(self):
+        ca.resultado_token_instagram(self.NOME, {"is_valid": True, "expires_at": self._ts(5)}, self.AGORA)
+        r = self.linha(self.NOME)
+        self.assertEqual((r["emoji"], r["ok"]), ("🔴", False))
+
+    def test_folga_grande_verde(self):
+        ca.resultado_token_instagram(self.NOME, {"is_valid": True, "expires_at": self._ts(45)}, self.AGORA)
+        self.assertEqual(self.linha(self.NOME)["emoji"], "🟢")
+        self.assertEqual(ca.avisos, [])
+
+    def test_token_de_pagina_nao_expira(self):
+        ca.resultado_token_instagram(
+            self.NOME, {"is_valid": True, "expires_at": 0, "data_access_expires_at": self._ts(80)}, self.AGORA)
+        r = self.linha(self.NOME)
+        self.assertEqual(r["emoji"], "🟢")
+        self.assertIn("não expira", r["detail"])
+
+    def test_invalido_falha(self):
+        ca.resultado_token_instagram(
+            self.NOME, {"is_valid": False, "error": {"message": "Session has expired"}}, self.AGORA)
+        r = self.linha(self.NOME)
+        self.assertEqual((r["emoji"], r["ok"]), ("🔴", False))
+        self.assertIn("Session has expired", r["detail"])
+
+    def test_sem_secrets_fica_ausente(self):
+        with mock.patch.dict(os.environ, {"INSTAGRAM_ACCESS_TOKEN": "", "META_APP_ID": "", "META_APP_SECRET": ""}):
+            ca.check_instagram_token()
+        self.assertEqual(self.linha(self.NOME)["emoji"], "⚠️")
+
+    def test_token_nunca_aparece_no_painel(self):
+        segredo = "EAAGtokensecreto123"
+        with mock.patch.dict(os.environ, {"INSTAGRAM_ACCESS_TOKEN": segredo, "META_APP_ID": "1",
+                                          "META_APP_SECRET": "appsecret99"}):
+            self.fila([(None, None, 1, f"URLError: https://graph.facebook.com/debug_token?input_token={segredo}")] * 3)
+            ca.check_instagram_token()
+        detalhe = self.linha(self.NOME)["detail"]
+        self.assertNotIn(segredo, detalhe)
+        self.assertIn("***", detalhe)
+
+
 if __name__ == "__main__":
     unittest.main()

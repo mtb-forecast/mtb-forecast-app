@@ -1,52 +1,39 @@
 import { ImageResponse } from 'next/og'
 import { type NextRequest } from 'next/server'
-import { readFileSync } from 'fs'
-import { join } from 'path'
+import { selecionarVeredicto } from '@/lib/veredicto'
+import {
+  carregarFontes, F_TITULO, F_TEXTO, AREIA, AREIA_70, AREIA_45, LINHA,
+  TOM_COR, TOM_RGB, type Tom, FundoTopo, Marca, Rodape, cortar, primeirasFrases,
+  tamanhoPorComprimento, dataBRT,
+} from '../_comum/og'
 
 export const dynamic = 'force-dynamic'
 
-function bgCategoria(rain: number | null, pop12h: number | null): string {
-  const r = rain ?? 0
-  const p = pop12h ?? 0
-  if (r >= 15 || (r >= 10 && p >= 70)) return 'tempestade'
-  if (r >= 5 || p > 60) return 'chuva'
-  if (r >= 0.5 || p >= 35) return 'garoa'
-  if (p >= 20) return 'nublado'
-  return 'sol'
+// Story de condição de uma trilha (1080×1920), postado por scripts/post_instagram.py.
+// Mesma regra de exibição do app: pior veredicto entre 12h e 48h
+// (selecionarVeredicto) e status "fechada" dos riders vence o modelo.
+// Não depende de foto: fundo = brilho da cor do veredicto + curvas de nível.
+// Zonas seguras do Stories: o Instagram cobre ~200px no topo e ~220px na base.
+
+const L = 1080
+const A = 1920
+
+// Mesmos rótulos de SOLO_CURTO em components/CardTrilhaAgora.tsx (lá é módulo client).
+const SOLO_CURTO: Record<string, string> = {
+  'SECO': 'Solo seco',
+  'GRIP PERFEITO': 'Grip perfeito',
+  'BOA ADERÊNCIA - ÚMIDO': 'Solo úmido',
+  'BAIXA ADERÊNCIA': 'Escorregadio',
 }
 
-function verdictDisplay(v: string | null) {
-  if (!v) return { label: 'SEM DADOS', color: '#9CA3AF', bg: 'rgba(156,163,175,0.12)' }
+function classificar(v: string | null): { tom: Tom; label: string } {
+  if (!v) return { tom: 'cinza', label: 'SEM DADOS' }
   const u = v.toUpperCase()
-  if (u.includes('ESPERAR') || u.includes('EVITAR'))
-    return { label: v.toUpperCase(), color: '#FCA5A5', bg: 'rgba(239,68,68,0.12)' }
-  if (u.includes('ALERTA') || u.includes('ALERTAS'))
-    return { label: v.toUpperCase(), color: '#FBBF24', bg: 'rgba(245,158,11,0.12)' }
-  if (u.includes('LIBERADO'))
-    return { label: v.toUpperCase(), color: '#4ADE80', bg: 'rgba(34,197,94,0.12)' }
-  return { label: v.toUpperCase(), color: '#9CA3AF', bg: 'rgba(156,163,175,0.12)' }
+  if (u.includes('ESPERAR') || u.includes('EVITAR')) return { tom: 'vermelho', label: 'MELHOR ESPERAR' }
+  if (u.includes('ALERTA')) return { tom: 'amarelo', label: 'COM ALERTA' }
+  if (u.includes('LIBERADO')) return { tom: 'verde', label: 'LIBERADO' }
+  return { tom: 'cinza', label: 'SEM DADOS' }
 }
-
-function formatLocation(cidade: string | null, estado: string | null, regiao: string | null): string {
-  if (cidade && estado) return `${cidade} — ${estado}`
-  if (cidade) return cidade
-  if (estado) return estado
-  return regiao ?? ''
-}
-
-function trailNameFontSize(name: string): number {
-  if (name.length <= 6) return 160
-  if (name.length <= 12) return 120
-  if (name.length <= 20) return 90
-  return 68
-}
-
-// Sorteia variação 1–7 e retorna URL do Stories (s_)
-function bgStorageUrl(categoria: string, n: number): string {
-  return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/instagram-bg/s_${categoria}-${n}.jpg`
-}
-
-// ─── Polyline da trilha ───────────────────────────────────────────────────────
 
 function decodePolyline(encoded: string): [number, number][] {
   const coords: [number, number][] = []
@@ -63,7 +50,7 @@ function decodePolyline(encoded: string): [number, number][] {
   return coords
 }
 
-function polylineToSvgPath(coords: [number, number][], w: number, h: number, pad = 80): string {
+function polylineToSvgPath(coords: [number, number][], w: number, h: number, pad = 40): string {
   if (coords.length < 2) return ''
   const lats = coords.map(c => c[0])
   const lngs = coords.map(c => c[1])
@@ -71,9 +58,7 @@ function polylineToSvgPath(coords: [number, number][], w: number, h: number, pad
   const minLng = Math.min(...lngs), maxLng = Math.max(...lngs)
   const latRange = maxLat - minLat || 1e-5
   const lngRange = maxLng - minLng || 1e-5
-  const scaleX = (w - pad * 2) / lngRange
-  const scaleY = (h - pad * 2) / latRange
-  const scale = Math.min(scaleX, scaleY)
+  const scale = Math.min((w - pad * 2) / lngRange, (h - pad * 2) / latRange)
   const offsetX = (w - lngRange * scale) / 2
   const offsetY = (h - latRange * scale) / 2
   return coords.map((c, i) => {
@@ -83,320 +68,214 @@ function polylineToSvgPath(coords: [number, number][], w: number, h: number, pad
   }).join(' ')
 }
 
-async function fetchSupabase<T>(table: string, select: string, filter: string): Promise<T | null> {
-  const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/${table}?select=${encodeURIComponent(select)}&${filter}&limit=1`
-  const res = await fetch(url, {
-    headers: {
-      apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      Authorization: `Bearer ${process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!}`,
-      Accept: 'application/json',
-    },
-  })
-  if (!res.ok) return null
-  const data = await res.json() as T[]
-  return data[0] ?? null
+async function sbGet<T>(path: string): Promise<T[]> {
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!base || !key) return []
+  try {
+    const res = await fetch(`${base}/rest/v1/${path}`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' },
+      cache: 'no-store',
+    })
+    if (!res.ok) return []
+    return await res.json() as T[]
+  } catch {
+    return []
+  }
 }
 
-function loadFont(filename: string): ArrayBuffer | null {
-  try {
-    const buf = readFileSync(join(process.cwd(), 'public', 'fonts', filename))
-    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
-  } catch {
-    return null
+// "ZigZag - Campos do Jordao - SP" → "ZigZag": cidade e UF já aparecem na linha de baixo.
+function semAcento(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+}
+function nomeSemLocal(nome: string, cidade?: string | null, uf?: string | null): string {
+  const partes = nome.split(/\s+[-–—]\s+/)
+  while (partes.length > 1) {
+    const ult = semAcento(partes[partes.length - 1])
+    if ((uf && ult === semAcento(uf)) || (cidade && ult === semAcento(cidade))) partes.pop()
+    else break
   }
+  return partes.join(' - ')
+}
+
+// Horas desde a última chuva (>= 0.2 mm/h, regra do pipeline). Null = sem chuva na janela.
+function ultimaChuva(h: number | null | undefined): { valor: string; unidade: string; rotulo: string } {
+  const rotulo = 'ÚLTIMA CHUVA'
+  if (h == null) return { valor: '48', unidade: 'h+', rotulo }
+  if (h < 1) return { valor: '<1', unidade: 'h', rotulo }
+  if (h >= 48) return { valor: String(Math.floor(h / 24)), unidade: 'dias', rotulo }
+  return { valor: String(Math.round(h)), unidade: 'h', rotulo }
+}
+
+function fmtMm(v: number | null | undefined): string {
+  if (v == null) return '–'
+  if (v > 0 && v < 0.1) return '<0.1'
+  return v >= 10 ? Math.round(v).toString() : v.toFixed(1)
 }
 
 export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url)
-    const trilhaId = searchParams.get('trilha_id')
+    const trilhaId = new URL(req.url).searchParams.get('trilha_id')
+    if (!trilhaId || !/^[0-9a-f-]{36}$/i.test(trilhaId)) return new Response('trilha_id required', { status: 400 })
 
-    if (!trilhaId) return new Response('trilha_id required', { status: 400 })
-
-    const notoSans = loadFont('noto-sans-regular.ttf')
-    const dmSansBold = loadFont('dm-sans-800.ttf')
-    const dmMono = loadFont('dm-mono-400.ttf')
-    const fontList: { name: string; data: ArrayBuffer; weight: 400 | 800 }[] = []
-    if (notoSans) fontList.push({ name: 'Noto Sans', data: notoSans, weight: 400 })
-    if (dmSansBold) fontList.push({ name: 'DM Sans', data: dmSansBold, weight: 800 })
-    if (dmMono) fontList.push({ name: 'DM Mono', data: dmMono, weight: 400 })
-
-    const fontSans = dmSansBold ? 'DM Sans' : (notoSans ? 'Noto Sans' : 'sans-serif')
-    const fontMono = dmMono ? 'DM Mono' : (notoSans ? 'Noto Sans' : 'monospace')
-
-    const [trilha, condicao] = await Promise.all([
-      fetchSupabase<{
-        name: string
-        regiao: string
-        bioma: string | null
-        polyline: string | null
+    const seteDias = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString()
+    const [trilhas, condicoes, blocos, relatos] = await Promise.all([
+      sbGet<{
+        name: string; regiao: string | null; polyline: string | null
         localidades: { cidade: string; estado: string } | { cidade: string; estado: string }[] | null
-      }>(
-        'trilhas',
-        'name,regiao,bioma,polyline,localidades(cidade,estado)',
-        `id=eq.${trilhaId}`
-      ),
-      fetchSupabase<{
-        veredicto: string | null
-        aderencia_status: string | null
-        rain_mm: number | null
-        wind_ms: number | null
-        temp_max: number | null
-        pop_12h: number | null
-        alerta_vento_nivel: number | null
-        alerta_vento_kmh: number | null
-        alerta_rajada_kmh: number | null
-        gerado_em: string | null
-      }>(
-        'condicoes',
-        'veredicto,aderencia_status,rain_mm,wind_ms,temp_max,pop_12h,alerta_vento_nivel,alerta_vento_kmh,alerta_rajada_kmh,gerado_em',
-        `trilha_id=eq.${trilhaId}`
+      }>(`trilhas?id=eq.${trilhaId}&select=name,regiao,polyline,localidades(cidade,estado)&limit=1`),
+      sbGet<{
+        veredicto: string | null; veredicto_12h: string | null; aderencia_status: string | null
+        ultima_chuva_h: number | null; temp_max: number | null; wind_ms: number | null
+        texto_dinamico: string | null; gerado_em: string | null
+      }>(`condicoes?trilha_id=eq.${trilhaId}&select=veredicto,veredicto_12h,aderencia_status,ultima_chuva_h,temp_max,wind_ms,texto_dinamico,gerado_em&limit=1`),
+      sbGet<{ rain_mm: number | null }>(`previsao_blocos?trilha_id=eq.${trilhaId}&select=rain_mm`),
+      sbGet<{ status_trilha: string[] | null }>(
+        `observacoes_trilha?trilha_id=eq.${trilhaId}&status_trilha=not.is.null&created_at=gte.${encodeURIComponent(seteDias)}&select=status_trilha&order=created_at.desc&limit=1`,
       ),
     ])
 
+    const trilha = trilhas[0]
+    const cond = condicoes[0]
     if (!trilha) return new Response('Trilha nao encontrada', { status: 404 })
-    if (!condicao) return new Response('Condicao nao encontrada', { status: 404 })
+    if (!cond) return new Response('Condicao nao encontrada', { status: 404 })
 
-    const verdict = verdictDisplay(condicao.veredicto)
+    const fechada = !!relatos[0]?.status_trilha?.includes('fechada')
+    const base = classificar(selecionarVeredicto(cond.veredicto, cond.veredicto_12h))
+    const { tom, label } = fechada ? { tom: 'vermelho' as Tom, label: 'FECHADA' } : base
+    const cor = TOM_COR[tom]
+    const rgb = TOM_RGB[tom]
 
-    const loc = trilha.localidades
-    const locObj = Array.isArray(loc) ? (loc[0] ?? null) : loc
-    const location = formatLocation(locObj?.cidade ?? null, locObj?.estado ?? null, trilha.regiao)
+    const loc = Array.isArray(trilha.localidades) ? trilha.localidades[0] : trilha.localidades
+    const local = loc?.cidade ? `${loc.cidade}${loc.estado ? ` · ${loc.estado}` : ''}` : (trilha.regiao ?? '')
 
-    const nameSize = trailNameFontSize(trilha.name ?? '')
+    const nome = cortar(nomeSemLocal(trilha.name ?? '', loc?.cidade, loc?.estado), 46)
+    const tamNome = tamanhoPorComprimento(nome, [[12, 156], [18, 132], [26, 112], [34, 96]], 84)
 
-    const reportStr = (() => {
-      const raw = condicao.gerado_em
-      if (!raw) return new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
-      const dt = new Date(raw)
-      const brt = new Date(dt.getTime() - 3 * 60 * 60 * 1000)
-      const d = String(brt.getUTCDate()).padStart(2, '0')
-      const m = String(brt.getUTCMonth() + 1).padStart(2, '0')
-      const h = String(brt.getUTCHours()).padStart(2, '0')
-      return `${d}/${m} • ${h}h BRT`
-    })()
+    const solo = cond.aderencia_status ? (SOLO_CURTO[cond.aderencia_status] ?? null) : null
+    const chuvaPrevista = blocos.length ? blocos.reduce((s, b) => s + (b.rain_mm ?? 0), 0) : null
+    const ventoKmh = cond.wind_ms != null ? Math.round(cond.wind_ms * 3.6) : null
+    const analise = fechada
+      ? 'Riders relataram a trilha fechada nos últimos dias. Confira antes de ir.'
+      : (cond.texto_dinamico ? primeirasFrases(cond.texto_dinamico, 220) : '')
 
-    const tempLabel = condicao.temp_max != null ? `${Math.round(condicao.temp_max)} C` : '--'
-    const rainLabel = condicao.rain_mm != null ? `${condicao.rain_mm.toFixed(1)}mm` : '--'
-    const windLabel = condicao.wind_ms != null ? `${condicao.wind_ms.toFixed(1)}m/s` : '--'
+    const svgPath = trilha.polyline ? polylineToSvgPath(decodePolyline(trilha.polyline), 760, 640) : ''
 
-    const aderenciaLabel = (() => {
-      const s = condicao.aderencia_status
-      if (!s) return ''
-      if (s === 'SECO') return 'Solo Seco'
-      if (s === 'PERFEITO') return 'Grip Perfeito'
-      if (s === 'BOM') return 'Bom Grip'
-      if (s === 'LAMA') return 'Solo Enlameado'
-      if (s === 'BAIXA') return 'Baixa Aderencia'
-      return s
-    })()
-
-    const alertaVentoNivel = condicao.alerta_vento_nivel ?? 0
-    const alertaVentoKmh = condicao.alerta_vento_kmh ?? 0
-    const alertaRajadaKmh = condicao.alerta_rajada_kmh ?? 0
-    const alertaLabel = alertaVentoNivel >= 1
-      ? `VENTO FORTE ${Math.round(alertaVentoKmh)} km/h${alertaRajadaKmh > 0 ? ` · RAJADAS ${Math.round(alertaRajadaKmh)} km/h` : ''}`
-      : null
-
-    const categoria = bgCategoria(condicao.rain_mm, condicao.pop_12h)
-    const bgVariant = Math.floor(Math.random() * 7) + 1
-    const bgUrl = bgStorageUrl(categoria, bgVariant)
-
-    const toDataUrl = async (url: string): Promise<string | null> => {
-      try {
-        const res = await fetch(url)
-        if (!res.ok) return null
-        const buf = await res.arrayBuffer()
-        const bytes = new Uint8Array(buf.slice(0, 4))
-        const isPng  = bytes[0] === 0x89 && bytes[1] === 0x50
-        const isJpeg = bytes[0] === 0xFF && bytes[1] === 0xD8
-        const isWebp = bytes[0] === 0x52 && bytes[1] === 0x49
-        const mime = isPng ? 'image/png' : isJpeg ? 'image/jpeg' : isWebp ? 'image/webp' : 'image/jpeg'
-        return `data:${mime};base64,${Buffer.from(buf).toString('base64')}`
-      } catch { return null }
-    }
-
-    const bgDataUrl = await toDataUrl(bgUrl)
-
-    // Polyline centralizado num box 400×400 no meio da área da foto
-    const svgPath = trilha.polyline ? polylineToSvgPath(decodePolyline(trilha.polyline), 700, 700) : ''
+    const metricas = [
+      ultimaChuva(cond.ultima_chuva_h),
+      { valor: fmtMm(chuvaPrevista), unidade: 'mm', rotulo: 'PREVISTO 24H' },
+      { valor: ventoKmh != null ? String(ventoKmh) : '–', unidade: 'km/h', rotulo: 'VENTO' },
+      { valor: cond.temp_max != null ? `${Math.round(cond.temp_max)}°` : '–', unidade: '', rotulo: 'MÁXIMA' },
+    ]
 
     return new ImageResponse(
       (
-        <div
-          style={{
-            width: 1080,
-            height: 1920,
-            display: 'flex',
-            position: 'relative',
-            background: '#1e2218',
-          }}
-        >
-          {/* Background photo — cobre o topo (1080x1080) */}
-          {bgDataUrl ? (
-            <img
-              src={bgDataUrl}
-              style={{ display: 'flex', position: 'absolute', top: 0, left: 0, width: 1080, height: 1080 }}
-            />
+        <div style={{ width: L, height: A, display: 'flex', position: 'relative', fontFamily: F_TEXTO }}>
+          <FundoTopo largura={L} altura={A} cor={cor} rgb={rgb} brilhoX="92%" brilhoY="8%" opacTopo={0.9} />
+
+          {/* Traçado da trilha, grande e discreto, atrás do conteúdo */}
+          {svgPath ? (
+            <div style={{ position: 'absolute', top: 640, left: 240, width: 760, height: 640, display: 'flex' }}>
+              <svg width="760" height="640" viewBox="0 0 760 640">
+                <path d={svgPath} fill="none" stroke={cor} strokeWidth="22" strokeOpacity="0.10" strokeLinecap="round" strokeLinejoin="round" />
+                <path d={svgPath} fill="none" stroke={cor} strokeWidth="5" strokeOpacity="0.55" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </div>
           ) : null}
 
-          {/* Gradiente: foto visível no topo, escurece progressivamente */}
-          <div
-            style={{
-              position: 'absolute',
-              top: 0, left: 0, right: 0, bottom: 0,
-              background: 'linear-gradient(to bottom, rgba(10,14,8,0.30) 0%, rgba(10,14,8,0.55) 38%, rgba(10,14,8,0.90) 54%, rgba(10,14,8,1.00) 62%)',
-              display: 'flex',
-            }}
-          />
-
-
-          {/* Faixa verde no topo */}
-          <div
-            style={{
-              position: 'absolute', top: 0, left: 0, right: 0, height: 5,
-              background: '#a8b899', display: 'flex',
-            }}
-          />
-
-          {/* Conteúdo principal */}
-          <div
-            style={{
-              position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-              display: 'flex', flexDirection: 'column',
-              paddingTop: 200, paddingLeft: 80, paddingRight: 80, paddingBottom: 160,
-            }}
-          >
-            {/* Header */}
-            <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center' }}>
-              <div style={{ display: 'flex', fontSize: 26, fontFamily: fontSans, fontWeight: 800, color: '#a8b899', letterSpacing: 3 }}>
-                MTB FORECASTER
+          <div style={{
+            position: 'absolute', top: 0, left: 0, width: L, height: A, display: 'flex', flexDirection: 'column',
+            padding: '200px 84px 230px 84px',
+          }}>
+            {/* Topo */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Marca cor={cor} />
+              <div style={{
+                display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 26, color: AREIA_70,
+                padding: '8px 18px', borderRadius: 999, border: `1.5px solid ${LINHA}`,
+              }}>
+                {dataBRT(cond.gerado_em, true)}
               </div>
             </div>
 
-            {/* Trilha — posicionada na área da foto */}
-            <div style={{ display: 'flex', flexDirection: 'column', marginTop: 220 }}>
-              <div style={{ display: 'flex', fontSize: 22, fontFamily: fontSans, fontWeight: 700, letterSpacing: 4, color: '#a8b899' }}>
-                TRILHA DE MOUNTAIN BIKE
+            {/* Nome */}
+            <div style={{ display: 'flex', flexDirection: 'column', marginTop: 72 }}>
+              <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 24, letterSpacing: 4, color: cor }}>
+                CONDIÇÃO DA TRILHA
               </div>
-              <div
-                style={{
-                  display: 'flex',
-                  fontSize: nameSize,
-                  fontFamily: fontSans,
-                  fontWeight: 800,
-                  color: '#ffffff',
-                  lineHeight: 1.1,
-                  marginTop: 12,
-                }}
-              >
-                {trilha.name ?? ''}
+              <div style={{
+                display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: tamNome, lineHeight: 0.98,
+                color: AREIA, textTransform: 'uppercase', marginTop: 18, letterSpacing: -1,
+              }}>
+                {nome}
               </div>
-              <div style={{ display: 'flex', fontSize: 30, fontFamily: fontSans, color: 'rgba(168,184,153,0.6)', marginTop: 12 }}>
-                {location}
-              </div>
+              {local ? (
+                <div style={{ display: 'flex', fontSize: 32, fontWeight: 500, color: AREIA_70, marginTop: 20 }}>{local}</div>
+              ) : null}
+            </div>
 
-              {/* Data/hora do report — separador visual antes da área escura */}
-              <div style={{ display: 'flex', flexDirection: 'column', marginTop: 32, gap: 0 }}>
-                <div style={{ display: 'flex', height: 1, background: 'rgba(168,184,153,0.20)' }} />
-                <div style={{ display: 'flex', fontSize: 32, fontFamily: fontMono, color: 'rgba(168,184,153,0.65)', marginTop: 18 }}>
-                  {reportStr}
+            <div style={{ display: 'flex', flex: 1 }} />
+
+            {/* Status */}
+            <div style={{
+              display: 'flex', flexDirection: 'column', borderRadius: 40, padding: '40px 44px',
+              backgroundColor: '#10150d',
+              backgroundImage: `linear-gradient(160deg, rgba(${rgb},0.24) 0%, rgba(${rgb},0.04) 65%)`,
+              border: `2px solid rgba(${rgb},0.45)`,
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+                  <div style={{ display: 'flex', width: 26, height: 26, borderRadius: 999, background: cor, boxShadow: `0 0 0 10px rgba(${rgb},0.22)` }} />
+                  <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 24, letterSpacing: 3, color: AREIA_70 }}>STATUS AGORA</div>
                 </div>
-              </div>
-            </div>
-
-            {/* Spacer — polyline centralizado no espaço vazio */}
-            <div style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-              <div style={{ display: 'flex', width: 700, height: 700 }}>
-                {svgPath ? (
-                  <svg width="700" height="700" viewBox="0 0 700 700" style={{ display: 'flex' }}>
-                    <path d={svgPath} fill="none" stroke="#D4601A" strokeWidth="8" strokeOpacity="0.18" strokeLinecap="round" strokeLinejoin="round" />
-                    <path d={svgPath} fill="none" stroke="#E07830" strokeWidth="2.5" strokeOpacity="0.65" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                ) : null}
-              </div>
-            </div>
-
-            {/* Seção de condições — área escura */}
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-
-              {/* Label */}
-              <div style={{ display: 'flex', fontSize: 16, fontFamily: fontSans, fontWeight: 800, color: 'rgba(168,184,153,0.35)', letterSpacing: 3, marginBottom: 24 }}>
-                CONDICOES AGORA
-              </div>
-
-              {/* Veredicto + aderencia */}
-              <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 24 }}>
-                <div
-                  style={{
-                    display: 'flex',
-                    paddingTop: 18, paddingBottom: 18, paddingLeft: 40, paddingRight: 40,
-                    background: verdict.bg,
-                    fontSize: 30, fontFamily: fontSans, fontWeight: 700, color: verdict.color, letterSpacing: 1,
-                  }}
-                >
-                  {verdict.label}
-                </div>
-                {aderenciaLabel ? (
-                  <div
-                    style={{
-                      display: 'flex',
-                      paddingTop: 18, paddingBottom: 18, paddingLeft: 28, paddingRight: 28,
-                      background: 'rgba(168,184,153,0.08)',
-                      fontSize: 26, fontFamily: fontSans, color: 'rgba(168,184,153,0.7)',
-                    }}
-                  >
-                    {aderenciaLabel}
+                {solo && !fechada ? (
+                  <div style={{
+                    display: 'flex', fontSize: 26, fontWeight: 800, color: AREIA, padding: '10px 22px',
+                    borderRadius: 999, background: 'rgba(244,247,240,0.10)',
+                  }}>
+                    {solo}
                   </div>
                 ) : null}
               </div>
-
-              {/* Alerta vento */}
-              {alertaLabel ? (
-                <div
-                  style={{
-                    display: 'flex', marginBottom: 24,
-                    paddingTop: 16, paddingBottom: 16, paddingLeft: 24, paddingRight: 24,
-                    background: 'rgba(251,191,36,0.08)',
-                  }}
-                >
-                  <div style={{ display: 'flex', fontSize: 22, fontFamily: fontSans, fontWeight: 700, color: '#FBBF24', letterSpacing: 1 }}>
-                    {alertaLabel}
-                  </div>
+              <div style={{
+                display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: label.length > 12 ? 118 : 136,
+                lineHeight: 1, color: cor, marginTop: 22, letterSpacing: -1,
+              }}>
+                {label}
+              </div>
+              {analise ? (
+                <div style={{
+                  display: 'flex', fontSize: 31, fontWeight: 500, lineHeight: 1.4, color: AREIA,
+                  marginTop: 26, paddingTop: 26, borderTop: `1.5px solid ${LINHA}`,
+                }}>
+                  {analise}
                 </div>
               ) : null}
-
-              {/* Métricas — 3 colunas */}
-              <div style={{ display: 'flex', flexDirection: 'row', gap: 2 }}>
-                <div style={{ display: 'flex', flex: 1, flexDirection: 'column', alignItems: 'center', paddingTop: 28, paddingBottom: 28, background: 'rgba(42,46,37,0.7)' }}>
-                  <div style={{ display: 'flex', fontSize: 44, fontFamily: fontMono, color: '#ffffff' }}>{tempLabel}</div>
-                  <div style={{ display: 'flex', fontSize: 17, fontFamily: fontSans, fontWeight: 700, color: 'rgba(168,184,153,0.4)', marginTop: 8 }}>MAXIMA</div>
-                </div>
-                <div style={{ display: 'flex', flex: 1, flexDirection: 'column', alignItems: 'center', paddingTop: 28, paddingBottom: 28, background: 'rgba(42,46,37,0.7)' }}>
-                  <div style={{ display: 'flex', fontSize: 44, fontFamily: fontMono, color: '#ffffff' }}>{rainLabel}</div>
-                  <div style={{ display: 'flex', fontSize: 17, fontFamily: fontSans, fontWeight: 700, color: 'rgba(168,184,153,0.4)', marginTop: 8 }}>CHUVA 24H</div>
-                </div>
-                <div style={{ display: 'flex', flex: 1, flexDirection: 'column', alignItems: 'center', paddingTop: 28, paddingBottom: 28, background: 'rgba(42,46,37,0.7)' }}>
-                  <div style={{ display: 'flex', fontSize: 44, fontFamily: fontMono, color: '#ffffff' }}>{windLabel}</div>
-                  <div style={{ display: 'flex', fontSize: 17, fontFamily: fontSans, fontWeight: 700, color: 'rgba(168,184,153,0.4)', marginTop: 8 }}>VENTO</div>
-                </div>
-              </div>
-
-              {/* Rodapé */}
-              <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 28 }}>
-                <div style={{ display: 'flex', fontSize: 22, fontFamily: fontMono, color: 'rgba(168,184,153,0.35)' }}>
-                  mtbforecaster.com.br
-                </div>
-                <div style={{ display: 'flex', fontSize: 18, fontFamily: fontSans, fontWeight: 700, color: 'rgba(168,184,153,0.2)', letterSpacing: 2 }}>
-                  PROXIMAS 24H
-                </div>
-              </div>
-
             </div>
+
+            {/* Números */}
+            <div style={{ display: 'flex', gap: 14, marginTop: 20, marginBottom: 34 }}>
+              {metricas.map(m => (
+                <div key={m.rotulo} style={{
+                  display: 'flex', flexDirection: 'column', flex: 1, padding: '24px 22px', borderRadius: 26,
+                  background: 'rgba(244,247,240,0.06)', border: `1.5px solid ${LINHA}`,
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6 }}>
+                    <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: 64, lineHeight: 1, color: AREIA }}>{m.valor}</div>
+                    {m.unidade && m.valor !== '–' ? (
+                      <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 700, fontSize: 30, color: AREIA_70, marginBottom: 4 }}>{m.unidade}</div>
+                    ) : null}
+                  </div>
+                  <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 18, letterSpacing: 1, color: AREIA_45, marginTop: 10 }}>{m.rotulo}</div>
+                </div>
+              ))}
+            </div>
+
+            <Rodape chamada="Análise completa no app →" cor={cor} />
           </div>
         </div>
       ),
-      { width: 1080, height: 1920, fonts: fontList }
+      { width: L, height: A, fonts: carregarFontes() }
     )
   } catch (err) {
     const msg = err instanceof Error ? err.message + '\n' + err.stack : String(err)
