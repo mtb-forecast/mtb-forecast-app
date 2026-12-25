@@ -812,23 +812,24 @@ def fetch_historico_chuva_om(trail: dict, meia_vida: float) -> dict:
         if lk:
             _CACHE_OM_CHUVA_RAW[lk] = (times, precips)
 
-    # Nowcast bridge: sobrepõe últimas 6h com ICON seamless (lag ~1-2h vs 4-6h da análise NWP).
+    # Últimas 6h: as horas mais recentes do OM ainda são previsão de curto prazo, não medição.
+    # Uma hora só conta como chuva se o OM e o ICON seamless concordarem (_combinar_hora_recente).
     # Cria cópia local — não altera _CACHE_OM_CHUVA_RAW (garoa detection usa o cache original).
+    # Sem ICON (falha do nowcast), fica o OM: não há com quem conferir.
     nowcast_raw = _fetch_om_nowcast_bridge(trail)
     if nowcast_raw:
         precips = list(precips)
-        horas_patchadas = []
+        horas_mudadas = []
         for i, t in enumerate(times):
             if t in nowcast_raw and i < len(precips):
-                nw   = nowcast_raw[t]
                 orig = float(precips[i] or 0.0)
-                if nw > orig:
-                    precips[i] = nw
-                    horas_patchadas.append((t, orig, nw))
-        if horas_patchadas:
-            delta_total = sum(nw - orig for _, orig, nw in horas_patchadas)
-            print(f"  [OM nowcast] {trail['name']}: {len(horas_patchadas)}h patchadas "
-                  f"+{delta_total:.1f}mm bruto (NWP lag corrigido)")
+                novo = _combinar_hora_recente(orig, float(nowcast_raw[t] or 0.0))
+                if novo != orig:
+                    precips[i] = novo
+                    horas_mudadas.append((t, orig, novo))
+        if horas_mudadas:
+            desc = ", ".join(f"{t[11:16]} {o:.1f}→{n:.1f}" for t, o, n in horas_mudadas)
+            print(f"  [OM nowcast] {trail['name']}: últimas 6h conferidas com ICON — {desc}")
 
     # chuva_penetracao: fração da precipitação que efetivamente chega ao solo (interceptação de dossel)
     mes              = datetime.now(BRT).month
@@ -912,6 +913,18 @@ def _fetch_om_nowcast_bridge(trail: dict) -> dict:
 # Resolução de um pluviômetro comum (báscula de 0.2mm): abaixo disso não conta como chuva
 # para "última chuva". 25/12/2026: 0.1mm de garoa de modelo às 15h, céu limpo na trilha.
 _CHUVA_MIN_ULTIMA_MM = 0.2
+
+
+def _combinar_hora_recente(om_mm: float, icon_mm: float) -> float:
+    """Chuva de uma hora das últimas 6h a partir de dois modelos (25/12/2026).
+
+    Os dois veem chuva (>= _CHUVA_MIN_ULTIMA_MM) → o maior (pega a pancada que um assimilou
+    antes). Discordam → o menor, que fica abaixo do limiar e não vira "última chuva".
+    Caso: Reserva Natural Park, 25/12. O OM tinha 0.4mm às 14h e o ICON 0.0, com céu limpo.
+    Chuva real que os dois perderem ainda entra pelo detector de lag do day_summary."""
+    if min(om_mm, icon_mm) >= _CHUVA_MIN_ULTIMA_MM:
+        return max(om_mm, icon_mm)
+    return min(om_mm, icon_mm)
 
 
 def fetch_ow_day_summary(trail: dict) -> dict:

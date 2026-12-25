@@ -131,13 +131,25 @@ class TestHistoricoDeChuva(_Base):
         self.assertAlmostEqual(a["chuva_solo_48h"], round(10 * pen_a, 1), places=1)
         self.assertGreater(f["meia_vida_h"], a["meia_vida_h"])   # mata fechada seca mais devagar
 
-    def test_nowcast_entra_e_nao_altera_o_cache_era5(self):
-        r = self.sim(nowcast={2: 6.0})
+    def test_nowcast_quando_os_dois_modelos_veem_chuva_vale_o_maior(self):
+        r = self.sim(chuva_passada={2: 1.0}, nowcast={2: 6.0})
         c = r.condicoes
         pen = coef_bioma(Cenario())["chuva_penetracao"]
         self.assertAlmostEqual(c["acumulo_ef"], ef_esperado({2: 6.0}, pen, c["meia_vida_h"]), delta=0.11)
         times, precips = mf._CACHE_OM_CHUVA_RAW["sim:Trilha Simulada"]
-        self.assertTrue(all(p == 0.0 for p in precips), "overlay do nowcast alterou o cache ERA5 (invariante 13)")
+        self.assertEqual(sum(precips), 1.0, "overlay do nowcast alterou o cache ERA5 (invariante 13)")
+
+    def test_ultimas_6h_sem_concordancia_nao_contam_como_chuva(self):
+        # Reserva Natural Park, 25/12: OM 0.4mm às 14h, ICON 0.0, céu limpo.
+        so_om = self.sim(chuva_passada={2: 0.4}, nowcast={2: 0.0}).condicoes
+        so_icon = self.sim(nowcast={2: 6.0}).condicoes
+        for c in (so_om, so_icon):
+            self.assertIsNone(c["ultima_chuva_h"])
+            self.assertEqual(c["acumulo_ef"], 0.0)
+
+    def test_chuva_antiga_nao_passa_pela_conferencia(self):
+        c = self.sim(chuva_passada={10: 0.4}, nowcast={2: 0.0}).condicoes
+        self.assertGreaterEqual(c["ultima_chuva_h"], 10.0)
 
     def test_lag_do_open_meteo_e_coberto_pelo_day_summary(self):
         r = self.sim(ow_hoje=10.0)

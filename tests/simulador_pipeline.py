@@ -165,8 +165,10 @@ def _montar_caches(c: Cenario, agora: datetime) -> None:
         "dew_point": [c.dew_point] * n, "weather_codes": codes,
     }
     mf._CACHE_OM_VENTO_RAW[lk] = (times_hist, [c.vento_hist_kmh] * n, [c.rajada_hist_kmh] * n)
+    # ICON das últimas 6h: por padrão concorda com o histórico; `nowcast` sobrescreve horas.
     mf._CACHE_OM_NOWCAST_RAW[lk] = {
-        _hora(h0 - timedelta(hours=k)): float(c.nowcast.get(k, 0.0)) for k in range(0, 7)
+        _hora(h0 - timedelta(hours=k)): float(c.nowcast.get(k, c.chuva_passada.get(k, 0.0)))
+        for k in range(0, 7)
     }
 
     # day_summary (OWM): por padrão, igual ao histórico (sem lag)
