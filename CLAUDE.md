@@ -563,8 +563,8 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
   (nome legado), não respondeu = 🔴. Provedor novo → acrescentar o prefixo.
 - **Consumo OWM do dia UTC** (`api_usage_log` × `api_limits`): 🟡 + anotação `::warning::` a partir
   de 80%, 🔴 a partir de 100%.
-- **A cada 6h:** cron-job.org → `workflow_dispatch`. O schedule nativo `0 3,9,15,21 * * *` fica
-  como fallback até o cron-job.org estar confirmado.
+- **A cada 6h:** só o cron-job.org (`workflow_dispatch`). O schedule nativo foi removido em
+  25/12/2026 porque atrasava ou descartava os ticks.
 - Segredos nunca vão para o painel (`_mascarar`).
 
 ## INVARIANTES DO SISTEMA — nunca regredir
