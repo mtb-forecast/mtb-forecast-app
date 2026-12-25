@@ -110,9 +110,12 @@ class TestModelos(Base):
         achados = ca.scan_modelos_em_uso()
         # Os modelos que o código usa hoje precisam ser encontrados pelo scan
         self.assertIn("claude-haiku-4-5-20251001", achados.get("anthropic", {}))
-        self.assertIn("deepseek-chat", achados.get("deepseek", {}))
-        self.assertTrue(achados.get("gemini"))
-        self.assertTrue(achados.get("groq"))
+        self.assertIn("deepseek-flash", achados.get("deepseek", {}))
+        self.assertNotIn("deepseek-chat", achados.get("deepseek", {}))
+        # fallbacks declarados em constantes (_GEMINI_MODEL / _GROQ_MODEL)
+        self.assertIn("gemini-3.6-flash", achados.get("gemini", {}))
+        self.assertIn("openai/gpt-oss-120b", achados.get("groq", {}))
+        self.assertNotIn("gemini-2.0-flash", achados.get("gemini", {}))   # só em comentário
         self.assertNotIn("gfs", json.dumps(achados))            # modelo do Windy não é LLM
 
     def test_provedor(self):

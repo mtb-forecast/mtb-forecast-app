@@ -122,6 +122,8 @@ def _falha_generica(sc, err) -> str:
 # ── Modelos de LLM usados no código ──────────────────────────────────────────
 _RE_MODEL_JSON = re.compile(r'"model"\s*:\s*"([^"]+)"')
 _RE_MODEL_GEMINI = re.compile(r'(gemini-[A-Za-z0-9.\-]+):generateContent')
+# Constantes de modelo, ex.: _GEMINI_MODEL = "gemini-3.6-flash" (mtb-forecast.py)
+_RE_MODEL_CONST = re.compile(r'^\s*_?[A-Z0-9_]*MODEL[A-Z0-9_]*\s*=\s*["\']([^"\']+)["\']', re.M)
 _DIRS_IGNORADOS = {"node_modules", ".venv", ".next", ".claude", ".git", "tests", "__pycache__"}
 
 
@@ -151,7 +153,9 @@ def scan_modelos_em_uso(raiz: Path = RAIZ) -> dict[str, dict[str, list[str]]]:
             texto = arq.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        for m in set(_RE_MODEL_JSON.findall(texto)) | set(_RE_MODEL_GEMINI.findall(texto)):
+        achados_arq = (set(_RE_MODEL_JSON.findall(texto)) | set(_RE_MODEL_GEMINI.findall(texto))
+                       | set(_RE_MODEL_CONST.findall(texto)))
+        for m in achados_arq:
             prov = provedor_do_modelo(m)
             if prov:
                 achados.setdefault(prov, {}).setdefault(m, []).append(rel.as_posix())
@@ -214,7 +218,7 @@ def check_open_meteo():
         add("Open-Meteo Forecast", "🔴", sc, ms, _falha_generica(sc, err), False, n)
 
     url = (f"https://api.open-meteo.com/v1/forecast?latitude={LAT}&longitude={LON}"
-           "&past_days=2&forecast_days=0&hourly=precipitation,windspeed_10m,windgusts_10m"
+           "&past_hours=48&forecast_hours=1&hourly=precipitation,windspeed_10m,windgusts_10m"  # janela móvel de 48h (o pipeline usa 48+hora)
            "&timezone=America%2FSao_Paulo")
     sc, body, ms, err, n = req(url)
     if sc == 200 and isinstance(body, dict):
@@ -227,22 +231,23 @@ def check_open_meteo():
     else:
         add("Open-Meteo Histórico ERA5", "🔴", sc, ms, _falha_generica(sc, err), False, n)
 
-    # Mesma consulta do nowcast bridge do pipeline (mtb-forecast.py). Em 24/12/2026 a API
-    # ignorava forecast_days=0 junto com past_hours e devolvia ~390 h (6 passadas + 16 dias de
-    # previsão): a soma considera só as 6 primeiras (passadas) e o painel sinaliza 🟡.
+    # Mesma consulta do nowcast bridge do pipeline (mtb-forecast.py, _OM_JANELA_HIST):
+    # 6 horas passadas + a hora corrente = 7 entradas. A precipitação de cada entrada é a soma
+    # da hora anterior, então as 6 últimas cobrem as últimas 6h fechadas. Mais de 7 entradas =
+    # a API voltou a ignorar forecast_hours (como fazia com forecast_days=0 em 24/12/2026).
     url = (f"https://api.open-meteo.com/v1/forecast?latitude={LAT}&longitude={LON}"
-           "&past_hours=6&forecast_days=0&hourly=precipitation&models=icon_seamless"
+           "&past_hours=6&forecast_hours=1&hourly=precipitation&models=icon_seamless"
            "&timezone=America%2FSao_Paulo")
     sc, body, ms, err, n = req(url)
     if sc == 200 and isinstance(body, dict):
         precip = body.get("hourly", {}).get("precipitation", [])
-        total = round(sum(p for p in precip[:6] if p is not None), 1)
+        total = round(sum(p for p in precip[:7][-6:] if p is not None), 1)
         detalhe = f"chuva últimas 6h = **{total} mm**"
         if len(precip) > 7:
             add("Open-Meteo ICON Seamless Nowcast", "🟡", sc, ms,
-                f"{detalhe} · API devolveu {len(precip)} horas (forecast_days=0 ignorado; "
-                "`forecast_hours=0` devolve só as 6)", True, n)
-            avisos.append("Nowcast ICON: forecast_days=0 ignorado pela API (ver nowcast bridge)")
+                f"{detalhe} · API devolveu {len(precip)} horas (esperado 7: "
+                "forecast_hours=1 ignorado)", True, n)
+            avisos.append("Nowcast ICON: forecast_hours=1 ignorado pela API (ver nowcast bridge)")
         else:
             add("Open-Meteo ICON Seamless Nowcast", "🟢", sc, ms, f"{len(precip)} horas · {detalhe}", True, n)
     else:

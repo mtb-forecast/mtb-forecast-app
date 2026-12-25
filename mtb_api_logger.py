@@ -22,9 +22,14 @@ _log: list[dict] = []
 # Preços em USD por 1 milhão de tokens (input / output)
 _PRECOS: dict[str, dict[str, float]] = {
     "anthropic": {"input": 0.80,  "output": 4.00},
-    "gemini":    {"input": 0.10,  "output": 0.40},
-    "groq":      {"input": 0.59,  "output": 0.59},
-    "deepseek":  {"input": 0.27,  "output": 1.10},  # deepseek-chat (V3/V4-flash)
+    # gemini-3.6-flash, tier pago padrão (entrada/saída): US$0,75/3,75 até 31/12/2026 e
+    # 1,50/7,50 desde 01/01/2027 (doc do Gemini, 24/12/2026) — já com o preço de 2027.
+    # Raciocínio conta como saída. O tier gratuito não cobra, então isto é teto.
+    "gemini":    {"input": 1.50,  "output": 7.50},
+    "groq":      {"input": 0.33,  "output": 0.71},  # openai/gpt-oss-120b (doc do Groq, 24/12/2026)
+    # deepseek-flash (V4.1 Flash), preço de pico (teto): entrada sem cache US$0,30, saída US$1,20.
+    # Fora do pico custa metade (doc do DeepSeek, 24/12/2026).
+    "deepseek":  {"input": 0.30,  "output": 1.20},
 }
 
 

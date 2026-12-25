@@ -196,7 +196,9 @@ def _gerar_texto_composta_deepseek(prompt: str) -> str | None:
     if not DEEPSEEK_KEY:
         return None
     payload = json.dumps({
-        "model": "deepseek-chat",
+        # deepseek-flash raciocina por padrão; disabled = modo do antigo deepseek-chat
+        "model": "deepseek-flash",
+        "thinking": {"type": "disabled"},
         "messages": [{"role": "user", "content": prompt}],
         "max_tokens": 250,
         "temperature": 0.7,
@@ -212,7 +214,7 @@ def _gerar_texto_composta_deepseek(prompt: str) -> str | None:
             log_api("deepseek", "chat_completions",
                     tokens_in=usage.get("prompt_tokens", 0),
                     tokens_out=usage.get("completion_tokens", 0), sucesso=1)
-            return data["choices"][0]["message"]["content"].strip()
+            return (data["choices"][0]["message"].get("content") or "").strip() or None
         except urllib.error.HTTPError as exc:
             print(f"  [DeepSeek texto composta] HTTP {exc.code} (tentativa {attempt+1})")
             if exc.code in (400, 402):
