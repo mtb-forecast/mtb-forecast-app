@@ -14,7 +14,7 @@ export function condicoesArray<T>(raw: T | T[] | null | undefined): T[] {
 // ── Limiares de exibição ───────────────────────────────────────────────────────
 
 export const DISPLAY_THR = {
-  rain48:  { verde: 10, laranja: 30 },   // mm — chuva acumulada 48h
+  rain48:  { verde: 10, laranja: 30 },   // mm — chuva de ontem e hoje (coluna chuva_solo_48h)
   pico3h:  { verde: 5,  laranja: 10 },   // mm — pico em 3h
   vento:   { verde: 20, laranja: 40 },   // km/h — vento / rajada
   rajada:  { aberta: 25, fechada: 30 },  // km/h — limiar de alerta (histórico ou previsto) por exposição

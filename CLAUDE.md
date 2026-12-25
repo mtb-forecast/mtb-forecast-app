@@ -52,6 +52,9 @@ Histórico de chuva divergia da realidade. Causa raiz tripla, confirmada em log 
   `_ajustar_meia_vida_clima` quando necessário; verificar unidade no campo do endpoint.
 
 ### Regras invioláveis de chuva
+- **`chuva_solo_48h` = chuva de ontem 00h até agora** (mesma janela do OW `day_summary`, commit
+  6efc36e), não 48h cheias: entre 24h e 48h conforme a hora. O "48h" ficou só no nome da coluna.
+  Na tela, no e-mail e na narrativa, o rótulo é "chuva de ontem e hoje" (25/12/2026).
 - NUNCA reintroduzir timemachine como fonte de precipitação.
 - NUNCA comparar acumulados de fontes sem normalizar `chuva_penetracao` em ambas.
 - O zero-rain shortcircuit foi REMOVIDO em jun/2026 (ver git history).
@@ -534,7 +537,7 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
   alertas mas NÃO muda o status), status `fechada` dos riders vence, solo com drift
   (`recalcularSolo`), vento em km/h. Mudou a regra no app → mudar aqui junto.
 - **HTML + texto puro**: `/api/send-email` aceita `text` opcional. O texto tem uma ficha por
-  trilha com rótulos FIXOS ("Status:", "Solo agora:", "Solo bom:", "Chuva últimas 48h:"…) que
+  trilha com rótulos FIXOS ("Status:", "Solo agora:", "Solo bom:", "Chuva de ontem e hoje:"…) que
   o prompt do Muse usa — não renomear sem atualizar `app/muse/page.tsx`.
 - **Tamanho**: Gmail corta acima de ~102 KB. Estilos em classes no `<style>`; 25 trilhas ≈ 80 KB.
 - **Report ligado por padrão, com opt-out (24/12/2026)**: `receber_email` default true (todos
