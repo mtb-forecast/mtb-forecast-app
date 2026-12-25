@@ -1,0 +1,336 @@
+"""Cenários de ponta a ponta do pipeline completo — sem rede, calibração de produção.
+
+Cada teste descreve o tempo em volta de uma trilha (chuva passada, nowcast, previsão,
+vento, falhas de API) e confere o que seria GRAVADO em condicoes / previsao_blocos /
+condicoes_log. O caminho é o do loop principal (ver tests/simulador_pipeline.py).
+
+Bugs que estes cenários pegaram (25/12/2026):
+  - OWM fora: 12h, blocos de 24h, horários e aderência futura sem chuva nenhuma;
+  - OWM fora: a chuva que já caiu hoje entrava como previsão (OM começa às 00h);
+  - OM histórico fora: KeyError derrubava a trilha (condição ficava velha);
+  - tempestade amanhã: card do dia mais leve que o veredicto de hoje;
+  - chuva da tarde de D+2 sumia (OWM tem 48h e o meio dia era usado como dia inteiro);
+  - relato de lama punha a aderência em BAIXA, mas o veredicto ficava em "Veja os alertas";
+  - chuva PREVISTA entrava no solo sem a interceptação da mata (invariante 2): em mata
+    fechada, 4 mm previstos davam BAIXA e os mesmos 4 mm já caídos davam BOA.
+
+Rodar:  python -m unittest discover -s tests -v
+"""
+
+import sys
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from simulador_pipeline import BRT, Cenario, coef_bioma, mf, simular  # noqa: E402
+
+ADER_SEV = {"SECO": 0, "GRIP PERFEITO": 1, "BOA ADERÊNCIA - ÚMIDO": 2, "BAIXA ADERÊNCIA": 3}
+
+
+def sev_v(t):
+    return mf._sev_veredicto(t)
+
+
+def exibido(cond):
+    return mf._veredicto_exibido({"veredicto": {"texto": cond["veredicto"]},
+                                  "veredicto_12h": {"veredicto": {"texto": cond["veredicto_12h"]}}})
+
+
+def horas_desde(k_horas_atras: int) -> float:
+    """Horas entre agora e o início do slot horário de k horas atrás (como o pipeline mede)."""
+    agora = datetime.now(BRT)
+    slot = agora.replace(minute=0, second=0, microsecond=0) - timedelta(hours=k_horas_atras)
+    return (agora - slot).total_seconds() / 3600
+
+
+def ef_esperado(chuva_passada: dict, pen: float, meia_vida: float) -> float:
+    return sum(mm * pen * 0.5 ** (horas_desde(k) / meia_vida) for k, mm in chuva_passada.items())
+
+
+def k_antes_de_ontem(horas_antes: int = 5) -> int:
+    """k (horas atrás) de um slot anterior a ontem 00h — fora da janela "ontem e hoje"."""
+    h0 = datetime.now(BRT).replace(minute=0, second=0, microsecond=0)
+    ontem_00 = h0.replace(hour=0) - timedelta(days=1)
+    return int((h0 - ontem_00).total_seconds() // 3600) + horas_antes
+
+
+def k_d2_as(hora: int) -> int:
+    h0 = datetime.now(BRT).replace(minute=0, second=0, microsecond=0)
+    return int(((h0.replace(hour=0) + timedelta(days=2, hours=hora)) - h0).total_seconds() // 3600)
+
+
+class _Base(unittest.TestCase):
+    def sim(self, **kw):
+        r = simular(Cenario(**kw))
+        self.assertIsNone(r.erro, f"pipeline quebrou: {r.erro!r}\n{r.saida[-2000:]}")
+        self.assertTrue(r.condicoes, "nada foi gravado em condicoes")
+        return r
+
+    def assertTextoCoerente(self, r):
+        texto = r.condicoes.get("texto_dinamico") or ""
+        self.assertIn("pedalar", texto.lower())
+        self.assertIsNone(mf._narrativa_contradiz(texto, r.dados), texto)
+
+
+class TestDiaSeco(_Base):
+    def test_dia_seco_grava_tudo_coerente(self):
+        r = self.sim()
+        c = r.condicoes
+        self.assertEqual(c["aderencia_status"], "SECO")
+        self.assertEqual(c["veredicto"], "DROP LIBERADO")
+        self.assertEqual(c["veredicto_12h"], "DROP LIBERADO")
+        self.assertEqual((c["chuva_solo_48h"], c["acumulo_ef"], c["rain_mm"], c["pico_3h"]), (0.0, 0.0, 0.0, 0.0))
+        self.assertIsNone(c["ultima_chuva_h"])
+        self.assertEqual(c["horarios_chuva"], "Sem chuva prevista nas próximas 48h")
+        self.assertEqual(c["fonte"], "OpenWeather")
+        self.assertEqual(len(r.blocos), 4)
+        self.assertTrue(all(b["rain_mm"] == 0 for b in r.blocos))
+        # colunas de auditoria (invariante 12) e log histórico
+        for col in ("cloud_pct", "humidity_pct", "temp_media_c", "meia_vida_base_h", "meia_vida_h"):
+            self.assertIsNotNone(c[col], col)
+        self.assertEqual(r.log["veredicto"], c["veredicto"])
+        self.assertEqual(r.log["acumulo_ef"], c["acumulo_ef"])
+        self.assertTextoCoerente(r)
+
+
+class TestHistoricoDeChuva(_Base):
+    def test_chuva_de_hoje_entra_no_solo_com_dossel_e_decaimento(self):
+        chuva = {6: 8.0}
+        r = self.sim(chuva_passada=chuva)
+        c = r.condicoes
+        pen = coef_bioma(Cenario())["chuva_penetracao"]
+        self.assertAlmostEqual(c["chuva_solo_48h"], round(8.0 * pen, 1), places=1)
+        self.assertAlmostEqual(c["acumulo_ef"], ef_esperado(chuva, pen, c["meia_vida_h"]), delta=0.11)
+        self.assertGreaterEqual(c["ultima_chuva_h"], 6.0)
+        self.assertLess(c["ultima_chuva_h"], 7.0)
+        self.assertTextoCoerente(r)
+
+    def test_chuva_de_anteontem_decai_mas_fica_fora_de_ontem_e_hoje(self):
+        k = k_antes_de_ontem()
+        chuva = {k: 20.0}
+        r = self.sim(chuva_passada=chuva)
+        c = r.condicoes
+        pen = coef_bioma(Cenario())["chuva_penetracao"]
+        self.assertEqual(c["chuva_solo_48h"], 0.0)
+        self.assertAlmostEqual(c["acumulo_ef"], ef_esperado(chuva, pen, c["meia_vida_h"]), delta=0.11)
+        self.assertGreater(c["acumulo_ef"], 0)
+
+    def test_mata_fechada_recebe_menos_chuva_que_aberta(self):
+        chuva = {10: 10.0}
+        f = self.sim(chuva_passada=chuva, exposicao="fechada").condicoes
+        a = self.sim(chuva_passada=chuva, exposicao="aberta").condicoes
+        pen_f = coef_bioma(Cenario(exposicao="fechada"))["chuva_penetracao"]
+        pen_a = coef_bioma(Cenario(exposicao="aberta"))["chuva_penetracao"]
+        self.assertLess(pen_f, pen_a)
+        self.assertAlmostEqual(f["chuva_solo_48h"], round(10 * pen_f, 1), places=1)
+        self.assertAlmostEqual(a["chuva_solo_48h"], round(10 * pen_a, 1), places=1)
+        self.assertGreater(f["meia_vida_h"], a["meia_vida_h"])   # mata fechada seca mais devagar
+
+    def test_nowcast_entra_e_nao_altera_o_cache_era5(self):
+        r = self.sim(nowcast={2: 6.0})
+        c = r.condicoes
+        pen = coef_bioma(Cenario())["chuva_penetracao"]
+        self.assertAlmostEqual(c["acumulo_ef"], ef_esperado({2: 6.0}, pen, c["meia_vida_h"]), delta=0.11)
+        times, precips = mf._CACHE_OM_CHUVA_RAW["sim:Trilha Simulada"]
+        self.assertTrue(all(p == 0.0 for p in precips), "overlay do nowcast alterou o cache ERA5 (invariante 13)")
+
+    def test_lag_do_open_meteo_e_coberto_pelo_day_summary(self):
+        r = self.sim(ow_hoje=10.0)
+        c = r.condicoes
+        pen = coef_bioma(Cenario())["chuva_penetracao"]
+        self.assertAlmostEqual(c["acumulo_ef"], round(10.0 * pen * 0.9, 2), delta=0.06)
+        self.assertEqual(c["ultima_chuva_h"], 2.0)
+
+    def test_sem_lag_quando_as_fontes_batem_com_dossel_nos_dois_lados(self):
+        """Invariante 2: OW e OM comparados já interceptados — mesma chuva não vira lag."""
+        chuva = {3: 10.0}
+        r = self.sim(chuva_passada=chuva, ow_hoje=10.0)
+        c = r.condicoes
+        pen = coef_bioma(Cenario())["chuva_penetracao"]
+        self.assertAlmostEqual(c["acumulo_ef"], ef_esperado(chuva, pen, c["meia_vida_h"]), delta=0.11)
+        self.assertNotIn("lag OM detectado", r.saida)
+
+
+class TestFalhasDeApi(_Base):
+    PREVISOES = [{}, {3: 6.0, 4: 6.0, 5: 4.0}, {8: 2.0, 20: 3.0, 30: 9.0}, {k: 1.5 for k in range(1, 40, 3)}]
+    CAMPOS = ("veredicto", "veredicto_12h", "rain_mm", "rain_12h", "pico_3h", "aderencia_status",
+              "aderencia_futura_status", "horarios_chuva", "fds_d1_rain", "fds_d2_rain", "fds_d3_rain",
+              "fds_d1_veredicto", "fds_d2_veredicto")
+
+    def test_owm_fora_da_o_mesmo_resultado_que_owm_ok(self):
+        for prev in self.PREVISOES:
+            ok = self.sim(chuva_futura=prev)
+            fora = self.sim(chuva_futura=prev, owm_fora=True)
+            for campo in self.CAMPOS:
+                self.assertEqual(ok.condicoes[campo], fora.condicoes[campo], (prev, campo))
+            self.assertEqual([b["rain_mm"] for b in ok.blocos], [b["rain_mm"] for b in fora.blocos], prev)
+            self.assertIn("Open-Meteo", fora.condicoes["fonte"])
+
+    def test_owm_fora_nao_conta_chuva_que_ja_caiu_como_previsao(self):
+        c = self.sim(chuva_passada={5: 10.0}, owm_fora=True).condicoes
+        self.assertEqual(c["rain_mm"], 0.0)
+        self.assertEqual(c["pico_3h"], 0.0)
+
+    def test_historico_open_meteo_fora_nao_derruba_a_trilha(self):
+        r = self.sim(chuva_passada={6: 8.0}, om_hist_fora=True)
+        self.assertGreater(r.condicoes["acumulo_ef"], 0, "day_summary do OWM deveria segurar a chuva de hoje")
+        self.assertTextoCoerente(r)
+
+
+class TestPrevisao(_Base):
+    def test_chuva_forte_nas_proximas_horas_manda_esperar(self):
+        r = self.sim(chuva_futura={3: 6.0, 4: 6.0, 5: 4.0})
+        c = r.condicoes
+        self.assertEqual(c["veredicto"], "MELHOR ESPERAR")
+        self.assertAlmostEqual(r.blocos[0]["rain_mm"], 16.0, places=1)
+        self.assertNotEqual(c["horarios_chuva"], "Sem chuva prevista nas próximas 48h")
+        self.assertTextoCoerente(r)
+
+    def test_tempestade_amanha_vale_para_hoje_e_para_o_card_de_amanha(self):
+        h0 = datetime.now(BRT).replace(minute=0, second=0, microsecond=0)
+        amanha_12h = h0.replace(hour=12) + timedelta(days=1)
+        k = int((amanha_12h - h0).total_seconds() // 3600)
+        r = self.sim(rajada_futura_por_hora={k + i: 17.0 for i in range(-2, 3)})
+        c = r.condicoes
+        self.assertEqual(c["veredicto"], "MELHOR ESPERAR")
+        self.assertEqual(c["fds_d1_veredicto"], "MELHOR ESPERAR")
+        self.assertAlmostEqual(c["fds_d1_rajada"], 61.2, places=1)
+        self.assertAlmostEqual(c["fds_d1_wind"], 2.0, places=1)   # m/s, não km/h
+        self.assertTextoCoerente(r)
+
+    def test_chuva_da_tarde_de_d2_entra_no_d2_e_no_d3(self):
+        for owm_fora in (False, True):
+            c = self.sim(chuva_futura={k_d2_as(18): 15.0}, owm_fora=owm_fora).condicoes
+            self.assertEqual(c["fds_d2_rain"], 15.0, owm_fora)
+            self.assertEqual(c["fds_d2_veredicto"], "MELHOR ESPERAR", owm_fora)
+            self.assertNotEqual(c["fds_d3_veredicto"], "DROP LIBERADO", owm_fora)
+
+    def test_blocos_de_24h_somam_a_chuva_prevista(self):
+        prev = {k: 0.5 * k for k in range(2, 23)}
+        r = self.sim(chuva_futura=prev)
+        self.assertAlmostEqual(sum(b["rain_mm"] for b in r.blocos), sum(prev.values()), delta=0.25)
+
+    def test_unidades_gravadas(self):
+        c = self.sim(vento_futuro_ms=5.0, rajada_futura_ms=10.0, chuva_futura={3: 2.0},
+                     rajada_hist_kmh=33.0).condicoes
+        self.assertAlmostEqual(c["wind_ms"], 5.0, places=1)          # m/s
+        self.assertAlmostEqual(c["rajada_max_kmh"], 36.0, places=1)  # km/h
+        self.assertAlmostEqual(c["fds_d1_wind"], 5.0, places=1)
+        self.assertAlmostEqual(c["fds_d1_rajada"], 36.0, places=1)
+        self.assertAlmostEqual(c["alerta_rajada_kmh"], 33.0, places=1)
+        self.assertTrue(0 <= c["pop_24h"] <= 100)
+
+
+class TestChuvaPrevistaNaMata(_Base):
+    def test_chuva_prevista_passa_pela_mata_como_a_chuva_passada(self):
+        pen = coef_bioma(Cenario(exposicao="fechada"))["chuva_penetracao"]
+        self.assertLess(pen, 0.9)
+        for mm in (2.0, 4.0, 6.0, 10.0):
+            passada = self.sim(chuva_passada={1: mm}).condicoes
+            futura = self.sim(chuva_futura={8: mm}).condicoes
+            # a mesma chuva, ainda por cair, não pode deixar o solo pior do que já caída
+            self.assertLessEqual(ADER_SEV[futura["aderencia_futura_status"]],
+                                 ADER_SEV[passada["aderencia_status"]], mm)
+
+    def test_fator_da_mata_vai_para_o_app(self):
+        import json
+        c = self.sim(chuva_futura={8: 4.0}).condicoes
+        dados = json.loads(c["dados_json"])
+        self.assertAlmostEqual(dados["chuva_penetracao"],
+                               coef_bioma(Cenario())["chuva_penetracao"], places=3)
+
+    def test_card_de_amanha_usa_a_chuva_que_chega_ao_solo(self):
+        h0 = datetime.now(BRT).replace(minute=0, second=0, microsecond=0)
+        k = int(((h0.replace(hour=10) + timedelta(days=1)) - h0).total_seconds() // 3600)
+        f = self.sim(chuva_futura={k: 6.0}, exposicao="fechada").condicoes
+        a = self.sim(chuva_futura={k: 6.0}, exposicao="aberta").condicoes
+        self.assertEqual(f["fds_d1_rain"], a["fds_d1_rain"])        # chuva do céu igual
+        self.assertLessEqual(sev_v(f["fds_d1_veredicto"]), sev_v(a["fds_d1_veredicto"]) + 1)
+
+
+class TestRelatosDeRider(_Base):
+    def _obs(self, *conds):
+        agora = datetime.now(BRT)
+        return [{"condicao_encontrada": c, "veredicto_sistema": "DROP LIBERADO",
+                 "created_at": (agora - timedelta(hours=2)).isoformat()} for c in conds]
+
+    def test_relato_de_lama_em_dia_seco_manda_esperar(self):
+        r = self.sim(observacoes=self._obs("lama"))
+        c = r.condicoes
+        self.assertEqual(c["aderencia_status"], "BAIXA ADERÊNCIA")
+        self.assertEqual(c["veredicto"], "MELHOR ESPERAR")
+        self.assertIn("lama", (c["motivo_veredicto"] or "").lower())
+        self.assertTextoCoerente(r)
+
+    def test_relato_de_baixa_aderencia_nunca_deixa_liberado_limpo(self):
+        c = self.sim(observacoes=self._obs("baixa")).condicoes
+        self.assertEqual(c["aderencia_status"], "BAIXA ADERÊNCIA")
+        self.assertNotEqual(c["veredicto"], "DROP LIBERADO")
+
+    def test_relato_bom_nao_muda_nada(self):
+        base = self.sim().condicoes
+        c = self.sim(observacoes=self._obs("seco", "grip")).condicoes
+        self.assertEqual((c["veredicto"], c["aderencia_status"]),
+                         (base["veredicto"], base["aderencia_status"]))
+
+
+class TestCondicoesEspeciais(_Base):
+    def test_garoa_nunca_deixa_grip_perfeito(self):
+        c = self.sim(chuva_passada={k: 0.3 for k in range(1, 9)}, umidade=95, nuvens=95,
+                     weather_code_hist=53, dew_point=23.5, temp=24).condicoes
+        self.assertNotIn(c["aderencia_status"], ("SECO", "GRIP PERFEITO"))
+        self.assertNotEqual(c["veredicto"], "DROP LIBERADO")
+
+    def test_vento_de_tempestade_nas_ultimas_48h_gera_alerta(self):
+        c = self.sim(rajada_hist_kmh=58.0, vento_hist_kmh=30.0).condicoes
+        self.assertEqual(c["alerta_vento_nivel"], 3)
+        self.assertNotEqual(c["veredicto"], "DROP LIBERADO")
+
+
+class TestMonotonia(_Base):
+    def test_mais_chuva_passada_nunca_melhora_nada(self):
+        ant = None
+        for mm in (0, 1, 2, 4, 6, 8, 12, 20, 40):
+            c = self.sim(chuva_passada={6: float(mm)}).condicoes
+            atual = (c["acumulo_ef"], ADER_SEV[c["aderencia_status"]], sev_v(exibido(c)),
+                     sev_v(c["fds_d1_veredicto"]), sev_v(c["fds_d2_veredicto"]))
+            if ant:
+                for i, nome in enumerate(("acumulo", "aderência", "veredicto", "d1", "d2")):
+                    self.assertGreaterEqual(atual[i], ant[i], (mm, nome, ant, atual))
+            ant = atual
+
+    def test_mais_chuva_prevista_nunca_melhora_o_veredicto(self):
+        for hora in (1, 3, 8, 20):
+            ant = -1
+            for mm in (0, 1, 2, 4, 6, 8, 12, 20, 40):
+                c = self.sim(chuva_futura={hora: float(mm)}).condicoes
+                s = sev_v(exibido(c))
+                self.assertGreaterEqual(s, ant, (hora, mm, c["veredicto"], c["veredicto_12h"]))
+                ant = s
+
+    def test_mais_rajada_prevista_nunca_melhora_o_veredicto(self):
+        ant = -1
+        for ms in (2, 6, 9, 11, 12, 14, 17, 22):
+            c = self.sim(rajada_futura_ms=float(ms)).condicoes
+            s = sev_v(exibido(c))
+            self.assertGreaterEqual(s, ant, (ms, c["veredicto"]))
+            ant = s
+
+
+class TestTextoEmTodosOsCenarios(_Base):
+    def test_texto_coerente(self):
+        cenarios = [
+            {}, {"chuva_passada": {6: 8.0}}, {"chuva_passada": {k_antes_de_ontem(): 20.0}},
+            {"chuva_futura": {3: 6.0, 4: 6.0}}, {"ow_hoje": 10.0}, {"nowcast": {1: 5.0}},
+            {"rajada_futura_ms": 15.0}, {"owm_fora": True, "chuva_futura": {2: 9.0}},
+            {"trail_type": "bikepark", "chuva_passada": {6: 10.0}},
+            {"chuva_passada": {k: 0.3 for k in range(1, 9)}, "umidade": 95, "nuvens": 95, "weather_code_hist": 53},
+        ]
+        for kw in cenarios:
+            with self.subTest(**{k: str(v)[:40] for k, v in kw.items()}):
+                self.assertTextoCoerente(self.sim(**kw))
+
+
+if __name__ == "__main__":
+    unittest.main()

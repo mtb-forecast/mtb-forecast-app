@@ -351,6 +351,48 @@ era de hora em hora; o nome "Hourly" ficou) que só atualiza colunas de previsã
   OWM e sem OM → grava o resto e termina com exit 1.
 - Testes: `python -m unittest discover -s tests -v` (sem rede e sem banco).
 
+## Simulador de cenários do pipeline (25/12/2026)
+
+`tests/simulador_pipeline.py` roda o caminho do loop principal para uma trilha, sem rede:
+`processar_trilha` → overrides → `ajustar_por_observacoes` → `finalizar_narrativa` → `gravar_supabase`.
+Ele devolve o que seria gravado em `condicoes`, `previsao_blocos` e `condicoes_log`.
+- **Calibração de produção** em `tests/fixtures/calibracao_modelo_25dez2026.json`: 14 tabelas do
+  modelo, servidas por um Supabase falso. O fixture traz só os parâmetros numéricos de
+  `configuracoes_sistema`, porque essa tabela guarda segredos (senha de e-mail, Stripe, Telegram):
+  nunca exportá-la inteira. Ao recalibrar o banco, atualizar o fixture.
+- **O tempo** entra pelos caches do prefetch em batch (`_CACHE_OM_*`, `_CACHE_OW_*`), no formato real.
+  `Cenario(...)` descreve chuva passada, nowcast, previsão, vento, falha do OWM ou do histórico OM e
+  relatos de rider.
+- **Cenários** em `tests/test_pipeline_cenarios.py`. Os valores esperados vêm da física (penetração da
+  mata e meia-vida), não da saída do código. Cobrem monotonia: mais chuva, passada ou prevista, ou
+  mais rajada nunca melhora nada.
+
+Bugs que os cenários pegaram e que não podem voltar:
+- **OWM fora (429/5xx) → previsão horária do OM.** `om_forecast_para_hourly_ow()` monta o
+  `hourly_oc` a partir do OM, em m/s e com pop de 0 a 1. Antes, 12h, blocos de 24h, horários,
+  aderência futura e override de chuva futura viam "sem chuva". Agora, OWM fora e OWM ok dão o mesmo
+  resultado.
+- **Forecast do OM começa hoje 00h.** `resumo_openmeteo` corta na hora corrente
+  (`_om_idx_hora_atual`). Antes, a chuva que já caiu hoje entrava como previsão (`rain_mm`, `pico_3h`).
+- **Fallback do histórico OM devolve as mesmas chaves do retorno normal** (`chuva_solo_48h_mm`,
+  `chuva_ceu_48h_mm`). Antes dava `KeyError`, e a trilha ficava com a condição velha.
+- **D+2 nunca vem inteiro do OWM.** O One Call cobre agora → +47h. Um dia só usa o OWM se tiver 24h;
+  senão usa o OM. Vale no pipeline (`resumo_dia_oc`) e no Hourly (`compute_fds_owm`). A chuva acumulada
+  até cada dia (`acumulo_ate`) usa a série OWM e, depois dela, o OM. Antes, a chuva da tarde de D+2
+  sumia.
+- **Tempestade no dia futuro.** Rajada ≥ 50 km/h no dia → card do dia em MELHOR ESPERAR, mesmo limiar
+  de `_aplicar_override_vento_futuro`. Antes, hoje dava ESPERAR por causa de amanhã e o card de
+  amanhã dava "Veja os alertas".
+- **Chuva prevista passa pela mata.** Ela só vira acúmulo no solo multiplicada por
+  `chuva_penetracao`, como a chuva passada (invariante 2). Vale para `aderencia_futura`,
+  `acumulo_ate`, `ef_pos_chuva` dos cards D+N e `estimar_horas_para_grip`. `rain`/`pico_3h` seguem
+  crus, porque são sinais do tempo, não do solo. O fator vai em `condicoes.dados_json.chuva_penetracao`
+  (string JSON). O app aplica esse fator na régua de solo (`recalcularSolo` → `chuvaPenetracao()` em
+  `components/condicao/helpers.ts`, com 1 quando o dado falta). Antes, em mata fechada, 4 mm
+  previstos davam BAIXA, e os mesmos 4 mm já caídos davam BOA.
+- **Relato de lama → MELHOR ESPERAR** (`ajustar_por_observacoes`). O relato põe a aderência em BAIXA, e
+  BAIXA sozinha já dá ESPERAR no modelo. Antes, o teto de +2 deixava "Veja os alertas" num dia seco.
+
 ## Nowcast bridge — regras de implementação (jun/2026)
 
 - **3ª chamada batch OM**: `past_hours=6&forecast_hours=1&models=icon_seamless` — corrige lag ERA5 de 4–6h
@@ -434,7 +476,7 @@ perfeita". Houve ainda um "solo saturado" com GRIP PERFEITO em 24/12. Regras:
 - Testes: `tests/test_narrativa_coerencia.py`. As invariantes do modelo (mais chuva ou vento
   nunca melhora o veredicto, BAIXA nunca sai DROP LIBERADO limpo, os overrides só pioram) estão
   em `tests/test_modelo_veredicto.py`, com a calibração de produção em
-  `tests/fixtures/calibracao_veredicto_25dez2026.json`.
+  `tests/fixtures/calibracao_modelo_25dez2026.json`.
 - Limitação conhecida: o Hourly pode piorar o `veredicto_12h` depois da rodada, e o texto só é
   refeito na próxima rodada completa.
 
