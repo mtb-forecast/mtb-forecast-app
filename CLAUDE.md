@@ -535,6 +535,26 @@ Groq (`_GROQ_MODEL = "openai/gpt-oss-120b"`) → texto local.
 
 Stories não aceita `caption` na Graph API — todo texto vai renderizado dentro da imagem
 OG 1080x1920 (`/api/og/instagram/...`). Só a Dica do Dia é post de Feed de verdade.
+A Graph API também **não publica stickers** (link, enquete, local): figurinha de link só
+manualmente no app do Instagram.
+
+### Visual dos templates (25/12/2026)
+- Peças comuns em `app/api/og/instagram/_comum/og.tsx`: fontes (Barlow Condensed nos títulos,
+  DM Sans no texto; **DM Mono saiu**, o usuário não gosta dela no rodapé), paleta, `FundoTopo`
+  (brilho radial da cor de destaque + curvas de nível recoloridas), `Marca`, `Selo`, `Rodape`,
+  `cortar`/`primeirasFrases`. Mudança visual vale para os 4 templates: editar aqui.
+- **Story da trilha** não usa mais foto: o bucket `instagram-bg` tinha 1 das 35 fotos sorteadas e
+  quase todo post saía preto. Cor = veredicto exibido (pior entre 12h e 48h, `selecionarVeredicto`;
+  relato "fechada" dos últimos 7 dias vence). Números: última chuva, chuva prevista 24h (soma de
+  `previsao_blocos`), vento em km/h, máxima. Não mostrar `chuva_solo_48h` ao lado do
+  `texto_dinamico`: o texto cita a chuva do céu, a coluna é a que passou pela mata.
+- **Dica em 1080×1350 (4:5)**: o grid do perfil mostra miniaturas 3:4 e cortava as laterais do
+  quadrado. Margem lateral ≥ 96px. Cor de destaque por `id`.
+- Zonas seguras do Stories: ~200px no topo e ~230px na base ficam sob a UI do Instagram.
+- O Satori quebra linha depois de "/" ("km/" + "h"): `cortar` troca por barra de fração (U+2044).
+- **Notícia externa vazia não sai** (`noticia_tem_conteudo`): sem bullet ou sem fonte, o script
+  termina sem gravar nem postar, e o Reels também ignora a linha. Testes em
+  `tests/test_noticia_vazia.py`.
 
 ### Graph API centralizada em `scripts/instagram_comum.py` (23/12/2026)
 Todas as chamadas ao Instagram (`check_token`, `warmup`, `publicar_imagem` p/ Feed/Stories,

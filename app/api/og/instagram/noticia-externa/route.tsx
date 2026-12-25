@@ -1,7 +1,9 @@
 import { ImageResponse } from 'next/og'
 import { type NextRequest } from 'next/server'
-import { readFileSync } from 'fs'
-import { join } from 'path'
+import {
+  carregarFontes, F_TITULO, F_TEXTO, AREIA, AREIA_70, AREIA_45, LINHA,
+  FundoTopo, Marca, Selo, Rodape, cortar, tamanhoPorComprimento, dataBRT,
+} from '../_comum/og'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,24 +41,6 @@ async function fetchNoticia(id: number | null): Promise<NoticiaExterna | null> {
   return rows[0] ?? null
 }
 
-function loadFont(filename: string): ArrayBuffer | null {
-  try {
-    const buf = readFileSync(join(process.cwd(), 'public', 'fonts', filename))
-    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
-  } catch {
-    return null
-  }
-}
-
-function loadTextureDataUri(filename: string): string | null {
-  try {
-    const buf = readFileSync(join(process.cwd(), 'public', 'textures', filename))
-    return `data:image/svg+xml;base64,${buf.toString('base64')}`
-  } catch {
-    return null
-  }
-}
-
 // Base fixa do Pollinations — a rota NUNCA recebe uma URL de fora (era isso
 // que o CodeQL js/request-forgery (CWE-918) reclamava, mesmo depois de várias
 // tentativas de validar host/porta/path de uma URL vinda do query string: o
@@ -89,20 +73,6 @@ async function loadBackgroundDataUri(bgPrompt: string | null, bgSeed: string | n
   }
 }
 
-const FOREST_800 = '#1e2e1a'
-const FOREST_600 = '#2a4a2a'
-const FOREST_EDGE = '#21351f'
-const MINT_400 = '#86efac'
-const SAND_100 = '#fbfbf6'
-const MOSS_300 = 'rgba(167,205,167,0.55)'
-
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat('pt-BR', {
-    timeZone: 'America/Sao_Paulo',
-    day: '2-digit', month: '2-digit',
-  }).format(new Date(iso))
-}
-
 function hostname(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, '')
@@ -124,162 +94,92 @@ export async function GET(req: NextRequest) {
 
     const bgDataUri = await loadBackgroundDataUri(bgPrompt, bgSeed)
 
-    const notoSans   = loadFont('noto-sans-regular.ttf')
-    const dmSansBold = loadFont('dm-sans-800.ttf')
-    const dmMono     = loadFont('dm-mono-400.ttf')
-    const fontList: { name: string; data: ArrayBuffer; weight: 400 | 800 }[] = []
-    if (notoSans)   fontList.push({ name: 'Noto Sans', data: notoSans,   weight: 400 })
-    if (dmSansBold) fontList.push({ name: 'DM Sans',   data: dmSansBold, weight: 800 })
-    if (dmMono)     fontList.push({ name: 'DM Mono',   data: dmMono,     weight: 400 })
-
-    const fontSans = dmSansBold ? 'DM Sans' : (notoSans ? 'Noto Sans' : 'sans-serif')
-    const fontMono = dmMono ? 'DM Mono' : (notoSans ? 'Noto Sans' : 'monospace')
-
-    const topoTexture = loadTextureDataUri('topo-mint.svg')
-    const fontes = (noticia.fontes ?? []).slice(0, 4)
+    const fontes = Array.from(new Set((noticia.fontes ?? []).map(f => hostname(f.url)))).slice(0, 4)
     const bullets = (noticia.bullets ?? []).slice(0, 4)
+    const manchete = cortar(noticia.frase_destaque, 170)
+    const tamManchete = tamanhoPorComprimento(manchete, [[80, 72], [120, 62], [150, 56]], 50)
+    const limiteTexto = bullets.length >= 4 ? 125 : 150
+
+    // Âmbar = aviso de tempo severo (mesma cor de "com alerta" no app)
+    const COR = '#fbbf24'
+    const RGB = '251,191,36'
 
     return new ImageResponse(
       (
-        <div
-          style={{
-            width: 1080,
-            height: 1920,
-            display: 'flex',
-            flexDirection: 'column',
-            background: `linear-gradient(150deg, ${FOREST_800} 0%, ${FOREST_600} 46%, ${FOREST_EDGE} 100%)`,
-            position: 'relative',
-          }}
-        >
-          {bgDataUri ? (
-            <img
-              src={bgDataUri}
-              width={1080}
-              height={1920}
-              style={{ position: 'absolute', top: 0, left: 0, objectFit: 'cover' }}
-            />
-          ) : null}
+        <div style={{ width: 1080, height: 1920, display: 'flex', position: 'relative', fontFamily: F_TEXTO }}>
+          <FundoTopo largura={1080} altura={1920} cor={COR} rgb={RGB} brilhoX="12%" brilhoY="6%" opacTopo={0.7} imagem={bgDataUri} />
 
-          {topoTexture ? (
-            <img
-              src={topoTexture}
-              width={1080}
-              height={1920}
-              style={{ position: 'absolute', top: 0, left: 0, opacity: bgDataUri ? 0.22 : 0.55 }}
-            />
-          ) : null}
-
-          <div
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              width: 1080,
-              height: 1920,
-              display: 'flex',
-              background: bgDataUri
-                ? `linear-gradient(180deg, rgba(13,16,10,0.55) 0%, rgba(13,16,10,0.30) 26%, rgba(13,16,10,0.55) 62%, rgba(9,11,7,0.92) 100%)`
-                : `linear-gradient(180deg, rgba(18,25,15,0.18) 0%, rgba(18,25,15,0.05) 26%, rgba(18,25,15,0.38) 62%, rgba(13,16,10,0.74) 100%)`,
-            }}
-          />
-
-          <div style={{ display: 'flex', height: 5, background: MINT_400, position: 'relative' }} />
-
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              flex: 1,
-              paddingTop: 140,
-              paddingLeft: 80,
-              paddingRight: 80,
-              paddingBottom: 140,
-              position: 'relative',
-            }}
-          >
-            <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ display: 'flex', fontSize: 24, fontFamily: fontSans, fontWeight: 800, color: MINT_400, letterSpacing: 3 }}>
-                MTB FORECASTER
-              </div>
-              <div style={{ display: 'flex', fontSize: 20, fontFamily: fontMono, color: MOSS_300, letterSpacing: 2 }}>
-                {formatDate(noticia.created_at)}
+          <div style={{
+            position: 'absolute', top: 0, left: 0, width: 1080, height: 1920, display: 'flex', flexDirection: 'column',
+            padding: '200px 84px 230px 84px',
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Marca cor={COR} />
+              <div style={{
+                display: 'flex', fontWeight: 800, fontSize: 26, color: AREIA_70,
+                padding: '8px 18px', borderRadius: 999, border: `1.5px solid ${LINHA}`,
+              }}>
+                {dataBRT(noticia.created_at)}
               </div>
             </div>
 
-            <div style={{ display: 'flex', height: 1, background: 'rgba(167,205,167,0.18)', marginTop: 32 }} />
-
-            <div style={{ display: 'flex', marginTop: 40 }}>
-              <div
-                style={{
-                  display: 'flex',
-                  paddingTop: 8,
-                  paddingBottom: 8,
-                  paddingLeft: 20,
-                  paddingRight: 20,
-                  background: 'rgba(134,239,172,0.14)',
-                  fontSize: 18,
-                  fontFamily: fontSans,
-                  fontWeight: 800,
-                  color: MINT_400,
-                  letterSpacing: 3,
-                }}
-              >
-                CLIMA EXTREMO NO BRASIL
-              </div>
+            <div style={{ display: 'flex', marginTop: 56 }}>
+              <Selo texto="CLIMA EXTREMO NO BRASIL" cor={COR} rgb={RGB} />
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                fontSize: 52,
-                fontFamily: fontSans,
-                fontWeight: 800,
-                color: SAND_100,
-                lineHeight: 1.25,
-                letterSpacing: -1,
-                marginTop: 32,
-              }}
-            >
-              {noticia.frase_destaque}
+            <div style={{
+              display: 'flex', fontWeight: 800, fontSize: tamManchete, lineHeight: 1.14, color: AREIA,
+              marginTop: 26, letterSpacing: -1,
+            }}>
+              {manchete}
             </div>
 
-            <div style={{ display: 'flex', flex: 1 }} />
+            <div style={{ display: 'flex', flex: 1, minHeight: 30 }} />
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 28, marginBottom: 24 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {bullets.map((b, i) => (
-                <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ display: 'flex', fontSize: 22, fontFamily: fontMono, fontWeight: 400, color: MINT_400, letterSpacing: 2 }}>
-                    {b.regiao}
+                <div key={i} style={{
+                  display: 'flex', gap: 24, padding: '26px 28px', borderRadius: 28,
+                  backgroundColor: 'rgba(14,19,11,0.78)', border: `1.5px solid ${LINHA}`,
+                }}>
+                  <div style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', width: 62, height: 62, flexShrink: 0,
+                    borderRadius: 18, background: `rgba(${RGB},0.16)`,
+                    fontFamily: F_TITULO, fontWeight: 800, fontSize: 38, color: COR,
+                  }}>
+                    {i + 1}
                   </div>
-                  <div style={{ display: 'flex', fontSize: 30, fontFamily: fontSans, fontWeight: 400, color: '#eef2ea', lineHeight: 1.3 }}>
-                    {b.texto}
+                  <div style={{ display: 'flex', flexDirection: 'column', flex: 1, gap: 8 }}>
+                    <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: 40, lineHeight: 1, color: AREIA, textTransform: 'uppercase' }}>
+                      {cortar(b.regiao, 30)}
+                    </div>
+                    <div style={{ display: 'flex', fontSize: 28, fontWeight: 500, lineHeight: 1.35, color: AREIA_70 }}>
+                      {cortar(b.texto, limiteTexto)}
+                    </div>
                   </div>
                 </div>
               ))}
             </div>
 
-            <div style={{ display: 'flex', height: 1, background: 'rgba(167,205,167,0.18)', marginBottom: 24 }} />
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ display: 'flex', fontSize: 16, fontFamily: fontMono, color: MOSS_300, letterSpacing: 2 }}>
-                FONTES
+            {fontes.length ? (
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 24, marginBottom: 28 }}>
+                <div style={{ display: 'flex', fontWeight: 800, fontSize: 18, letterSpacing: 2, color: AREIA_45, marginRight: 4 }}>FONTES</div>
+                {fontes.map(h => (
+                  <div key={h} style={{
+                    display: 'flex', fontSize: 20, fontWeight: 500, color: AREIA_70, padding: '6px 16px',
+                    borderRadius: 999, border: `1.5px solid ${LINHA}`,
+                  }}>
+                    {h}
+                  </div>
+                ))}
               </div>
-              {fontes.map((f, i) => (
-                <div key={i} style={{ display: 'flex', fontSize: 18, fontFamily: fontSans, color: '#eef2ea' }}>
-                  {hostname(f.url)}
-                </div>
-              ))}
-            </div>
+            ) : <div style={{ display: 'flex', height: 28 }} />}
 
-            <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 24 }}>
-              <div style={{ display: 'flex', fontSize: 22, fontFamily: fontMono, color: MOSS_300 }}>
-                mtbforecaster.com.br
-              </div>
-            </div>
+            <Rodape chamada="Sua trilha no app →" cor={COR} />
           </div>
         </div>
       ),
-      { width: 1080, height: 1920, fonts: fontList }
+      { width: 1080, height: 1920, fonts: carregarFontes() }
     )
   } catch (err) {
     const msg = err instanceof Error ? err.message + '\n' + err.stack : String(err)

@@ -1,9 +1,28 @@
 import { ImageResponse } from 'next/og'
 import { type NextRequest } from 'next/server'
-import { readFileSync } from 'fs'
-import { join } from 'path'
+import {
+  carregarFontes, F_TITULO, F_TEXTO, AREIA, AREIA_70, AREIA_45, LINHA,
+  FundoTopo, Marca, Selo, Rodape, cortar, tamanhoPorComprimento,
+} from '../_comum/og'
 
 export const dynamic = 'force-dynamic'
+
+// Dica do dia — post de FEED (scripts/post_instagram_dica.py), conteúdo em instagram_dicas.
+// 1080×1350 (4:5): o grid do perfil mostra miniaturas 3:4, que cortavam as laterais
+// do antigo quadrado. Margem lateral de 96px fica fora do corte (~34px de cada lado).
+// Cada dica ganha uma cor de destaque (pelo id) para o grid não virar um bloco só.
+
+const L = 1080
+const A = 1350
+
+const DESTAQUES: { cor: string; rgb: string }[] = [
+  { cor: '#86efac', rgb: '134,239,172' }, // mint
+  { cor: '#fbbf24', rgb: '251,191,36' },  // âmbar
+  { cor: '#7dd3fc', rgb: '125,211,252' }, // céu
+  { cor: '#fca5a5', rgb: '252,165,165' }, // coral
+  { cor: '#bef264', rgb: '190,242,100' }, // lima
+  { cor: '#c4b5fd', rgb: '196,181,253' }, // lilás
+]
 
 interface Dica {
   id: number
@@ -14,250 +33,108 @@ interface Dica {
 }
 
 async function fetchDica(id: number): Promise<{ dica: Dica | null; total: number }> {
-  const url  = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key  = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!url || !key) return { dica: null, total: 0 }
-
   const headers = { apikey: key, Authorization: `Bearer ${key}` }
-
   const [dicaRes, totalRes] = await Promise.all([
     fetch(`${url}/rest/v1/instagram_dicas?id=eq.${id}&ativo=eq.true&select=id,titulo,subtitulo,itens,rodape`, { headers, cache: 'no-store' }),
     fetch(`${url}/rest/v1/instagram_dicas?ativo=eq.true&select=id`, { headers, cache: 'no-store' }),
   ])
-
-  const rows  = dicaRes.ok  ? await dicaRes.json()  : []
-  const all   = totalRes.ok ? await totalRes.json() : []
-
+  const rows = dicaRes.ok ? await dicaRes.json() : []
+  const all = totalRes.ok ? await totalRes.json() : []
   return { dica: rows[0] ?? null, total: all.length }
 }
 
-function loadFont(filename: string): ArrayBuffer | null {
-  try {
-    const buf = readFileSync(join(process.cwd(), 'public', 'fonts', filename))
-    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
-  } catch {
-    return null
-  }
-}
-
-function loadTextureDataUri(filename: string): string | null {
-  try {
-    const buf = readFileSync(join(process.cwd(), 'public', 'textures', filename))
-    return `data:image/svg+xml;base64,${buf.toString('base64')}`
-  } catch {
-    return null
-  }
-}
-
-// ── Paleta — mesma família de cor do e-mail (header gradient) e do app ─────────
-const FOREST_800 = '#1e2e1a'
-const FOREST_600 = '#2a4a2a'
-const FOREST_EDGE = '#21351f'
-const MINT_400 = '#86efac'
-const SAND_100 = '#fbfbf6'
-const SAND_200 = 'rgba(232,237,227,0.78)'
-const MOSS_300 = 'rgba(167,205,167,0.55)'
-
 export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url)
-    const id = parseInt(searchParams.get('id') ?? '1', 10)
+    const id = parseInt(new URL(req.url).searchParams.get('id') ?? '1', 10) || 1
 
     let { dica, total } = await fetchDica(id)
-
-    // fallback: se id não existe, busca o primeiro
-    if (!dica) {
-      const fallback = await fetchDica(1)
-      dica  = fallback.dica
-      total = fallback.total
-    }
-
+    if (!dica) ({ dica, total } = await fetchDica(1))
     if (!dica) throw new Error('Nenhuma dica encontrada no banco')
 
-    const notoSans   = loadFont('noto-sans-regular.ttf')
-    const dmSansBold = loadFont('dm-sans-800.ttf')
-    const dmMono     = loadFont('dm-mono-400.ttf')
-    const fontList: { name: string; data: ArrayBuffer; weight: 400 | 800 }[] = []
-    if (notoSans)   fontList.push({ name: 'Noto Sans', data: notoSans,   weight: 400 })
-    if (dmSansBold) fontList.push({ name: 'DM Sans',   data: dmSansBold, weight: 800 })
-    if (dmMono)     fontList.push({ name: 'DM Mono',   data: dmMono,     weight: 400 })
-
-    const fontSans = dmSansBold ? 'DM Sans'  : (notoSans ? 'Noto Sans' : 'sans-serif')
-    const fontMono = dmMono     ? 'DM Mono'  : (notoSans ? 'Noto Sans' : 'monospace')
-
-    const topoTexture = loadTextureDataUri('topo-mint.svg')
+    const { cor, rgb } = DESTAQUES[(dica.id - 1) % DESTAQUES.length]
+    const numero = String(dica.id).padStart(2, '0')
+    const titulo = cortar(dica.titulo, 52)
+    const tamTitulo = tamanhoPorComprimento(titulo, [[16, 132], [24, 116], [34, 100], [44, 88]], 78)
+    const itens = (dica.itens ?? []).slice(0, 4)
+    const tamItem = Math.max(...itens.map(i => i.texto.length)) > 64 ? 28 : 31
 
     return new ImageResponse(
       (
-        <div
-          style={{
-            width: 1080,
-            height: 1080,
-            display: 'flex',
-            flexDirection: 'column',
-            background: `linear-gradient(150deg, ${FOREST_800} 0%, ${FOREST_600} 46%, ${FOREST_EDGE} 100%)`,
-            position: 'relative',
-          }}
-        >
-          {/* Textura topográfica decorativa (mesma linguagem visual do card de novidades) */}
-          {topoTexture ? (
-            <img
-              src={topoTexture}
-              width={1080}
-              height={1080}
-              style={{ position: 'absolute', top: 0, left: 0, opacity: 0.55 }}
-            />
-          ) : null}
+        <div style={{ width: L, height: A, display: 'flex', position: 'relative', fontFamily: F_TEXTO }}>
+          <FundoTopo largura={L} altura={A} cor={cor} rgb={rgb} brilhoX="96%" brilhoY="4%" opacTopo={0.8} />
 
-          {/* Véu de legibilidade — mais escuro na base, onde ficam os itens */}
-          <div
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              width: 1080,
-              height: 1080,
-              display: 'flex',
-              background: `linear-gradient(180deg, rgba(18,25,15,0.18) 0%, rgba(18,25,15,0.05) 26%, rgba(18,25,15,0.38) 62%, rgba(13,16,10,0.74) 100%)`,
-            }}
-          />
+          {/* Número gigante da dica, ao fundo */}
+          <div style={{
+            position: 'absolute', top: 40, right: 70, display: 'flex',
+            fontFamily: F_TITULO, fontWeight: 800, fontSize: 340, lineHeight: 1, color: `rgba(${rgb},0.13)`,
+          }}>
+            {numero}
+          </div>
 
-          {/* Faixa mint no topo */}
-          <div style={{ display: 'flex', height: 5, background: MINT_400, position: 'relative' }} />
-
-          {/* Conteúdo */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              flex: 1,
-              paddingTop: 64,
-              paddingLeft: 80,
-              paddingRight: 80,
-              paddingBottom: 56,
-              position: 'relative',
-            }}
-          >
-            {/* Header */}
-            <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ display: 'flex', fontSize: 24, fontFamily: fontSans, fontWeight: 800, color: MINT_400, letterSpacing: 3 }}>
-                MTB FORECASTER
-              </div>
-              <div style={{ display: 'flex', fontSize: 20, fontFamily: fontMono, color: MOSS_300, letterSpacing: 2 }}>
-                DICA {String(dica.id).padStart(2, '0')}/{String(total).padStart(2, '0')}
+          <div style={{
+            position: 'absolute', top: 0, left: 0, width: L, height: A, display: 'flex', flexDirection: 'column',
+            padding: '76px 96px 64px 96px',
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Marca cor={cor} tamanho={24} />
+              <div style={{ display: 'flex', fontWeight: 800, fontSize: 22, letterSpacing: 3, color: AREIA_45 }}>
+                DICA {numero}/{String(total).padStart(2, '0')}
               </div>
             </div>
 
-            {/* Separador */}
-            <div style={{ display: 'flex', height: 1, background: 'rgba(167,205,167,0.18)', marginTop: 32 }} />
-
-            {/* Tag */}
-            <div style={{ display: 'flex', marginTop: 40 }}>
-              <div
-                style={{
-                  display: 'flex',
-                  paddingTop: 8,
-                  paddingBottom: 8,
-                  paddingLeft: 20,
-                  paddingRight: 20,
-                  background: 'rgba(134,239,172,0.14)',
-                  fontSize: 18,
-                  fontFamily: fontSans,
-                  fontWeight: 800,
-                  color: MINT_400,
-                  letterSpacing: 3,
-                }}
-              >
-                GUIA DO APP
-              </div>
+            <div style={{ display: 'flex', marginTop: 120 }}>
+              <Selo texto="GUIA DO APP" cor={cor} rgb={rgb} />
             </div>
 
-            {/* Título */}
-            <div
-              style={{
-                display: 'flex',
-                fontSize: 72,
-                fontFamily: fontSans,
-                fontWeight: 800,
-                color: SAND_100,
-                lineHeight: 1.08,
-                letterSpacing: -1,
-                marginTop: 24,
-              }}
-            >
-              {dica.titulo}
+            <div style={{
+              display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: tamTitulo, lineHeight: 0.98,
+              color: AREIA, textTransform: 'uppercase', marginTop: 26, letterSpacing: -1,
+            }}>
+              {titulo}
+            </div>
+            <div style={{ display: 'flex', fontSize: 34, fontWeight: 500, lineHeight: 1.35, color: AREIA_70, marginTop: 20 }}>
+              {cortar(dica.subtitulo, 90)}
             </div>
 
-            {/* Subtítulo */}
-            <div
-              style={{
-                display: 'flex',
-                fontSize: 28,
-                fontFamily: fontSans,
-                fontWeight: 400,
-                color: SAND_200,
-                marginTop: 16,
-                lineHeight: 1.4,
-              }}
-            >
-              {dica.subtitulo}
-            </div>
-
-            {/* Spacer */}
             <div style={{ display: 'flex', flex: 1 }} />
 
-            {/* Itens */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-              {dica.itens.map((item, i) => (
-                <div key={i} style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-start', gap: 20 }}>
-                  <div style={{ display: 'flex', fontSize: 32, width: 44, flexShrink: 0 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {itens.map((item, i) => (
+                <div key={i} style={{
+                  display: 'flex', alignItems: 'center', gap: 24, padding: '20px 26px', borderRadius: 26,
+                  backgroundColor: 'rgba(14,19,11,0.72)', border: `1.5px solid ${LINHA}`,
+                }}>
+                  <div style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', width: 64, height: 64, flexShrink: 0,
+                    borderRadius: 18, background: `rgba(${rgb},0.16)`, fontSize: 34,
+                  }}>
                     {item.emoji}
                   </div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      fontSize: 30,
-                      fontFamily: fontSans,
-                      fontWeight: 400,
-                      color: '#eef2ea',
-                      lineHeight: 1.35,
-                      flex: 1,
-                    }}
-                  >
-                    {item.texto}
+                  <div style={{ display: 'flex', flex: 1, fontSize: tamItem, fontWeight: 500, lineHeight: 1.3, color: AREIA }}>
+                    {cortar(item.texto, 96)}
                   </div>
                 </div>
               ))}
             </div>
 
-            {/* Separador rodapé */}
-            <div style={{ display: 'flex', height: 1, background: 'rgba(167,205,167,0.18)', marginTop: 40 }} />
-
-            {/* Rodapé */}
-            <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 24 }}>
-              <div style={{ display: 'flex', fontSize: 22, fontFamily: fontMono, color: MOSS_300 }}>
-                mtbforecaster.com.br
+            {dica.rodape ? (
+              <div style={{ display: 'flex', fontSize: 22, fontWeight: 500, lineHeight: 1.35, color: AREIA_45, marginTop: 22 }}>
+                {cortar(dica.rodape, 120)}
               </div>
-              {dica.rodape ? (
-                <div
-                  style={{
-                    display: 'flex',
-                    fontSize: 18,
-                    fontFamily: fontSans,
-                    fontWeight: 400,
-                    color: MOSS_300,
-                    maxWidth: 500,
-                    textAlign: 'right',
-                  }}
-                >
-                  {dica.rodape}
-                </div>
-              ) : null}
+            ) : null}
+
+            <div style={{ display: 'flex', marginTop: 26 }}>
+              <div style={{ display: 'flex', flex: 1, flexDirection: 'column' }}>
+                <Rodape chamada="Salve pra consultar depois" cor={cor} />
+              </div>
             </div>
           </div>
         </div>
       ),
-      { width: 1080, height: 1080, fonts: fontList }
+      { width: L, height: A, fonts: carregarFontes() }
     )
   } catch (err) {
     const msg = err instanceof Error ? err.message + '\n' + err.stack : String(err)
