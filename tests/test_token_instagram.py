@@ -130,6 +130,27 @@ class AlertaAdmin(unittest.TestCase):
         self.assertIn("&lt;b&gt;", email["html"])
         self.assertIn("a &lt; b", email["html"])
 
+    def test_de_arquivo_usa_relatorio_do_check(self):
+        import json, tempfile
+        enviado = {}
+
+        def fake_req(url, headers=None, data=None, method="GET", timeout=20):
+            if "profiles" in url:
+                return [{"email": "a@x.com"}]
+            enviado.update(data)
+            return {"id": "ok"}
+
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+            json.dump({"icone": "🟢", "assunto": "🟢 Verificar APIs: tudo ok",
+                       "mensagem": "Rodada de x.\n\n🟢 Funcionando (2): A, B"}, f, ensure_ascii=False)
+        self.addCleanup(os.remove, f.name)
+        with mock.patch.dict(os.environ, self.ENV), mock.patch.object(alerta, "_req", side_effect=fake_req), \
+             mock.patch("sys.stdout", new=io.StringIO()):
+            self.assertEqual(alerta.main(["--de-arquivo", f.name, "--link", "https://gh/run/2"]), 0)
+        self.assertEqual(enviado["subject"], "[MTB Forecaster] 🟢 Verificar APIs: tudo ok")
+        self.assertNotIn("⚠️", enviado["html"])
+        self.assertEqual(enviado["html"].count("🟢 Verificar APIs"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
