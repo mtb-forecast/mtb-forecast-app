@@ -68,8 +68,9 @@ Limite One Call 3.0: **1.000 chamadas/dia (dia UTC)**, cadastrado em `api_limits
 OWM responde HTTP 429. Consumo medido no `api_usage_log` em 24/12/2026:
 - **Pipeline completo** (`mtb-forecast.py`): ~54 onecall + ~70 day_summary ≈ **124 por rodada**
   (só grupos com favoritas). Rodadas: 06h todo dia + 12h sex–dom.
-- **Hourly** (`mtb-forecast-only.py`): ~95 onecall por rodada, mas **só nas horas BRT de
-  `OWM_HORAS_BRT` (padrão 0,4,8,12,16,20)** ≈ 570/dia. Nas outras horas usa o Open-Meteo.
+- **Hourly** (`mtb-forecast-only.py`, roda a cada 4h): ~95 onecall por rodada, **só nas horas BRT de
+  `OWM_HORAS_BRT` (padrão 0,4,8,12,16,20)** ≈ 570/dia. Hoje toda rodada cai num desses horários;
+  se o job voltar a rodar de hora em hora, as outras horas usam o Open-Meteo e o consumo não sobe.
 - Total ≈ 694/dia (seg–qui) e ≈ 818/dia (sex–dom). Sobra pouca folga: grupo novo, rodada extra
   do pipeline ou mudança no cron-job.org exigem refazer a conta (95 grupos × nº de rodadas com OWM).
 - Incidente 24/12/2026: depois da migração para o cron-job.org (commit 8578441), o Hourly passou
@@ -310,7 +311,8 @@ Nunca exibir o valor bruto de `condicoes.acumulo_ef` — sempre aplicar drift.
 
 ## Forecast-only horário (`mtb-forecast-only.py`) — alinhamento com o pipeline (dez/2026)
 
-Job de hora em hora que só atualiza colunas de previsão e faz UPGRADE do `veredicto_12h`
+Job a cada 4 horas (00/04/08/12/16/20h BRT, cron-job.org `0 */4 * * *` desde 24/12/2026; antes
+era de hora em hora; o nome "Hourly" ficou) que só atualiza colunas de previsão e faz UPGRADE do `veredicto_12h`
 (nunca rebaixa). Divergências corrigidas em 23/12/2026 — manter alinhado:
 - **Unidades iguais ao pipeline completo**: `fds_d*_wind` em **m/s** (OM entrega km/h →
   dividir por 3.6), `*_rajada` em km/h. Sem a conversão, 160/184 trilhas exibiam vento do
