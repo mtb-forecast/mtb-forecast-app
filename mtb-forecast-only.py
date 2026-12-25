@@ -14,7 +14,7 @@ Colunas atualizadas em `condicoes` (PATCH):
 
 rajada_12h/fds_d*_rajada alimentam a detecção antecipada de tempestade (rajada
 >=40km/h alerta, >=50km/h tempestade — mesmos limiares do pipeline completo):
-como este job roda a cada hora (vs. 2-4x/dia do pipeline completo), é o
+como este job roda a cada 4 horas (vs. 1-2x/dia do pipeline completo), é o
 mecanismo de early-warning mais rápido para vento iminente.
 
 Unidades gravadas iguais às do pipeline completo: vento (wind) em m/s,
@@ -34,8 +34,10 @@ APIs por execução (~187 trilhas, ~95 grupos em dez/2026):
   OWM onecall               : ~95 chamadas, só 6x/dia (~570/dia). Somado ao pipeline
                               completo (~124 por rodada) fica em ~700–820/dia, abaixo
                               do limite de 1.000/dia (api_limits).
-Rodava 24x/dia com OWM em toda execução desde a migração para o cron-job.org
-(commit 8578441) → ~2.400 chamadas/dia e 429 a partir de ~1.000 (24/12/2026).
+Agendamento: a cada 4 horas (00h, 04h, 08h, 12h, 16h e 20h BRT) pelo cron-job.org desde
+24/12/2026, então hoje toda execução cai numa hora de OWM_HORAS_BRT. Antes rodava 24x/dia
+com OWM em toda execução (commit 8578441) → ~2.400 chamadas/dia e 429 a partir de ~1.000.
+Se voltar a rodar de hora em hora, OWM_HORAS_BRT segura o consumo nas mesmas ~570/dia.
 
 Para remover: delete este arquivo e .github/workflows/mtb-forecast-hourly.yml.
 """
@@ -384,7 +386,7 @@ def veredicto_12h_simples(rain_12h: float, pico_12h: float, rajada_12h: float = 
     >=40 km/h = rajada de tempestade (veredicto() / _aplicar_override_vento_futuro
     escala para 'Veja os alertas'), >=50 km/h = tempestade (força MELHOR ESPERAR).
     Eram 65/90 km/h — ficaram para trás quando o pipeline foi recalibrado.
-    Roda a cada hora (early warning) em vez de 2-4x/dia.
+    Roda a cada 4 horas (early warning) em vez de 1-2x/dia.
     """
     if rain_12h >= 10.0 or pico_12h >= 7.0 or rajada_12h >= 50.0:
         return "MELHOR ESPERAR"
