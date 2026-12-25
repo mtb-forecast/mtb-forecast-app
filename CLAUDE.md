@@ -412,6 +412,32 @@ Números de chuva (mm) e tempo (horas/dias) continuam aparecendo — só o jarg�
 ("meia-vida de secagem", "dossel", "acúmulo efetivo") deve ser evitado. O fallback local
 sem LLM (`_resumo_secagem_local()`) segue o mesmo princípio.
 
+### Coerência com o veredicto (25/12/2026)
+Em 25/12, 6 de 57 textos contradiziam os dados. Em 4 deles o veredicto era MELHOR ESPERAR e o
+texto dizia "drop liberado". Em 2, a aderência era BOA - ÚMIDO e o texto dizia "aderência
+perfeita". Houve ainda um "solo saturado" com GRIP PERFEITO em 24/12. Regras:
+- **O texto é gerado por último.** `finalizar_narrativa()` roda no loop principal depois de
+  `_aplicar_override_chuva_futura`, `_aplicar_override_vento_futuro` e `ajustar_por_observacoes`,
+  e antes de `gravar_supabase`. `processar_trilha` só guarda os dados fixos em `_narrativa_ctx`.
+  Nunca voltar a gerar dentro de `processar_trilha`: os overrides mudam veredicto e aderência
+  depois dela.
+- **Um veredicto só no prompt.** `_veredicto_exibido()` é o pior entre 12h e 48h, a mesma regra
+  de `selecionarVeredicto` em `lib/veredicto.ts`. Ele vai junto com o motivo.
+- **O solo é descrito só pela aderência** (`_SOLO_POR_ADERENCIA`). A antiga linha "Solo descansado:
+  NÃO, solo saturado" comparava `acumulo_ef` com o limiar sazonal, outra escala, e dava
+  "saturado" com GRIP PERFEITO. Não reintroduzir.
+- **Conferência final:** `_narrativa_contradiz()` barra três casos: texto que libera com
+  ESPERAR, texto que descreve o solo pior ou melhor que a aderência, e jargão. Se barrar, entra o
+  `_resumo_secagem_local()`, que é coerente por construção. O descarte aparece no log como
+  `[Narrativa] ... descartada` e no `api_usage_log` como `narrativa/coerencia`. Ao mudar
+  rótulos de veredicto ou de aderência, atualizar os padrões.
+- Testes: `tests/test_narrativa_coerencia.py`. As invariantes do modelo (mais chuva ou vento
+  nunca melhora o veredicto, BAIXA nunca sai DROP LIBERADO limpo, os overrides só pioram) estão
+  em `tests/test_modelo_veredicto.py`, com a calibração de produção em
+  `tests/fixtures/calibracao_veredicto_25dez2026.json`.
+- Limitação conhecida: o Hourly pode piorar o `veredicto_12h` depois da rodada, e o texto só é
+  refeito na próxima rodada completa.
+
 ### Cadeia de providers da narrativa (24/12/2026)
 DeepSeek (`deepseek-flash`) → Claude Haiku → Gemini (`_GEMINI_MODEL = "gemini-3.6-flash"`) →
 Groq (`_GROQ_MODEL = "openai/gpt-oss-120b"`) → texto local.
