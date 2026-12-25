@@ -934,28 +934,33 @@ GH_DISPATCH_TOKEN:             ${{ secrets.GH_DISPATCH_TOKEN }}
 
 ---
 
-### Workflow de debug
+### Rodada parcial (manual)
 
-**Arquivo:** `.github/workflows/mtb-forecast-debug.yml`
+**Arquivo:** `.github/workflows/mtb-forecast-parcial.yml`
 
-Workflow manual (`workflow_dispatch`) para debugar trilhas específicas sem notificações.
+Workflow manual (`workflow_dispatch`) que roda o pipeline completo só para um estado e/ou uma
+trilha. Substituiu, em 25/12/2026, os antigos "Debug Trilhas" e "Por Estado", e a "Análise de
+Trilha" (que refazia o cálculo da meia-vida à parte e já divergia do pipeline).
 
-**Não possui** `GH_DISPATCH_TOKEN`, `TELEGRAM_BOT_TOKEN` nem `SEND_EMAIL_SECRET` — ausência intencional (zero notificações em debug).
+Grava em `condicoes` de produção, como o principal, mas **sem** `GH_DISPATCH_TOKEN` (não dispara o
+report por e-mail, que iria para todos os usuários) e sem pump tracks (`SKIP_PUMPTRACKS`). As chaves
+de API são as mesmas do principal: ao mudar uma, mudar nos dois.
 
 #### Inputs
 
 | Input | Tipo | Descrição |
 |---|---|---|
-| `estado` | dropdown | UF para filtrar (ex: SP, MG) |
-| `cidade` | string | Texto parcial para filtro de cidade |
-| `trilha` | string | Texto parcial para filtro por nome de trilha |
-| `debug_model` | boolean | Ativa logs detalhados do modelo |
+| `estado` | dropdown | UF para filtrar; `nenhum` não filtra |
+| `trilha` | string | UUID ou parte do nome da trilha |
+| `debug_model` | dropdown | Ativa logs detalhados do modelo (`[DEBUG]` por trilha) |
+
+Pelo menos um entre `estado` e `trilha` é obrigatório. Para rodar tudo, use o Agent MTB Forecaster.
+Para diagnosticar uma trilha, use `trilha=<uuid>` com `debug_model=true`.
 
 #### Variáveis de filtro injetadas como env
 
 ```yaml
-MTB_ESTADO:    ${{ inputs.estado }}
-CIDADE_DEBUG:  ${{ inputs.cidade }}
+MTB_ESTADO:    ${{ inputs.estado }}   # vazio quando "nenhum"
 TRILHA_DEBUG:  ${{ inputs.trilha }}
 DEBUG_MODEL:   ${{ inputs.debug_model }}
 ```
@@ -971,7 +976,6 @@ DEBUG_MODEL:   ${{ inputs.debug_model }}
 | `OPENWEATHER_API_KEY` | Sim | One Call 3.0 forecast + day_summary histórico |
 | `SUPABASE_SERVICE_KEY` | Sim | Leitura/gravação no Supabase (service_role) |
 | `ANTHROPIC_API_KEY` | Recomendado | Claude AI — frases de secagem contextualizadas |
-| `TELEGRAM_BOT_TOKEN` | Opcional | Notificações por Telegram (ausente no workflow de debug) |
 | `INSTAGRAM_ACCESS_TOKEN` | Opcional | Token de longa duração (60 dias) para post no Instagram |
 | `INSTAGRAM_BUSINESS_ACCOUNT_ID` | Opcional | ID da conta Business Instagram |
 | `META_APP_ID` | Opcional | ID do app Meta (Basic Settings) — renovação mensal do token |

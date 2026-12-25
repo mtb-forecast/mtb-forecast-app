@@ -1,14 +1,22 @@
-name: Agent MTB Forecaster — Por Estado
+name: Agent MTB Forecaster — Rodada parcial
+
+# Roda o pipeline completo (mtb-forecast.py) só para um estado e/ou uma trilha.
+# Substitui os antigos "Debug Trilhas" e "Por Estado" (25/12/2026).
+# Grava em condicoes de produção, como o principal, mas:
+#   - sem GH_DISPATCH_TOKEN: não dispara o report por e-mail (iria para todos os usuários);
+#   - sem pump tracks (SKIP_PUMPTRACKS).
+# Ao mudar chaves de API no Agent MTB Forecaster, mudar aqui também.
 
 on:
   workflow_dispatch:
     inputs:
       estado:
-        description: 'Estado a processar (sigla UF)'
+        description: "Estado (UF). 'nenhum' = não filtra por estado"
         required: true
-        default: 'SP'
+        default: "nenhum"
         type: choice
         options:
+          - nenhum
           - SP
           - MG
           - RJ
@@ -36,6 +44,11 @@ on:
           - AC
           - RR
           - AP
+      trilha:
+        description: "Trilha: UUID ou parte do nome (vazio = não filtra por trilha)"
+        required: false
+        default: ""
+        type: string
       debug_model:
         description: "Ativar DEBUG_MODEL"
         required: false
@@ -49,23 +62,34 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    name: "Processar ${{ github.event.inputs.estado }}"
+    timeout-minutes: 30
+    name: "Rodada parcial (${{ inputs.estado }} ${{ inputs.trilha }})"
 
     env:
-      DEBUG_MODEL:               ${{ github.event.inputs.debug_model }}
       OPENWEATHER_API_KEY:       ${{ secrets.OPENWEATHER_API_KEY }}
       ANTHROPIC_API_KEY:         ${{ secrets.ANTHROPIC_API_KEY }}
       DEEPSEEK_API_KEY:          ${{ secrets.DEEPSEEK_API_KEY }}
+      GEMINI_API_KEY:            ${{ secrets.GEMINI_API_KEY }}
+      GROQ_API_KEY:              ${{ secrets.GROQ_API_KEY }}
       SUPABASE_SERVICE_KEY:      ${{ secrets.SUPABASE_SERVICE_KEY }}
       SUPABASE_URL:              https://eydlkvrjopffyqpdstzh.supabase.co
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-      SEND_EMAIL_SECRET:         ${{ secrets.SEND_EMAIL_SECRET }}
       WEATHERAPI_KEY:            ${{ secrets.WEATHERAPI_KEY }}
-      GH_DISPATCH_TOKEN:         ${{ secrets.GH_DISPATCH_TOKEN }}
-      MTB_ESTADO:                ${{ github.event.inputs.estado }}
+      WINDY_API_KEY:             ${{ secrets.WINDY_API_KEY }}
+      DEBUG_MODEL:               ${{ inputs.debug_model }}
+      MTB_ESTADO:                ${{ inputs.estado != 'nenhum' && inputs.estado || '' }}
+      TRILHA_DEBUG:              ${{ inputs.trilha }}
       SKIP_PUMPTRACKS:           "true"
 
     steps:
+      - name: Exigir estado ou trilha
+        run: |
+          if [ -z "$MTB_ESTADO" ] && [ -z "$(echo "$TRILHA_DEBUG" | tr -d '[:space:]')" ]; then
+            echo "::error::Escolha um estado ou informe uma trilha. Para rodar tudo, use o Agent MTB Forecaster."
+            exit 1
+          fi
+          echo "Estado: ${MTB_ESTADO:-(todos)} | Trilha: ${TRILHA_DEBUG:-(todas)}"
+
       - uses: actions/checkout@v4
         with:
           ref: main
@@ -79,8 +103,8 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-lock.txt
 
-      - name: Run Agent MTB Forecaster (${{ github.event.inputs.estado }})
-        run: python mtb-forecast.py 2>&1 | tee debug_$(date +%Y-%m-%d)_${{ github.event.inputs.estado }}.log
+      - name: Run Agent MTB Forecaster (parcial)
+        run: python mtb-forecast.py 2>&1 | tee debug_$(date +%Y-%m-%d_%H%M)_parcial.log
 
       - name: Agregar trilhas compostas (pior caso entre trechos)
         run: python scripts/agregar_trilhas_compostas.py
@@ -89,6 +113,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: debug-log-${{ github.run_id }}-${{ github.event.inputs.estado }}
+          name: debug-log-${{ github.run_id }}-parcial
           path: debug_*.log
           retention-days: 30
