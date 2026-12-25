@@ -1,0 +1,30 @@
+name: Main só aceita develop
+
+# Check obrigatório no ruleset "Proteção da main": PR para a main só pode vir da develop
+# (invariante 8 do CLAUDE.md). pull_request_target roda a versão deste arquivo que está na
+# main, então um PR não consegue alterar o próprio check; não faz checkout de código.
+# Exceção pontual (hotfix): desligar o check no ruleset em Settings → Rules, mergear, religar.
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  origem-develop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Conferir branch de origem
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REF" = "develop" ] && [ "$HEAD_REPO" = "$BASE_REPO" ]; then
+            echo "OK: PR vindo da develop."
+          else
+            echo "::error::A main só aceita PR da develop. Este PR vem de '$HEAD_REPO:$HEAD_REF'. Abra o PR para a develop e depois develop → main."
+            exit 1
+          fi

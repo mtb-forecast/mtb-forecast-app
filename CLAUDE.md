@@ -590,7 +590,9 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
 5. **NUNCA criar zero-rain shortcircuit** que pule histórico com base em forecast=0
 6. **Mantenedor sempre opcional** — null nunca quebra card
 7. **NUNCA usar next/image para logo_url** — usar `<img>` nativo
-8. **Todas as alterações no branch `develop`**, nunca direto em `main`
+8. **Todas as alterações no branch `develop`**, nunca direto em `main`. Garantido no GitHub pelo ruleset
+   "Proteção da main" (25/12/2026): exige PR, bloqueia force push e exclusão, e exige o check
+   `origem-develop` (`.github/workflows/main-so-develop.yml`), que só passa para PR vindo da `develop`.
 9. **Não usar `createClient` no nível de módulo** em Next.js — causa crash se env var ausente no Vercel
 10. **NORTE/NORDESTE/CENTRO-OESTE têm lógica ENSO inversa** — não "corrigir" multiplicadores > 1.0 em El Niño
 11. **Não recriar microclima_config como fonte ativa** — foi supersedida por `biomas`
