@@ -232,6 +232,10 @@ removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
   `/favoritas`, `/trilhas` e `/mantenedores/[id]` (o antigo `DashboardTrailCard` foi removido em
   24/12/2026). O popup do `/mapa` segue o mesmo padrão (HTML do Leaflet montado com
   `resumirTrilha` + cores exportadas `COR`/`TEXTO_TOM`/`FUNDO_TOM`/`BRILHO`; nomes sempre escapados). Mudança de visual/regra de cor/ordem vale pra todos — não duplicar.
+  `/trilhas` (24/12/2026) abre no estado do perfil (`profiles.regiao`) quando não há `?estado=`,
+  mostra no hero uma tag de local (nome do estado por extenso), o resumo por cor (liberadas / com alerta / esperar, via `resumirTrilha`; tocar
+  filtra o grid) e usa chips de filtro `FiltroChip` (ícone + rótulo + valor; com mouse abre popover próprio `position:fixed` com busca acima de 8 opções, no toque usa o `<select>` nativo transparente por cima; busca em cima). Pump tracks usam `PumpTrackCard` no mesmo padrão/grid do `CardTrilhaAgora` (brilho roxo, detalhes em `/pump-track/[id]`). `/trilhas` e mantenedor ordenam com `desempate="entrada"` (mantém o ranking por grip / nome
+  dentro de cada cor); sem `onToggleFavorito` (visitante deslogado) a estrela some.
 - **Chuva desde o último report nos cards (25/12/2026)**: `lib/chuvaRecente.ts` + `components/useChuvaRecente.ts`.
   Uma consulta em lote ao Open-Meteo por página (multi-coordenada, agrupada por ~1 km, lotes de 100)
   soma a chuva com horário > `gerado_em` e <= agora, a mesma regra do aviso da página da trilha.
@@ -241,10 +245,6 @@ removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
   completa. Vale para o Feed (`TrilhoSuasTrilhas`, client) e para o `GridTrilhasAgora`
   (`/favoritas`, `/trilhas`, `/mantenedores/[id]`), cujas queries agora trazem `lat, lon`.
   Ainda não vale para o popup do `/mapa` nem para a vitrine da landing.
-  `/trilhas` (24/12/2026) abre no estado do perfil (`profiles.regiao`) quando não há `?estado=`,
-  mostra no hero uma tag de local (nome do estado por extenso), o resumo por cor (liberadas / com alerta / esperar, via `resumirTrilha`; tocar
-  filtra o grid) e usa chips de filtro `FiltroChip` (ícone + rótulo + valor; com mouse abre popover próprio `position:fixed` com busca acima de 8 opções, no toque usa o `<select>` nativo transparente por cima; busca em cima). Pump tracks usam `PumpTrackCard` no mesmo padrão/grid do `CardTrilhaAgora` (brilho roxo, detalhes em `/pump-track/[id]`). `/trilhas` e mantenedor ordenam com `desempate="entrada"` (mantém o ranking por grip / nome
-  dentro de cada cor); sem `onToggleFavorito` (visitante deslogado) a estrela some.
 - **Limite de 10 trilhas monitoradas (favoritas) por usuário, todos os planos (24/12/2026)**:
   `LIMITE_FAVORITAS` em `lib/limites.ts` + trigger `favoritos_limite` no banco (migration
   `20261224120000_favoritos_limite.sql`) — mudar os dois juntos. `favoritarTrilha()` retorna
