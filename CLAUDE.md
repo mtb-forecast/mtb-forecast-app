@@ -705,6 +705,9 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
   `noreply@mtbforecaster.com.br`, que precisa estar verificado no Brevo). Outros 4xx não vão para o
   Brevo. Sem a chave, nada muda. A resposta traz `provedor`. O check mostra `Brevo (fallback de e-mail)`:
   🟡 sem chave (não falha o job), 🟢 com os créditos, 🔴 chave inválida.
+  **Pegadinha:** no limite, o Resend às vezes responde 200 e descarta o e-mail depois ("failed").
+  O cabeçalho `x-resend-daily-quota` traz o uso do dia; acima de `RESEND_LIMITE_DIA` (200) o e-mail
+  vai também pelo Brevo (pode duplicar, não some).
 - **E-mail de status em toda rodada (25/12/2026)**: o passo `if: always()` manda aos admins o
   `resumo_status()` (assunto 🟢 tudo ok / 🟡 N avisos / 🔴 N falhas; falhas e avisos detalhados, 🟢 só pelo
   nome) via `alerta_admin.py --de-arquivo`. Pedido do usuário: quer saber como estão os serviços mesmo sem
