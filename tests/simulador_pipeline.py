@@ -174,7 +174,16 @@ def _montar_caches(c: Cenario, agora: datetime) -> None:
     ontem_00 = hoje_00 - timedelta(days=1)
     soma_hoje = sum(p for x, p in zip(horas_hist, precip_hist) if x >= hoje_00)
     soma_ontem = sum(p for x, p in zip(horas_hist, precip_hist) if ontem_00 <= x < hoje_00)
-    hoje = soma_hoje if c.ow_hoje is None else c.ow_hoje
+    # Como a API real: o day_summary de HOJE soma a previsão das horas que ainda não passaram
+    # (hora corrente pela fração que falta). ow_hoje, quando dado, já é esse total do dia.
+    fim_hoje = hoje_00 + timedelta(days=1)
+    resto_previsto = 0.0
+    for k, mm in c.chuva_futura.items():
+        ini = h0 + timedelta(hours=k)
+        sobra = (min(ini + timedelta(hours=1), fim_hoje) - max(ini, agora)).total_seconds()
+        if sobra > 0:
+            resto_previsto += mm * sobra / 3600
+    hoje = round(soma_hoje + resto_previsto, 2) if c.ow_hoje is None else c.ow_hoje
     ontem = soma_ontem if c.ow_ontem is None else c.ow_ontem
     mf._CACHE_OW_DAY_SUMMARY[lk] = {"chuva_ow_mm": round(hoje + ontem, 1), "hoje": hoje, "ontem": ontem}
 

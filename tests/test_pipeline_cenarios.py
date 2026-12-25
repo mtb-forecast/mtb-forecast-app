@@ -12,13 +12,17 @@ Bugs que estes cenários pegaram (25/12/2026):
   - chuva da tarde de D+2 sumia (OWM tem 48h e o meio dia era usado como dia inteiro);
   - relato de lama punha a aderência em BAIXA, mas o veredicto ficava em "Veja os alertas";
   - chuva PREVISTA entrava no solo sem a interceptação da mata (invariante 2): em mata
-    fechada, 4 mm previstos davam BAIXA e os mesmos 4 mm já caídos davam BOA.
+    fechada, 4 mm previstos davam BAIXA e os mesmos 4 mm já caídos davam BOA;
+  - o day_summary do OWM de HOJE inclui a previsão do resto do dia: chuva prevista para a
+    noite virava chuva já caída (Reserva Natural Park, 25/12, céu limpo, "choveu 6.3mm");
+  - 0.1mm de garoa de modelo virava "última chuva há 1h".
 
 Rodar:  python -m unittest discover -s tests -v
 """
 
 import sys
 import unittest
+import unittest.mock
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -150,6 +154,62 @@ class TestHistoricoDeChuva(_Base):
         pen = coef_bioma(Cenario())["chuva_penetracao"]
         self.assertAlmostEqual(c["acumulo_ef"], ef_esperado(chuva, pen, c["meia_vida_h"]), delta=0.11)
         self.assertNotIn("lag OM detectado", r.saida)
+
+
+class TestHojeDoOpenWeather(_Base):
+    def _horas_restantes_hoje(self):
+        h0 = datetime.now(BRT).replace(minute=0, second=0, microsecond=0)
+        ks = [k for k in range(1, 24) if (h0 + timedelta(hours=k)).date() == h0.date()]
+        if not ks:
+            self.skipTest("sem hora inteira restante hoje")
+        return ks
+
+    def test_chuva_prevista_para_hoje_a_noite_nao_e_chuva_que_ja_caiu(self):
+        ks = self._horas_restantes_hoje()
+        prev = {k: 2.0 for k in ks[:3]}
+        r = self.sim(chuva_futura=prev)          # day_summary de hoje = 0 caído + previsto
+        c = r.condicoes
+        self.assertNotIn("lag OM detectado", r.saida)
+        self.assertEqual(c["acumulo_ef"], 0.0)
+        self.assertIsNone(c["ultima_chuva_h"])
+        self.assertTrue(r.dados.get("chuva_bruta_mm", 0) < 0.5, r.dados.get("chuva_bruta_mm"))
+        self.assertTextoCoerente(r)
+
+    def test_lag_real_continua_detectado_descontando_a_previsao(self):
+        ks = self._horas_restantes_hoje()
+        prev = {ks[0]: 3.0}
+        r = self.sim(chuva_futura=prev, ow_hoje=10.0)   # 7mm já caíram, o OM não viu
+        c = r.condicoes
+        pen = coef_bioma(Cenario())["chuva_penetracao"]
+        self.assertIn("lag OM detectado", r.saida)
+        self.assertAlmostEqual(c["acumulo_ef"], round(7.0 * pen * 0.9, 2), delta=0.06)
+
+    def test_resto_de_hoje_owm_e_om(self):
+        agora = datetime.now(BRT).replace(hour=15, minute=30, second=0, microsecond=0)
+        h = lambda hh: agora.replace(hour=hh, minute=0)
+        oc = {"hourly": [{"dt": int(h(15).timestamp()), "rain": {"1h": 2.0}},   # metade passou
+                         {"dt": int(h(18).timestamp()), "rain": {"1h": 3.0}},
+                         {"dt": int((h(0) + timedelta(days=1)).timestamp()), "rain": {"1h": 9.0}}]}
+        self.assertEqual(mf.chuva_prevista_resto_de_hoje(oc, None, agora), (4.0, "owm"))
+        om_times = [(h(0) + timedelta(hours=i)).strftime("%Y-%m-%dT%H:00") for i in range(30)]
+        om_p = [0.0] * 30
+        om_p[15] = 5.0   # 14h→15h: já passou
+        om_p[19] = 1.5   # 18h→19h
+        om = {"hourly": {"time": om_times, "precipitation": om_p}}
+        with unittest.mock.patch.object(mf, "datetime", wraps=datetime) as dt:
+            dt.now.return_value = agora
+            self.assertEqual(mf.chuva_prevista_resto_de_hoje(None, om, agora), (1.5, "om"))
+
+
+class TestUltimaChuva(_Base):
+    def test_garoa_de_modelo_de_0_1mm_nao_e_ultima_chuva(self):
+        c = self.sim(chuva_passada={1: 0.1}).condicoes
+        self.assertIsNone(c["ultima_chuva_h"])
+
+    def test_chuva_medivel_conta(self):
+        c = self.sim(chuva_passada={1: 0.1, 2: 0.4}).condicoes
+        self.assertGreaterEqual(c["ultima_chuva_h"], 2.0)
+        self.assertLess(c["ultima_chuva_h"], 3.0)
 
 
 class TestFalhasDeApi(_Base):

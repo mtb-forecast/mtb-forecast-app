@@ -863,7 +863,9 @@ def fetch_historico_chuva_om(trail: dict, meia_vida: float) -> dict:
             chuva_solo_48h_mm += p
             chuva_ceu_48h_mm  += p_bruto
 
-        if p_bruto >= 0.1 and (ultima_chuva_h is None or horas_atras < ultima_chuva_h):
+        # "Última chuva" só a partir de _CHUVA_MIN_ULTIMA_MM: 0.1mm é traço de modelo (garoa
+        # de previsão curta sob céu limpo virou "choveu há 1h"). O acúmulo soma tudo.
+        if p_bruto >= _CHUVA_MIN_ULTIMA_MM and (ultima_chuva_h is None or horas_atras < ultima_chuva_h):
             ultima_chuva_h = round(horas_atras, 1)
 
     return {
@@ -905,6 +907,11 @@ def _fetch_om_nowcast_bridge(trail: dict) -> dict:
     except Exception as exc:
         print(f"  [OM nowcast] Falha para {trail['name']}: {exc}")
         return {}
+
+
+# Resolução de um pluviômetro comum (báscula de 0.2mm): abaixo disso não conta como chuva
+# para "última chuva". 25/12/2026: 0.1mm de garoa de modelo às 15h, céu limpo na trilha.
+_CHUVA_MIN_ULTIMA_MM = 0.2
 
 
 def fetch_ow_day_summary(trail: dict) -> dict:
@@ -967,7 +974,10 @@ def fetch_ow_day_summary(trail: dict) -> dict:
 
     print(f"  [OW day_summary] {trail['name']}: hoje={hoje_mm:.1f}mm ontem={ontem_mm:.1f}mm → total={chuva_ow_mm:.1f}mm")
 
-    resultado = {"chuva_ow_mm": chuva_ow_mm, "hoje": hoje_mm, "ontem": ontem_mm}
+    resultado = {"chuva_ow_mm": chuva_ow_mm, "hoje": hoje_mm, "ontem": ontem_mm,
+                 # O day_summary do OWM para HOJE soma as horas que ainda não passaram com a
+                 # previsão (ver chuva_prevista_resto_de_hoje). O WeatherAPI fica como veio.
+                 "hoje_fonte": "weatherapi" if hoje_str in ow_falhou else "owm"}
     if lk:
         _CACHE_OW_DAY_SUMMARY[lk] = resultado
     return resultado
@@ -1245,6 +1255,38 @@ def om_forecast_para_hourly_ow(data: dict | None, horas: int = 48) -> list:
             item["rain"] = {"1h": p}
         saida.append(item)
     return saida
+
+
+def chuva_prevista_resto_de_hoje(oc_raw: dict | None, om_raw: dict | None,
+                                 agora: datetime | None = None) -> tuple:
+    """Chuva prevista do agora até 24h de hoje (mm de céu) e a fonte ("owm"/"om"/None).
+
+    O day_summary do One Call devolve o dia INTEIRO. No dia corrente, as horas que ainda não
+    passaram entram com a previsão. Em 25/12/2026 a Reserva Natural Park recebeu "hoje=6.2mm"
+    às 15h50 com céu limpo: era a chuva prevista para 17h–22h. Esses mm iam para o detector de
+    lag como chuva já caída (solo úmido, "choveu 6.3mm"). Quem chama desconta este valor.
+    Usa o One Call (o mesmo modelo do day_summary); sem ele, a previsão do Open-Meteo."""
+    agora = agora or datetime.now(BRT)
+    fim_dia = agora.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    hourly = (oc_raw or {}).get("hourly") or []
+    if hourly:
+        fonte, fim_do_slot = "owm", False      # OWM: dt = início da hora
+    else:
+        hourly = om_forecast_para_hourly_ow(om_raw, horas=30) if om_raw else []
+        fonte, fim_do_slot = "om", True        # OM: horário = fim da hora (soma da hora anterior)
+    if not hourly:
+        return 0.0, None
+    total = 0.0
+    t_agora, t_fim = agora.timestamp(), fim_dia.timestamp()
+    for h in hourly:
+        mm = (h.get("rain") or {}).get("1h", 0.0) or 0.0
+        if mm <= 0:
+            continue
+        ini = h["dt"] - 3600 if fim_do_slot else h["dt"]
+        sobra = min(ini + 3600, t_fim) - max(ini, t_agora)
+        if sobra > 0:
+            total += mm * sobra / 3600
+    return round(total, 1), fonte
 
 
 def resumo_openmeteo(data: dict) -> dict:
@@ -2751,7 +2793,15 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
     # OW detecta lag: se OW > OM + 1mm, chuva não chegou ao OM ainda
 
     day_sum     = fetch_ow_day_summary(trail)
-    ow_chuva_ceu_mm = day_sum["chuva_ow_mm"]
+    ow_hoje_raw = day_sum.get("hoje", 0.0)
+    if day_sum.get("hoje_fonte", "owm") == "owm" and ow_hoje_raw > 0:
+        # Hoje do OWM = observado + previsão do resto do dia: fica só o que já passou.
+        resto_hoje, fonte_resto = chuva_prevista_resto_de_hoje(oc_raw, om_raw)
+        if resto_hoje > 0:
+            ow_hoje_raw = round(max(0.0, ow_hoje_raw - resto_hoje), 1)
+            print(f"  [OW day_summary] {trail['name']}: hoje={day_sum['hoje']:.1f}mm − "
+                  f"{resto_hoje:.1f}mm previstos até 24h ({fonte_resto}) → já caiu {ow_hoje_raw:.1f}mm")
+    ow_chuva_ceu_mm = round(ow_hoje_raw + day_sum.get("ontem", 0.0), 1)
 
     # Aplicar chuva_penetracao (interceptação de dossel) ao OW — mesma escala do OM
     mes_atual = datetime.now(BRT).month
@@ -2804,7 +2854,6 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
               f"umid={hist.get('umidade_pct', 0):.0f}% → ef baseline=0.3mm (GRIP PERFEITO)")
 
     # Correção de timing: se OW viu chuva hoje mas OM não capturou horário recente
-    ow_hoje_raw = day_sum.get("hoje", 0.0)
     if ow_hoje_raw > 0.5 and (ultima_chuva is None or ultima_chuva > 12.0):
         agora_brt         = datetime.now(BRT)
         horas_decorridas  = agora_brt.hour + agora_brt.minute / 60
