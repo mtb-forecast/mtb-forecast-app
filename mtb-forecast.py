@@ -988,8 +988,8 @@ def fetch_ow_day_summary(trail: dict) -> dict:
     print(f"  [OW day_summary] {trail['name']}: hoje={hoje_mm:.1f}mm ontem={ontem_mm:.1f}mm → total={chuva_ow_mm:.1f}mm")
 
     resultado = {"chuva_ow_mm": chuva_ow_mm, "hoje": hoje_mm, "ontem": ontem_mm,
-                 # O day_summary do OWM para HOJE soma as horas que ainda não passaram com a
-                 # previsão (ver chuva_prevista_resto_de_hoje). O WeatherAPI fica como veio.
+                 # O "hoje" do OWM e do WeatherAPI soma as horas que ainda não passaram com
+                 # a previsão (ver chuva_prevista_resto_de_hoje).
                  "hoje_fonte": "weatherapi" if hoje_str in ow_falhou else "owm"}
     if lk:
         _CACHE_OW_DAY_SUMMARY[lk] = resultado
@@ -2807,13 +2807,16 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
 
     day_sum     = fetch_ow_day_summary(trail)
     ow_hoje_raw = day_sum.get("hoje", 0.0)
-    if day_sum.get("hoje_fonte", "owm") == "owm" and ow_hoje_raw > 0:
-        # Hoje do OWM = observado + previsão do resto do dia: fica só o que já passou.
+    if ow_hoje_raw > 0:
+        # Hoje = observado + previsão do resto do dia, no OWM e no WeatherAPI (25/12/2026: com
+        # o OWM em 429, o WeatherAPI deu 1.2mm "hoje" na Reserva, com os 4 modelos em zero e a
+        # chuva prevista para a noite; virou "última chuva há 8.2h"). Fica só o que já passou.
         resto_hoje, fonte_resto = chuva_prevista_resto_de_hoje(oc_raw, om_raw)
         if resto_hoje > 0:
             ow_hoje_raw = round(max(0.0, ow_hoje_raw - resto_hoje), 1)
-            print(f"  [OW day_summary] {trail['name']}: hoje={day_sum['hoje']:.1f}mm − "
-                  f"{resto_hoje:.1f}mm previstos até 24h ({fonte_resto}) → já caiu {ow_hoje_raw:.1f}mm")
+            print(f"  [OW day_summary] {trail['name']}: hoje={day_sum['hoje']:.1f}mm "
+                  f"({day_sum.get('hoje_fonte', 'owm')}) − {resto_hoje:.1f}mm previstos até 24h "
+                  f"({fonte_resto}) → já caiu {ow_hoje_raw:.1f}mm")
     ow_chuva_ceu_mm = round(ow_hoje_raw + day_sum.get("ontem", 0.0), 1)
 
     # Aplicar chuva_penetracao (interceptação de dossel) ao OW — mesma escala do OM

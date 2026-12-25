@@ -187,6 +187,16 @@ class TestHojeDoOpenWeather(_Base):
         self.assertTrue(r.dados.get("chuva_bruta_mm", 0) < 0.5, r.dados.get("chuva_bruta_mm"))
         self.assertTextoCoerente(r)
 
+    def test_weatherapi_com_owm_fora_tambem_desconta_a_previsao(self):
+        # Reserva, 25/12 16h20: OWM em 429, WeatherAPI "hoje=1.2mm" = chuva prevista da noite.
+        ks = self._horas_restantes_hoje()
+        r = self.sim(chuva_futura={k: 0.4 for k in ks[:3]}, owm_fora=True)
+        c = r.condicoes
+        self.assertNotIn("lag OM detectado", r.saida)
+        self.assertNotIn("[chuva-timing]", r.saida)
+        self.assertIsNone(c["ultima_chuva_h"])
+        self.assertEqual(c["acumulo_ef"], 0.0)
+
     def test_lag_real_continua_detectado_descontando_a_previsao(self):
         ks = self._horas_restantes_hoje()
         prev = {ks[0]: 3.0}
