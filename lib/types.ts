@@ -121,6 +121,10 @@ export type Condicao = {
   texto_dinamico?: string | null
   motivo_veredicto?: string | null
 
+  // JSON do pipeline (bioma, trail_type, exposicao, chuva_penetracao). Vem como objeto
+  // ou como string JSON (o Python grava json.dumps) — ler com chuvaPenetracao().
+  dados_json?: unknown
+
   // Previsão 24h em blocos de 6h — populado via merge de previsao_blocos na query, não vem do banco
   previsao_24h?: PrevisaoBloco[] | null
 

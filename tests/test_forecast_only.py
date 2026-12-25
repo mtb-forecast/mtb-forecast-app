@@ -351,5 +351,45 @@ class TestMain(unittest.TestCase):
         self.assertIn("ERRO: 2 grupo(s) sem previsão horária", out)
 
 
+class TestFdsDiaInteiro(unittest.TestCase):
+    """D+2 pelo OWM só com o dia inteiro: com 48h o One Call corta D+2 na hora corrente
+    e a chuva da tarde sumia (25/12/2026). Dia incompleto → OM (compute_fds_om)."""
+
+    def _hourly(self, agora, chuva_em=None):
+        h0 = agora.replace(minute=0, second=0, microsecond=0)
+        saida = []
+        for k in range(48):
+            dt = h0 + timedelta(hours=k)
+            h = {"dt": int(dt.timestamp()), "wind_speed": 2.0, "wind_gust": 4.0, "pop": 0.1, "temp": 20}
+            if chuva_em is not None and dt == chuva_em:
+                h["rain"] = {"1h": 15.0}
+            saida.append(h)
+        return saida
+
+    def test_d2_incompleto_fica_de_fora_e_d1_completo_entra(self):
+        agora = datetime(2026, 12, 25, 13, 30, tzinfo=BRT)
+        fds = fo.compute_fds_owm(self._hourly(agora), agora)
+        self.assertIn("d1", fds)
+        self.assertNotIn("d2", fds)
+
+    def test_owm_de_48h_nunca_cobre_d2_inteiro(self):
+        """agora → agora+47h termina antes de D+2 23h em qualquer hora: D+2 sempre vem do OM."""
+        for hora in (0, 6, 13, 23):
+            agora = datetime(2026, 12, 25, hora, 5, tzinfo=BRT)
+            fds = fo.compute_fds_owm(self._hourly(agora), agora)
+            self.assertIn("d1", fds, hora)
+            self.assertNotIn("d2", fds, hora)
+
+    def test_chuva_da_tarde_de_d2_vem_do_om(self):
+        agora = datetime(2026, 12, 25, 13, 30, tzinfo=BRT)
+        om = om_fake(agora)
+        i = om["times"].index("2026-12-27T18:00")
+        om["precips"][i] = 15.0
+        fds_owm = fo.compute_fds_owm(self._hourly(agora), agora)
+        fds_om = fo.compute_fds_om(om, agora)
+        d2 = fds_owm.get("d2") or fds_om.get("d2")
+        self.assertEqual(d2["rain"], 15.0)
+
+
 if __name__ == "__main__":
     unittest.main()

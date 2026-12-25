@@ -424,7 +424,10 @@ def compute_blocos_24h(hourly_oc: list, agora: datetime) -> list[dict]:
 
 
 def compute_fds_owm(hourly_oc: list, agora: datetime) -> dict:
-    """Computa d1/d2 a partir dos dados horários OWM (48h)."""
+    """Computa d1/d2 a partir dos dados horários OWM (48h).
+    Só devolve o dia que o OWM cobre por inteiro (24h): o One Call tem 48h, então D+2
+    costuma vir só até a hora corrente (ex.: 00h–16h) e a chuva da tarde sumia. Dia
+    incompleto fica de fora e o main usa compute_fds_om (mesma regra do pipeline completo)."""
     result: dict = {}
     for offset, key in [(1, "d1"), (2, "d2")]:
         alvo  = (agora + timedelta(days=offset)).strftime("%Y-%m-%d")
@@ -432,7 +435,7 @@ def compute_fds_owm(hourly_oc: list, agora: datetime) -> dict:
             h for h in hourly_oc
             if datetime.fromtimestamp(h["dt"], tz=BRT).strftime("%Y-%m-%d") == alvo
         ]
-        if not horas:
+        if len(horas) < 24:
             continue
         prec = [_precip_hora(h) for h in horas]
         wind = [h.get("wind_speed", 0) or 0.0 for h in horas]

@@ -796,9 +796,15 @@ def fetch_historico_chuva_om(trail: dict, meia_vida: float) -> dict:
                         new_ef = round(ef_prev * (0.5 ** (horas_delta / meia_vida)), 2) if meia_vida > 0 else 0.0
                         uc_adj = round(uc_prev + horas_delta, 1) if uc_prev is not None else None
                         print(f"  [OM hist] ⚠️  fallback Supabase: ef {ef_prev:.1f}→{new_ef:.1f}mm (Δ{horas_delta:.0f}h) — veredicto conservador")
-                        return {"chuva_solo_mm": b48_prev, "chuva_ceu_mm": b48_prev, "efetivo": new_ef, "ultima_chuva_h": uc_adj}
+                        # Mesmas chaves do retorno normal: processar_trilha lê chuva_solo_48h_mm
+                        # direto (sem elas, KeyError derrubava a trilha e a condição ficava velha).
+                        return {"chuva_solo_mm": b48_prev, "chuva_ceu_mm": b48_prev,
+                                "chuva_solo_48h_mm": b48_prev, "chuva_ceu_48h_mm": b48_prev,
+                                "efetivo": new_ef, "ultima_chuva_h": uc_adj}
                     print(f"  [OM hist] ⚠️  sem fallback disponível — usando 0mm (veredicto pode ser otimista)")
-                    return {"chuva_solo_mm": 0.0, "chuva_ceu_mm": 0.0, "efetivo": 0.0, "ultima_chuva_h": None}
+                    return {"chuva_solo_mm": 0.0, "chuva_ceu_mm": 0.0,
+                            "chuva_solo_48h_mm": 0.0, "chuva_ceu_48h_mm": 0.0,
+                            "efetivo": 0.0, "ultima_chuva_h": None}
                 print(f"  [OM hist] Tentativa {attempt+1} falhou: {exc} — retentando em 5s...")
                 time.sleep(5)
         times   = data.get("hourly", {}).get("time", [])
@@ -1200,17 +1206,59 @@ def fetch_vento_historico(trail: dict, ow_vento_max_kmh: float | None = None) ->
     }
 
 
+def _om_idx_hora_atual(times: list) -> int:
+    """Índice da hora corrente na série horária do OM. O forecast começa HOJE 00h: sem esse
+    corte, a chuva que já caiu hoje entrava como previsão (rain/pico_3h de 24h)."""
+    agora_str = datetime.now(BRT).strftime("%Y-%m-%dT%H:00")
+    for i, t in enumerate(times or []):
+        if t >= agora_str:
+            return i
+    return len(times or [])
+
+
+def om_forecast_para_hourly_ow(data: dict | None, horas: int = 48) -> list:
+    """Previsão do Open-Meteo no formato `hourly` do One Call (a partir da hora corrente).
+    Usada quando o OWM falha (cota esgotada, 5xx), para que 12h, blocos de 24h, horários de
+    chuva, aderência futura e o override de chuva futura não fiquem cegos. Unidades do OWM:
+    vento/rajada em m/s (OM entrega km/h), pop 0–1 (OM entrega %), `precipitation` (nunca só rain)."""
+    h = (data or {}).get("hourly") or {}
+    times = h.get("time") or []
+    ini = _om_idx_hora_atual(times)
+
+    def _v(chave, i, default=0.0):
+        arr = h.get(chave) or []
+        return float(arr[i]) if i < len(arr) and arr[i] is not None else default
+
+    saida = []
+    for i in range(ini, min(len(times), ini + horas)):
+        p = _v("precipitation", i)
+        item = {
+            "dt":         int(datetime.fromisoformat(times[i]).replace(tzinfo=BRT).timestamp()),
+            "temp":       _v("temperature_2m", i),
+            "humidity":   _v("relative_humidity_2m", i),
+            "clouds":     _v("cloud_cover", i),
+            "wind_speed": _v("windspeed_10m", i) / 3.6,
+            "wind_gust":  _v("windgusts_10m", i) / 3.6,
+            "pop":        _v("precipitation_probability", i) / 100.0,
+        }
+        if p > 0:
+            item["rain"] = {"1h": p}
+        saida.append(item)
+    return saida
+
+
 def resumo_openmeteo(data: dict) -> dict:
     if not data:
         return None
     try:
         hourly       = data["hourly"]
-        precip       = hourly.get("precipitation", [])[:24]
-        precip_48    = hourly.get("precipitation", [])[:48]
-        wind         = hourly.get("windspeed_10m", [])[:24]
-        rajadas        = hourly.get("windgusts_10m", [])[:24]
-        pop          = hourly.get("precipitation_probability", [])[:24]
-        temps        = hourly.get("temperature_2m", [])[:24]
+        ini          = _om_idx_hora_atual(hourly.get("time", []))   # só horas futuras
+        precip       = hourly.get("precipitation", [])[ini:ini + 24]
+        precip_48    = hourly.get("precipitation", [])[ini:ini + 48]
+        wind         = hourly.get("windspeed_10m", [])[ini:ini + 24]
+        rajadas        = hourly.get("windgusts_10m", [])[ini:ini + 24]
+        pop          = hourly.get("precipitation_probability", [])[ini:ini + 24]
+        temps        = hourly.get("temperature_2m", [])[ini:ini + 24]
         wind_ms      = [w / 3.6 for w in wind if w is not None]
         rajada_ms      = [g / 3.6 for g in rajadas if g is not None]
         temps_valid  = [t for t in temps if t is not None]
@@ -2475,6 +2523,9 @@ def gravar_supabase(trilha_name: str, resultado: dict):
                 "bioma":      resultado.get("bioma"),
                 "trail_type": resultado.get("trail_type"),
                 "exposicao":  resultado.get("exposicao_raw"),
+                # Fração da chuva que chega ao solo: o app aplica na chuva prevista dos
+                # blocos (recalcularSolo), igual a estimar_horas_para_grip.
+                "chuva_penetracao": resultado.get("chuva_penetracao"),
             }),
             "historico_atualizado_em": resultado.get("historico_atualizado_em"),
         }).encode("utf-8")
@@ -2823,6 +2874,11 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
                                    secagem_bloqueada=secagem_bloqueada)
     trail["rajada_max_kmh"] = rajada_max_kmh
     hourly_oc = (oc_raw or {}).get("hourly", [])[:48]
+    if not hourly_oc and om_raw:
+        # OWM fora (429/5xx): sem isto, 12h, blocos de 24h, horários de chuva, aderência
+        # futura e o override de chuva futura viam "sem chuva" mesmo com o OM prevendo chuva.
+        hourly_oc = om_forecast_para_hourly_ow(om_raw)
+        print(f"  [fonte] {trail['name']}: previsão horária via Open-Meteo ({len(hourly_oc)}h) — OWM indisponível")
 
     # Horas do Open-Meteo para fallback de D+3 (4 dias = ~96h)
     # Estrutura diferente: chaves separadas por variável em vez de lista de dicts
@@ -2850,6 +2906,18 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
     def _precip_hora(h: dict) -> float:
         return h.get("rain", {}).get("1h", 0.0) or 0.0
 
+    # Série de chuva prevista contínua: OWM (48h) e, depois do fim dele, o OM (até ~96h).
+    # Antes só o OWM entrava: a chuva da tarde de D+2 (fora das 48h) não chegava em D+3.
+    _ultimo_dt_oc = max((h["dt"] for h in hourly_oc), default=0)
+    serie_chuva_prevista = (
+        [(h["dt"], _precip_hora(h)) for h in hourly_oc]
+        + [(h["dt"], h["precip"]) for h in hourly_om if h["dt"] > _ultimo_dt_oc]
+    )
+
+    # Chuva prevista vira acumulo_ef só depois da interceptação da mata, como a chuva passada
+    # (invariante 2). rain/pico_3h seguem crus: são sinais do tempo, não do solo.
+    pen_chuva = chuva_penetracao_blend
+
     def acumulo_ate(alvo: date) -> float:
         # FIX #8: aplicar decaimento exponencial sobre acumulo_ef até o dia alvo
         # Sem isso, D+2 e D+3 superestimavam umidade residual pois ignoravam secagem
@@ -2860,10 +2928,10 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
         ef_decaido = acumulo_ef * (0.5 ** (horas_ate_alvo / meia_vida_h)) if meia_vida_h > 0 else 0.0
         alvo_str = str(alvo)
         chuva_prevista = sum(
-            _precip_hora(h) for h in hourly_oc
-            if datetime.fromtimestamp(h["dt"], tz=BRT).strftime("%Y-%m-%d") < alvo_str
+            mm for dt, mm in serie_chuva_prevista
+            if datetime.fromtimestamp(dt, tz=BRT).strftime("%Y-%m-%d") < alvo_str
         )
-        return round(ef_decaido + chuva_prevista, 1)
+        return round(ef_decaido + chuva_prevista * pen_chuva, 1)
 
     def resumo_12h_oc() -> dict:
         h12      = hourly_oc[:12]
@@ -2928,7 +2996,7 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
         for i, bloco in enumerate(blocos[1:], start=1):
             h = i * 6.0
             acc_start = prev_acc * (0.5 ** ((h - prev_h) / meia_vida_h))
-            acc_after = acc_start + bloco["rain_mm"]
+            acc_after = acc_start + bloco["rain_mm"] * pen_chuva
             if bloco["rain_mm"] > 0.5:
                 last_rain_end_h = h + 6
                 peak_at_last_rain_end = acc_after * (0.5 ** (6 / meia_vida_h))
@@ -2971,7 +3039,7 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
                 pior = {"status": adh["status"], "emoji": adh["emoji"],
                         "cor": adh["cor"], "label": label, "score": adh["score"],
                         "rain_mm": rain_bloco}
-            chuva_anterior += rain_bloco
+            chuva_anterior += rain_bloco * pen_chuva
         if pior is None or _ordem.get(pior["status"], 0) <= _ordem.get(aderencia["status"], 0):
             pior = {"status": aderencia["status"], "emoji": aderencia["emoji"],
                     "cor": aderencia["cor"], "label": "24h", "score": aderencia["score"],
@@ -2986,7 +3054,9 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
         dia_om = [h for h in hourly_om
                   if datetime.fromtimestamp(h["dt"], tz=BRT).strftime("%Y-%m-%d") == alvo_str]
 
-        if dia_oc:
+        # OWM só se cobrir o dia inteiro: o One Call tem 48h, então D+2 costuma vir só até a
+        # hora corrente (ex.: 00h–12h) — usar esse meio dia perdia a chuva da tarde.
+        if dia_oc and (len(dia_oc) >= 24 or not dia_om):
             # OWM One Call 3.0 (primário, até ~48h)
             precips_oc = [_precip_hora(h) for h in dia_oc]
             r_oc  = sum(precips_oc)
@@ -3023,16 +3093,24 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
         # Para dias futuros, o veredicto representa a condição APÓS a chuva do dia cair.
         # Sem isso, D+1 com 17mm aparece como DROP LIBERADO porque o solo "começa seco"
         # e a chuva do dia não entra em acumulo_ef — só aparecia no D+2.
-        ef_pos_chuva = round(acumulo_ate_val + r, 1)
+        ef_pos_chuva = round(acumulo_ate_val + r * pen_chuva, 1)
         ader = calcular_aderencia(r, trail, ef_pos_chuva, p3, mes, enso)
         # Rajada do dia sobrepõe o rajada_max_kmh "agora" do trail — sem isso, o
         # veredicto de D+1/D+2/D+3 avaliaria vento com a rajada atual, não a do dia futuro.
         trail_dia = {**trail, "rajada_max_kmh": rajada}
+        vered_dia = veredicto(ader, r, w, p3, inc, trail_dia, ef_pos_chuva, vento_hist)
+        if rajada >= 50.0 and vered_dia.get("texto") != "MELHOR ESPERAR":
+            # Mesmo limiar de _aplicar_override_vento_futuro: se a tempestade do dia já
+            # manda ESPERAR hoje, o card do próprio dia não pode sair mais leve.
+            vered_dia = {**vered_dia, "texto": "MELHOR ESPERAR", "emoji": "🌪️",
+                         "cor": "#dc2626", "bg": "#fef2f2",
+                         "motivo": ((vered_dia.get("motivo") or "") +
+                                    f", tempestade — rajadas de até {rajada:.0f} km/h").lstrip(", ")}
         return {
             "disponivel": True, "rain": r, "pop": pp, "temp_max": tm, "temp_min": tm_min,
             "clouds_pct": clouds_pct, "wind": w, "rajada": rajada,
             "fonte_dia": fonte_dia,
-            "veredicto": veredicto(ader, r, w, p3, inc, trail_dia, ef_pos_chuva, vento_hist),
+            "veredicto": vered_dia,
             "debug_model": {
                 "chuva_solo_48h": chuva_solo_48h,
                 "acumulo_ef": acumulo_ef,
@@ -3155,6 +3233,7 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
         "bioma":          trail.get("bioma", "Desconhecido"),
         "trail_type":     trail.get("trail_type", "natural"),
         "exposicao_raw":  trail.get("exposicao", "aberta"),
+        "chuva_penetracao": chuva_penetracao_blend,
         "rajada_max_kmh":   rajada_max_kmh,
         "desnivel_m":     trail.get("desnivel_m"),
         "extensao_km":    trail.get("extensao_km"),
@@ -3290,7 +3369,8 @@ def ajustar_por_observacoes(resultado: dict, trail: dict) -> dict:
     Pós-processador isolado: não toca em veredicto().
     Consulta observacoes_trilha das últimas 24h e ajusta o veredicto
     se riders reportaram condições piores que o previsto.
-    Máximo de +2 no risco para não sobrescrever a física.
+    Máximo de +2 no risco para não sobrescrever a física. Exceção: relato de lama
+    leva a MELHOR ESPERAR, coerente com a aderência BAIXA que ele impõe.
     """
     trilha_id = trail.get("supabase_id")
     if not trilha_id or not SUPABASE_KEY:
@@ -3335,6 +3415,11 @@ def ajustar_por_observacoes(resultado: dict, trail: dict) -> dict:
         vered = resultado.get("veredicto", {})
         risco_atual = vered.get("risco", 0)
         novo_risco  = risco_atual + delta
+        if "lama" in condicoes_negativas:
+            # Lama relatada põe a aderência em BAIXA, e no modelo BAIXA sozinha já dá
+            # MELHOR ESPERAR (peso aderencia_baixa >= limiar). Com o teto de +2, um
+            # dia seco ficava em "Veja os alertas" com a trilha relatada como lama.
+            novo_risco = max(novo_risco, 3)
 
         if novo_risco >= 3 and vered.get("texto") != "MELHOR ESPERAR":
             vered["texto"]  = "MELHOR ESPERAR"
