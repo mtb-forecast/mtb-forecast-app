@@ -311,3 +311,23 @@ class TestConsumoResend(Base):
             ca.check_consumo_resend()
         self.assertEqual(m.call_count, 2)
         self.assertIn("after=e99", m.call_args_list[1].args[0])
+
+
+class TestBrevo(Base):
+    def test_sem_chave_e_amarelo_sem_falhar(self):
+        with mock.patch.dict(os.environ, {"BREVO_API_KEY": ""}):
+            ca.check_brevo()
+        r = self.linha("Brevo (fallback de e-mail)")
+        self.assertEqual((r["emoji"], r["ok"]), ("🟡", True))
+
+    def test_mostra_creditos_sem_dados_da_conta(self):
+        body = {"email": "dono@x.com", "plan": [{"type": "free", "credits": 287, "creditsType": "sendLimit"}]}
+        ca.resultado_brevo(200, body, 10, None)
+        r = self.linha("Brevo (fallback de e-mail)")
+        self.assertEqual(r["emoji"], "🟢")
+        self.assertIn("287", r["detail"])
+        self.assertNotIn("dono@x.com", r["detail"])
+
+    def test_chave_invalida_vermelho(self):
+        ca.resultado_brevo(401, None, 10, None)
+        self.assertEqual(self.linha("Brevo (fallback de e-mail)")["emoji"], "🔴")

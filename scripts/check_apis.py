@@ -47,6 +47,7 @@ _SEGREDOS = (
     "OPENWEATHER_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY", "GEMINI_API_KEY",
     "GROQ_API_KEY", "SUPABASE_SERVICE_KEY", "WEATHERAPI_KEY", "WINDY_API_KEY",
     "RESEND_API_KEY", "GH_DISPATCH_TOKEN", "INSTAGRAM_ACCESS_TOKEN", "META_APP_SECRET",
+    "BREVO_API_KEY",
 )
 
 # Token do Instagram: 🟡 abaixo de 21 dias para expirar, 🔴 abaixo de 7 (ou já inválido).
@@ -505,6 +506,31 @@ def check_resend():
         add("Resend (email)", "🔴", sc, ms, _falha_generica(sc, err), False, n)
 
 
+def resultado_brevo(sc, body, ms, err, n=1):
+    nome = "Brevo (fallback de e-mail)"
+    if sc == 200 and isinstance(body, dict):
+        planos = body.get("plan") or []
+        creditos = " · ".join(
+            f"{p.get('type', '?')}: {p.get('credits')} {p.get('creditsType', '')}".strip()
+            for p in planos if p.get("credits") is not None) or "sem dados de plano"
+        add(nome, "🟢", sc, ms, creditos, True, n)
+    elif sc == 401:
+        add(nome, "🔴", sc, ms, "Chave inválida — o fallback não funciona", False, n)
+    else:
+        add(nome, "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
+def check_brevo():
+    chave = os.getenv("BREVO_API_KEY", "")
+    if not chave:
+        add("Brevo (fallback de e-mail)", "🟡", "—", 0,
+            "BREVO_API_KEY não configurada — se o Resend esgotar a cota, os e-mails se perdem", True)
+        return
+    sc, body, ms, err, n = req("https://api.brevo.com/v3/account",
+                               headers={"api-key": chave, "accept": "application/json"})
+    resultado_brevo(sc, body, ms, err, n)
+
+
 def _resend_data(e) -> datetime | None:
     try:
         return datetime.fromisoformat(str(e.get("created_at", "")).replace(" ", "T"))
@@ -804,6 +830,7 @@ def main() -> int:
     check_groq(em_uso.get("groq", {}))
     check_resend()
     check_consumo_resend()
+    check_brevo()
     check_windy()
     check_pollinations()
     check_vercel()
