@@ -485,7 +485,7 @@ export default async function LandingPage() {
           fontFamily: 'var(--font-dm-mono)', fontSize: 12, color: '#8E9585',
         }}>
           <span>© 2026 MTB Forecaster</span>
-          <span>mtbforecaster.com.br · @mtbforecaster_bot</span>
+          <span>mtbforecaster.com.br</span>
         </footer>
       </section>
     </div>
