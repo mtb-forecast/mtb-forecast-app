@@ -71,7 +71,16 @@ def get_next_dica(force_id: int | None = None) -> dict:
 
     rows = r.json()
     if not rows:
-        raise RuntimeError(f"Nenhuma dica encontrada (force_id={force_id})")
+        if force_id:
+            ativas = requests.get(
+                f"{SUPABASE_URL}/rest/v1/instagram_dicas?ativo=eq.true&select=id&order=id",
+                headers=_sb_headers(), timeout=10,
+            )
+            ids = ", ".join(str(d["id"]) for d in ativas.json()) if ativas.ok else "?"
+            raise RuntimeError(
+                f"Dica id={force_id} não existe ou está desativada. Dicas ativas: {ids}"
+            )
+        raise RuntimeError("Nenhuma dica ativa na tabela instagram_dicas")
 
     return rows[0]
 
