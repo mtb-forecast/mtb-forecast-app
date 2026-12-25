@@ -99,6 +99,7 @@ import urllib.request
 import urllib.error
 import urllib.parse
 import time
+import re
 from datetime import datetime, timezone, timedelta, date
 from mtb_api_logger import log_api as _log_api, gravar_uso_api as _gravar_uso_api
 
@@ -3112,7 +3113,12 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
     horas_para_grip, chuva_futura_bloqueia_secagem = estimar_horas_para_grip(blocos_24h)
     estimativa_secagem = _fmt_horas_secagem(horas_para_grip, chuva_futura_bloqueia_secagem)
 
-    narrativa, cor_n, bg_n = _gerar_narrativa_claude({
+    # A narrativa NÃO é gerada aqui: os overrides do loop principal (chuva futura, vento
+    # futuro, relato de rider) ainda mudam veredicto e aderência depois desta função.
+    # Gerar aqui fazia o texto dizer "drop liberado" com o veredicto gravado em MELHOR
+    # ESPERAR (25/12/2026). Guardamos só os dados fixos; finalizar_narrativa() monta o
+    # prompt com o veredicto final, logo antes de gravar.
+    narrativa_ctx = {
         "chuva_solo_48h":      chuva_solo_48h,
         "chuva_bruta_mm":   chuva_bruta_mm,   # chuva sem interceptação de dossel (texto humano)
         "acumulo_ef":       acumulo_ef,
@@ -3120,24 +3126,13 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
         "meia_vida_h":      meia_vida_h,
         "limiar_descanso":  limiar_descanso,
         "pico_3h":          pico_3h,
-        "aderencia":        aderencia,
-        "aderencia_futura": aderencia_futura,
-        "veredicto":        vered,
-        "veredicto_12h":    resumo_12h,
-        "fds":              fds_resumo,
         "trail_name":       trail["name"],
         "bioma":            trail.get("bioma", ""),
         "estimativa_secagem": estimativa_secagem,
-    })
-    # Checagem por palavra-chave, não por frase exata: a LLM parafraseia a recomendação
-    # (ex: "avalie as condições no local antes de pedalar") e um match de substring
-    # exata deixava passar variações, duplicando o sufixo no final do texto.
-    _SUFIXO = " — avalie as condições antes de pedalar"
-    if narrativa and "pedalar" not in narrativa.lower():
-        narrativa = narrativa.rstrip().rstrip(".") + _SUFIXO
-    vered["texto_dinamico"] = narrativa
+    }
 
     return {
+        "_narrativa_ctx": narrativa_ctx,
         "name":           trail["name"],
         "lat":            trail["lat"],
         "lon":            trail["lon"],
@@ -3172,9 +3167,9 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
         "vento_hist":     vento_hist,
         "horarios_chuva": horarios_chuva,
         "fds": fds_resumo,
-        "resumo_secagem_frase": narrativa,
-        "resumo_secagem_cor":   cor_n,
-        "resumo_secagem_bg":    bg_n,
+        "resumo_secagem_frase": None,   # preenchidos por finalizar_narrativa()
+        "resumo_secagem_cor":   None,
+        "resumo_secagem_bg":    None,
         "historico_atualizado_em": datetime.now(BRT).isoformat(),
     }
 
@@ -3380,23 +3375,21 @@ def ajustar_por_observacoes(resultado: dict, trail: dict) -> dict:
     return resultado
 
 
-def _resumo_secagem_local(r: dict) -> str:
+def _resumo_secagem_local(r: dict) -> tuple:
+    """Texto sem LLM. Estado do solo e recomendação vêm de _conclusao_narrativa (aderência +
+    veredicto exibido), nunca de uma escala própria."""
     bruto           = r.get("chuva_bruta_mm") or r.get("chuva_solo_48h", 0)
     efetivo         = r.get("acumulo_ef", 0)
     ult_h           = r.get("ultima_chuva_h")
     meia_vida       = r.get("meia_vida_h", 24)
-    limiar_descanso = r.get("limiar_descanso", 5.0)
     pico_3h         = r.get("pico_3h", 0)
-    descansado = efetivo < limiar_descanso
 
     if bruto < 0.5:
+        cor, bg = _narrativa_cor_bg(r)
+        chuva = "Não choveu ontem nem hoje"
         if pico_3h >= 3:
-            return (
-                f"Solo seco no momento, mas há previsão de até {pico_3h:.1f}mm "
-                f"em janelas de 3h nas próximas horas — verifique as condições antes de sair.",
-                "#d97706", "#fffbeb"
-            )
-        return "Não choveu ontem nem hoje. Solo seco e estável — condição ideal para pedalar.", "#16a34a", "#f0fdf4"
+            chuva += f", mas há previsão de até {pico_3h:.1f}mm em janelas de 3h nas próximas horas"
+        return f"{chuva}. {_conclusao_narrativa(r)}", cor, bg
 
     reducao_pct = round((1 - efetivo / bruto) * 100) if bruto > 0 else 0
     if reducao_pct >= 70:
@@ -3416,29 +3409,166 @@ def _resumo_secagem_local(r: dict) -> str:
     elif meia_vida <= 24: parte_secagem = "Este solo tem drenagem moderada"
     else:                 parte_secagem = "Este solo retém umidade por bastante tempo"
 
-    if descansado:
-        conclusao = "O solo está descansado e em ótima condição para pedalar." if efetivo < limiar_descanso * 0.4 else "O solo está descansado — boa condição para pedalar."
-        cor, bg = "#16a34a", "#f0fdf4"
-    elif efetivo > limiar_descanso * 2:
-        conclusao = "O solo ainda está significativamente úmido — atenção na tração."
-        cor, bg = "#dc2626", "#fef2f2"
-    else:
-        conclusao = "O solo está úmido — avalie as condições antes de pedalar."
-        cor, bg = "#d97706", "#fffbeb"
+    cor, bg = _narrativa_cor_bg(r)
+    return f"{parte_chuva}{parte_tempo}. {parte_secagem}. {_conclusao_narrativa(r)}", cor, bg
 
-    return f"{parte_chuva}{parte_tempo}. {parte_secagem}. {conclusao}", cor, bg
+
+# ── Coerência da narrativa com o veredicto (25/12/2026) ─────────────────────
+# O texto descreve o solo pela MESMA classificação da aderência (aderencia["status"]) e
+# recomenda pelo MESMO veredicto que o app mostra (o pior entre 12h e 48h, regra de
+# lib/veredicto.ts selecionarVeredicto). Antes, o texto usava "solo descansado"
+# (acumulo_ef cru contra o limiar sazonal), outra escala: dava "solo saturado" com
+# aderência GRIP PERFEITO.
+
+def _sev_veredicto(v: str | None) -> int:
+    """Mesma escala de veredictoSeverity (lib/veredicto.ts)."""
+    if not v:
+        return -1
+    u = v.upper()
+    if "ESPERAR" in u or "EVITAR" in u:
+        return 2
+    if "ALERTA" in u:
+        return 1
+    return 0
+
+
+def _vered_dict(v) -> dict:
+    """Aceita o dict do veredicto() ou só o texto."""
+    if isinstance(v, dict):
+        return v
+    return {"texto": v} if isinstance(v, str) else {}
+
+
+def _vered_12h_e_48h(r: dict) -> tuple:
+    v48 = _vered_dict(r.get("veredicto"))
+    v12_raw = r.get("veredicto_12h")
+    v12 = _vered_dict(v12_raw.get("veredicto") if isinstance(v12_raw, dict) else v12_raw)
+    return v12, v48
+
+
+def _veredicto_exibido(r: dict) -> str:
+    """O veredicto que o app mostra: o mais severo entre o de 12h e o de 48h."""
+    v12d, v48d = _vered_12h_e_48h(r)
+    v48 = (v48d.get("texto") or "").strip()
+    v12 = (v12d.get("texto") or "").strip()
+    if not v12:
+        return v48
+    if not v48:
+        return v12
+    return v12 if _sev_veredicto(v12) >= _sev_veredicto(v48) else v48
+
+
+def _motivo_veredicto_exibido(r: dict) -> str:
+    exibido = _veredicto_exibido(r)
+    v12, v48 = _vered_12h_e_48h(r)
+    escolhido = v12 if exibido and (v12.get("texto") or "").strip() == exibido else v48
+    return escolhido.get("motivo") or ""
+
+
+# Descrição do solo para o prompt, derivada só da aderência
+_SOLO_POR_ADERENCIA = {
+    "SECO":                  "seco",
+    "GRIP PERFEITO":         "levemente úmido, com grip ótimo (NÃO está saturado nem encharcado)",
+    "BOA ADERÊNCIA - ÚMIDO": "úmido: dá tração, mas pede atenção",
+    "BAIXA ADERÊNCIA":       "encharcado, com pouca aderência",
+}
+
+
+def _conclusao_narrativa(r: dict) -> str:
+    """Frase final do texto local: estado do solo (aderência) + recomendação (veredicto exibido)."""
+    status = (r.get("aderencia") or {}).get("status", "")
+    solo = {
+        "SECO":                  "O solo está seco",
+        "GRIP PERFEITO":         "O solo está com grip ótimo",
+        "BOA ADERÊNCIA - ÚMIDO": "O solo ainda está úmido, atenção na tração",
+        "BAIXA ADERÊNCIA":       "O solo está encharcado, com pouca aderência",
+    }.get(status, "")
+    sev = _sev_veredicto(_veredicto_exibido(r))
+    if sev >= 2:
+        rec = "melhor esperar antes de pedalar"
+    elif sev == 1:
+        rec = "dá pra pedalar, mas veja os alertas"
+    else:
+        rec = "pode pedalar"
+    if not solo:
+        return rec[0].upper() + rec[1:] + "."
+    conector = ", mas " if (status in ("SECO", "GRIP PERFEITO") and sev >= 1) else " — "
+    return f"{solo}{conector}{rec}."
 
 
 def _narrativa_cor_bg(r: dict) -> tuple:
-    descansado      = r.get("acumulo_ef", 0) < r.get("limiar_descanso", 5.0)
-    pico_3h         = r.get("pico_3h", 0)
-    efetivo         = r.get("acumulo_ef", 0)
-    limiar_descanso = r.get("limiar_descanso", 5.0)
-    if descansado and pico_3h < 3:
-        return "#16a34a", "#f0fdf4"
-    elif efetivo > limiar_descanso * 2 or pico_3h >= 10:
+    """Cor do texto pela recomendação exibida (nunca verde com veredicto de espera)."""
+    sev = _sev_veredicto(_veredicto_exibido(r))
+    if sev >= 2:
         return "#dc2626", "#fef2f2"
-    return "#d97706", "#fffbeb"
+    if sev == 1 or (r.get("pico_3h", 0) or 0) >= 3:
+        return "#d97706", "#fffbeb"
+    return "#16a34a", "#f0fdf4"
+
+
+# Palavras logo antes do trecho que mudam o sentido: negação ("não tá liberado",
+# "sem lama") ou futuro ("só deve voltar a dar boa aderência em 2 dias").
+_NEGACOES = ("não", "nao", "nem", "nunca", "sem", "longe de", "voltar a", "volta a", "até",
+             "deve", "vai", "quando", "antes de")
+
+_PADROES_LIBERADO = re.compile(
+    r"liberad[oa]|pode ir\b|pode descer|pode pedalar|pode mandar|pode encarar|pode sair|sem medo|"
+    r"vai fundo|bora pedalar|aproveit",
+)
+_PADROES_SOLO_RUIM = re.compile(r"saturad|encharcad|\blama\b|lamacent|barro\b|atoleir")
+# Aderência melhor que BOA - ÚMIDO: "perfeita/perfeito", "seco"
+_PADROES_SOLO_OTIMO = re.compile(
+    r"grip (?:tá |está |ta |esta )?(?:perfeito|excelente)|"
+    r"aderência (?:tá |está |ta |esta )?(?:perfeita|excelente|seca)|solo seco|seco e firme|"
+    r"(?:aderência|trilha|solo) (?:tá |está |ta |esta )?no ponto")
+# Aderência melhor que BAIXA
+_PADROES_SOLO_BOM = re.compile(
+    _PADROES_SOLO_OTIMO.pattern
+    + r"|grip (?:tá |está |ta |esta )?(?:ótimo|otimo|bom)|"
+      r"aderência (?:tá |está |ta |esta )?(?:boa|ótima|otima)|(?:com |tá com |está com )(?:boa|ótima) aderência")
+_PADROES_JARGAO = re.compile(r"meia[- ]vida|dossel|acúmulo efetivo|acumulo efetivo|acumulo_ef|pico_3h|"
+                             r"limiar de descanso")
+
+
+def _achou_sem_negacao(padrao: re.Pattern, texto: str) -> str | None:
+    """Primeiro trecho que casa com o padrão e não vem logo depois de negação/futuro."""
+    for m in padrao.finditer(texto):
+        antes = texto[max(0, m.start() - 16):m.start()]
+        if any(re.search(rf"(?<!\w){n}(?!\w)", antes) for n in _NEGACOES):
+            continue
+        return m.group(0)
+    return None
+
+
+def _narrativa_contradiz(texto: str, r: dict) -> str | None:
+    """Motivo se o texto contradiz os dados (aderência / veredicto exibido) ou usa jargão.
+    None se estiver coerente. Na dúvida, aponta: o custo é cair no texto local coerente."""
+    if not texto:
+        return "texto vazio"
+    t = texto.lower()
+    status = (r.get("aderencia") or {}).get("status", "")
+    sev = _sev_veredicto(_veredicto_exibido(r))
+
+    j = _achou_sem_negacao(_PADROES_JARGAO, t)
+    if j:
+        return f"jargão técnico ('{j}')"
+    if sev >= 2:
+        m = _achou_sem_negacao(_PADROES_LIBERADO, t)
+        if m:
+            return f"texto libera ('{m}') com veredicto {_veredicto_exibido(r)}"
+    if status in ("SECO", "GRIP PERFEITO"):
+        m = _achou_sem_negacao(_PADROES_SOLO_RUIM, t)
+        if m:
+            return f"texto diz solo ruim ('{m}') com aderência {status}"
+    if status == "BOA ADERÊNCIA - ÚMIDO":
+        m = _achou_sem_negacao(_PADROES_SOLO_OTIMO, t)
+        if m:
+            return f"texto diz solo melhor ('{m}') que a aderência {status}"
+    if status == "BAIXA ADERÊNCIA":
+        m = _achou_sem_negacao(_PADROES_SOLO_BOM, t)
+        if m:
+            return f"texto diz solo bom ('{m}') com aderência {status}"
+    return None
 
 
 _GEMINI_LAST_CALL: float = 0.0
@@ -3647,15 +3777,24 @@ def _build_narrativa_prompt(r: dict) -> str:
     meia_vida       = r.get("meia_vida_h", 24)
     limiar_descanso = r.get("limiar_descanso", 5.0)
     pico_3h         = r.get("pico_3h", 0)
-    descansado      = efetivo < limiar_descanso
     ult_h_str       = f"{round(ult_h)}h atrás" if ult_h is not None else "não identificada"
 
     aderencia_status = r.get("aderencia", {}).get("status", "")
+    solo_desc        = _SOLO_POR_ADERENCIA.get(aderencia_status, aderencia_status or "sem dado")
     ader_futura      = r.get("aderencia_futura") or {}
     af_status        = ader_futura.get("status", aderencia_status)
     af_label         = ader_futura.get("label", "24h")
-    veredicto_texto  = r.get("veredicto", {}).get("texto", "")
-    veredicto_12h    = r.get("veredicto_12h", {}).get("veredicto", {}).get("texto", "")
+    vered_exibido    = _veredicto_exibido(r) or "sem veredicto"
+    vered_motivo     = _motivo_veredicto_exibido(r)
+    sev_exibido      = _sev_veredicto(vered_exibido)
+    if sev_exibido >= 2:
+        recomendacao = ("recomende ESPERAR. É proibido dizer que está liberado, que pode ir, "
+                        "pode descer ou pedalar tranquilo — mesmo se o solo estiver bom. "
+                        "Explique o motivo do veredicto em linguagem natural")
+    elif sev_exibido == 1:
+        recomendacao = "dá pra pedalar com atenção; cite o alerta principal (o motivo do veredicto)"
+    else:
+        recomendacao = "pode recomendar pedalar"
     trail_name       = r.get("trail_name", "trilha")
     bioma            = r.get("bioma", "")
     fds              = r.get("fds", {})
@@ -3683,16 +3822,15 @@ PASSADO — ontem e hoje (desde ontem 00h até agora):
 - Umidade retida no solo agora (após dossel + tempo): {efetivo}mm
 - Última chuva: {ult_h_str}
 - Meia-vida de secagem deste solo: {meia_vida}h
-- Solo descansado (abaixo do limiar de grip): {"SIM" if descansado else "NÃO — solo saturado"}
 
 AGORA:
-- Aderência atual: {aderencia_status}
-- Veredicto 12h: {veredicto_12h or veredicto_texto}
+- Aderência atual: {aderencia_status} — o solo está {solo_desc}
+- VEREDICTO MOSTRADO NO APP: {vered_exibido}
+- Motivo do veredicto (dados internos, traduza; nunca copie os termos): {vered_motivo or "—"}
 - Pico de chuva previsto (máx. janela 3h nas próximas 48h): {pico_3h}mm
 
 FUTURO:
 - Aderência esperada em {af_label}: {af_status}
-- Veredicto 24h: {veredicto_texto}
 - Dia 1: {_fds_str(fds.get("d1", {}))}
 - Dia 2: {_fds_str(fds.get("d2", {}))}
 - Dia 3: {_fds_str(fds.get("d3", {}))}
@@ -3710,7 +3848,8 @@ pra pedalar — NÃO como um relatório técnico. Evite jargão de hidrologia/so
 - Pode e deve citar os números de chuva (mm) e tempo (horas/dias) — eles ajudam o
   rider a entender a situação. Só o vocabulário técnico deve ser evitado.
 
-Estilo obrigatório — escreva como o exemplo abaixo, direto e com os números:
+Estilo obrigatório — escreva como o exemplo abaixo (de um dia com DROP LIBERADO; copie o
+estilo, não a recomendação), direto e com os números:
 "Choveu 31.4mm entre ontem e hoje, mas a maior parte já escoou — no solo mesmo ainda tem
 uns 6.3mm de umidade, e a última chuva foi há 9h. Esse solo seca rápido. Tá com boa
 aderência — pode ir sem medo."
@@ -3719,7 +3858,11 @@ Regras:
 - Frase 1: chuva bruta de ontem e hoje + contraste com o que realmente ficou no solo
   (acumulo_ef, sem chamar de "acúmulo efetivo") + tempo desde última chuva
 - Frase 2: como esse solo/mata se comporta (seca rápido ou demora), em linguagem natural
-- Frase 3: estado atual da aderência + recomendação direta coerente com o veredicto
+- Frase 3: estado atual da aderência + recomendação direta. Com o veredicto
+  "{vered_exibido}": {recomendacao}
+- Descreva o solo SÓ pela "Aderência atual". Com SECO ou GRIP PERFEITO, NUNCA escreva
+  "saturado", "encharcado", "lama" ou "barro". Com BAIXA ADERÊNCIA, NUNCA diga que o
+  grip/aderência está bom
 - Se pico previsto >= 3mm: adicione frase curta alertando que chuva está chegando
 - Se mencionar prazo para a trilha secar/melhorar (ex: "em X dias", "no Yº dia"), use
   EXATAMENTE o "Prazo até boa aderência" informado acima — NUNCA infira um prazo
@@ -3730,6 +3873,45 @@ Regras:
 
 
 def _gerar_narrativa_claude(r: dict) -> tuple:
+    """Narrativa da LLM, conferida contra os dados. Se contradizer a aderência ou o
+    veredicto exibido (ou usar jargão), troca pelo texto local, que é coerente por
+    construção. Melhor um texto simples e certo do que um bonito e errado."""
+    texto, cor, bg = _narrativa_providers(r)
+    motivo = _narrativa_contradiz(texto, r)
+    if motivo:
+        print(f"  [Narrativa] {r.get('trail_name', '?')}: descartada ({motivo}) — usando texto local")
+        _log_api("narrativa", "coerencia", sucesso=0, falhas=1)
+        return _resumo_secagem_local(r)
+    return texto, cor, bg
+
+
+def finalizar_narrativa(dados: dict) -> dict:
+    """Gera o texto_dinamico com o veredicto e a aderência FINAIS (depois dos overrides
+    de chuva futura, vento futuro e relato de rider). Chamar logo antes de gravar."""
+    ctx = dict(dados.pop("_narrativa_ctx", None) or {})
+    ctx.update({
+        "aderencia":        dados.get("aderencia") or {},
+        "aderencia_futura": dados.get("aderencia_futura"),
+        "veredicto":        dados.get("veredicto") or {},
+        "veredicto_12h":    dados.get("veredicto_12h") or {},
+        "fds":              dados.get("fds") or {},
+    })
+    ctx.setdefault("trail_name", dados.get("name", "trilha"))
+    narrativa, cor_n, bg_n = _gerar_narrativa_claude(ctx)
+    # Checagem por palavra-chave, não por frase exata: a LLM parafraseia a recomendação
+    # (ex: "avalie as condições no local antes de pedalar") e um match de substring
+    # exata deixava passar variações, duplicando o sufixo no final do texto.
+    _SUFIXO = " — avalie as condições antes de pedalar"
+    if narrativa and "pedalar" not in narrativa.lower():
+        narrativa = narrativa.rstrip().rstrip(".") + _SUFIXO
+    dados.setdefault("veredicto", {})["texto_dinamico"] = narrativa
+    dados["resumo_secagem_frase"] = narrativa
+    dados["resumo_secagem_cor"]   = cor_n
+    dados["resumo_secagem_bg"]    = bg_n
+    return dados
+
+
+def _narrativa_providers(r: dict) -> tuple:
     prompt = _build_narrativa_prompt(r)
 
     def _fallback():
@@ -4157,6 +4339,8 @@ def main() -> None:
                 dados = _aplicar_override_chuva_futura(dados)
                 dados = _aplicar_override_vento_futuro(dados)
                 dados = ajustar_por_observacoes(dados, trail)
+                # Por último: o texto precisa ver o veredicto e a aderência finais.
+                dados = finalizar_narrativa(dados)
                 resultados.append(dados)
                 trilha_id = gravar_supabase(trail["name"], dados)
                 dados["trilha_id"] = trilha_id
