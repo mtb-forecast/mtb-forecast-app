@@ -20,8 +20,9 @@ Histórico de chuva divergia da realidade. Causa raiz tripla, confirmada em log 
 - **O `day_summary` de HOJE inclui a previsão do resto do dia (25/12/2026)**. O One Call devolve o
   dia inteiro, e as horas que ainda não passaram vêm da previsão. `chuva_prevista_resto_de_hoje()`
   desconta a chuva prevista do agora até 24h, pelo One Call ou, sem ele, pelo Open-Meteo, antes do
-  detector de lag, do `chuva_bruta_mm` e do `chuva-timing`. Ontem é dia fechado e não muda. O
-  WeatherAPI (`hoje_fonte="weatherapi"`) fica como veio. Caso: Reserva Natural Park, 25/12 às 15h50,
+  detector de lag, do `chuva_bruta_mm` e do `chuva-timing`. Ontem é dia fechado e não muda. Vale
+  também para o WeatherAPI (fallback com o OWM em 429), que faz o mesmo. Na Reserva, às 16h20 de
+  25/12, ele deu "hoje=1.2mm" com os 4 modelos em zero, e isso virou "última chuva há 8.2h". Caso: Reserva Natural Park, 25/12 às 15h50,
   com céu limpo. O OWM deu "hoje=6.2mm" por causa da chuva prevista para 17h–22h. O efeito foi lag
   falso, solo úmido e o texto "choveu 6.3mm". Provavelmente parte dos "lags" de 11/06 e 24/12 era isso.
 - **"Última chuva" só a partir de 0.2 mm/h** (`_CHUVA_MIN_ULTIMA_MM`, resolução de pluviômetro).

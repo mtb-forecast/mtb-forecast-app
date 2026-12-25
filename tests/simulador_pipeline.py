@@ -187,7 +187,8 @@ def _montar_caches(c: Cenario, agora: datetime) -> None:
             resto_previsto += mm * sobra / 3600
     hoje = round(soma_hoje + resto_previsto, 2) if c.ow_hoje is None else c.ow_hoje
     ontem = soma_ontem if c.ow_ontem is None else c.ow_ontem
-    mf._CACHE_OW_DAY_SUMMARY[lk] = {"chuva_ow_mm": round(hoje + ontem, 1), "hoje": hoje, "ontem": ontem}
+    mf._CACHE_OW_DAY_SUMMARY[lk] = {"chuva_ow_mm": round(hoje + ontem, 1), "hoje": hoje, "ontem": ontem,
+                                    "hoje_fonte": "weatherapi" if c.owm_fora else "owm"}
 
     # Previsão OM (forecast_days=4: hoje 00h → +96h). Horas passadas de hoje = histórico.
     om_times, om_p, om_w, om_g, om_pop, om_t, om_cl, om_h, om_wc = ([] for _ in range(9))
