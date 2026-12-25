@@ -1,6 +1,6 @@
 name: Verificar APIs
 
-# A cada 6h (00h, 06h, 12h e 18h BRT), disparado só pelo cron-job.org via workflow_dispatch.
+# Uma vez por dia, às 06h BRT, disparado só pelo cron-job.org via workflow_dispatch (até 25/12/2026 era a cada 6h).
 # O schedule nativo do GitHub foi removido em 25/12/2026: atrasava ou descartava os ticks (o das
 # 06h de 24/12 rodou às 12:59; o das 00h de 25/12 não apareceu). Mudou o horário? Ajuste no
 # cron-job.org.
