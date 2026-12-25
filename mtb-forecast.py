@@ -486,6 +486,45 @@ def _fetch_windy_forecast(trail: dict) -> dict | None:
 # One Call API 3.0 — V5.23
 # ---------------------------------------------------------------------------
 
+# Cota do OpenWeather (25/12/2026). HTTP 429 = cota diária esgotada: repetir não adianta e
+# cada repetição custava ~3s. Em 24–25/12 as rodadas com cota esgotada levaram ~15 min
+# (normal ~5): 144 consultas × 3 tentativas + esperas. Agora o 429 não é repetido e desliga o
+# OWM no resto da execução; as reservas (Open-Meteo na previsão, WeatherAPI na chuva diária)
+# assumem direto. Mesma regra do Hourly (mtb-forecast-only.py).
+_OWM_COTA_ESGOTADA = False
+
+
+def _owm_get(url: str, rotulo: str, _sleep=None) -> tuple[dict | None, int]:
+    """GET no OpenWeather. Devolve (json ou None, requisições feitas).
+
+    429 → sem nova tentativa e liga _OWM_COTA_ESGOTADA (as chamadas seguintes nem saem).
+    Outros 4xx → sem nova tentativa. Timeout, rede e 5xx → até 3 tentativas.
+    """
+    global _OWM_COTA_ESGOTADA
+    if _OWM_COTA_ESGOTADA:
+        return None, 0
+    for tentativa in range(1, 4):
+        try:
+            with urllib.request.urlopen(url, timeout=20) as r:
+                return json.loads(r.read().decode("utf-8")), tentativa
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                _OWM_COTA_ESGOTADA = True
+                print(f"  [OWM] HTTP 429 em {rotulo} — cota esgotada; sem OWM no resto da execução "
+                      "(previsão via Open-Meteo, chuva diária via WeatherAPI)")
+                return None, tentativa
+            if 400 <= exc.code < 500:
+                print(f"  [OWM] HTTP {exc.code} em {rotulo} — sem nova tentativa")
+                return None, tentativa
+            erro = exc
+        except Exception as exc:  # timeout, rede, JSON truncado
+            erro = exc
+        if tentativa < 3:
+            (_sleep or time.sleep)(2 ** (tentativa - 1))
+    print(f"  [OWM] {rotulo}: falhou após 3 tentativas ({erro})")
+    return None, 3
+
+
 def fetch_onecall(trail: dict) -> dict | None:
     lk = trail.get("local_key")
     if lk and lk in _CACHE_OW_ONECALL:
@@ -498,20 +537,11 @@ def fetch_onecall(trail: dict) -> dict | None:
         f"&appid={OPENWEATHER_KEY}&units=metric&lang=pt_br"
         "&exclude=minutely,daily,alerts"
     )
-    resultado = None
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(url, timeout=20) as r:
-                resultado = json.loads(r.read().decode("utf-8"))
-            break
-        except (urllib.error.URLError, OSError):
-            if attempt == 2:
-                resultado = None
-            else:
-                time.sleep(2 ** attempt)
-    _log_api("openweathermap", "onecall",
-             sucesso=1 if resultado is not None else 0,
-             falhas=0 if resultado is not None else 1)
+    resultado, tentativas = _owm_get(url, f"onecall {trail.get('name', '')}")
+    if tentativas:
+        _log_api("openweathermap", "onecall", chamadas=tentativas,
+                 sucesso=1 if resultado is not None else 0,
+                 falhas=0 if resultado is not None else 1)
     if lk and resultado is not None:
         _CACHE_OW_ONECALL[lk] = resultado
     return resultado
@@ -888,6 +918,7 @@ def fetch_ow_day_summary(trail: dict) -> dict:
     ow_falhou: set[str] = set()
     _ow_day_ok = 0
     _ow_day_fail = 0
+    _ow_day_req = 0   # requisições reais (com tentativas), para o api_usage_log
 
     for delta in range(2):          # 0 = hoje, 1 = ontem
         dia = (agora - timedelta(days=delta)).strftime("%Y-%m-%d")
@@ -899,25 +930,24 @@ def fetch_ow_day_summary(trail: dict) -> dict:
             f"?lat={trail['lat']}&lon={trail['lon']}&date={dia}"
             f"&appid={OPENWEATHER_KEY}&units=metric"
         )
-        for attempt in range(3):
+        data, tentativas = _owm_get(url, f"day_summary {dia} {trail['name']}")
+        _ow_day_req += tentativas
+        if data is not None:
             try:
-                with urllib.request.urlopen(url, timeout=20) as r:
-                    data = json.loads(r.read())
                 totais[dia] = float(data.get("precipitation", {}).get("total", 0.0) or 0.0)
                 _ow_day_ok += 1
-                break
-            except Exception as exc:
-                if attempt == 2:
-                    totais[dia] = 0.0
-                    ow_falhou.add(dia)
-                    _ow_day_fail += 1
-                    print(f"  [OW day_summary] Falha {dia} para {trail['name']}: {exc}")
-                else:
-                    time.sleep(2 ** attempt)
+                continue
+            except (AttributeError, TypeError, ValueError) as exc:
+                print(f"  [OW day_summary] Resposta inválida {dia} para {trail['name']}: {exc}")
+        totais[dia] = 0.0
+        ow_falhou.add(dia)
+        if tentativas:
+            _ow_day_fail += 1
 
-    _log_api("openweathermap", "day_summary",
-             chamadas=_ow_day_ok + _ow_day_fail,
-             sucesso=_ow_day_ok, falhas=_ow_day_fail)
+    if _ow_day_req:
+        _log_api("openweathermap", "day_summary",
+                 chamadas=_ow_day_req,
+                 sucesso=_ow_day_ok, falhas=_ow_day_fail)
 
     for dia in ow_falhou:
         totais[dia] = _fetch_weatherapi_precip_dia(trail, dia)
