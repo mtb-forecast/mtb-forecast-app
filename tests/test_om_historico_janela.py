@@ -163,8 +163,9 @@ class TestJanelaComRespostasReais(unittest.TestCase):
         # Janela antiga: nenhuma hora do nowcast existia no histórico → overlay sem efeito.
         antigo_sem_nc, _ = _rodar(_hourly("antigo", PINDA))
         self.assertEqual(antigo["chuva_solo_48h_mm"], antigo_sem_nc["chuva_solo_48h_mm"])
-        # Janela nova: 5 horas sobem para o valor do ICON (take-max), +16.1 mm.
-        self.assertEqual(round(novo["chuva_solo_48h_mm"] - sem_nc["chuva_solo_48h_mm"], 1), 16.1)
+        # Janela nova: das 14h às 17h os dois modelos veem chuva e vale o maior (+14.9 mm).
+        # 18h: ICON 1.2mm e OM 0.0 discordam, a hora não conta (regra de concordância, 25/12).
+        self.assertEqual(round(novo["chuva_solo_48h_mm"] - sem_nc["chuva_solo_48h_mm"], 1), 14.9)
         # Invariante 13: o array do cache não é alterado pelo overlay.
         self.assertEqual(cache, _hourly("novo", PINDA)[1])
 
