@@ -48,6 +48,9 @@ export async function middleware(req: NextRequest) {
   return supabaseResponse
 }
 
+// Imagens e fontes de public/ ficam fora do middleware: sem isso, quem não
+// está logado recebia redirect para /login ao pedir /bg-trail.jpg, e uma
+// imagem de public/ numa página pública (landing, /t/[id]) não carregava.
 export const config = {
-  matcher: ['/((?!api|_next/static|_next/image|favicon\\.ico|manifest\\.json|sw\\.js|icons).*)'],
+  matcher: ['/((?!api|_next/static|_next/image|favicon\\.ico|manifest\\.json|sw\\.js|icons|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf)$).*)'],
 }
