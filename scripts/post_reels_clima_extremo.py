@@ -155,7 +155,9 @@ def _prompt_via_deepseek(texto: str) -> str | None:
     if not DEEPSEEK_KEY:
         return None
     payload = {
-        "model": "deepseek-chat",
+        # deepseek-flash raciocina por padrão; disabled = modo do antigo deepseek-chat
+        "model": "deepseek-flash",
+        "thinking": {"type": "disabled"},
         "messages": [{
             "role": "user",
             "content": (
