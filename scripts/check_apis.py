@@ -36,6 +36,12 @@ RAIZ = Path(__file__).resolve().parent.parent
 LAT, LON = -23.5505, -46.6333
 
 ALERTA_COTA_PCT = 80
+# Resend: em 25/12/2026 o envio parou com HTTP 429 "daily_quota_exceeded" depois de 200 e-mails
+# no dia (5 rodadas do report com ~39 cada); 34 usuários ficaram sem o report e o e-mail de
+# status foi descartado. O limite observado foi 200. Não se sabe se o dia zera às 00h UTC ou se
+# é janela móvel: contamos as últimas 24h e cada destinatário (to + cc + bcc) como um envio.
+RESEND_LIMITE_DIA = int(os.getenv("RESEND_LIMITE_DIA") or 200)
+RESEND_MAX_PAGINAS = 10
 
 _SEGREDOS = (
     "OPENWEATHER_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY", "GEMINI_API_KEY",
@@ -499,6 +505,60 @@ def check_resend():
         add("Resend (email)", "🔴", sc, ms, _falha_generica(sc, err), False, n)
 
 
+def _resend_data(e) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(e.get("created_at", "")).replace(" ", "T"))
+    except ValueError:
+        return None
+
+
+def resultado_consumo_resend(emails, agora, limite, ms=0, completo=True):
+    """emails: itens da lista do Resend (mais novo primeiro). Conta as últimas 24h."""
+    nome = "Consumo Resend (últimas 24h)"
+    corte = agora - timedelta(hours=24)
+    janela = [e for e in emails if (d := _resend_data(e)) and d >= corte]
+    envios = sum(max(1, len(e.get("to") or []) + len(e.get("cc") or []) + len(e.get("bcc") or []))
+                 for e in janela)
+    falhas = sum(1 for e in janela if e.get("last_event") in ("failed", "bounced"))
+    pct = round(100 * envios / limite) if limite else 0
+    detalhe = f"**{envios}{'' if completo else '+'}/{limite}** ({pct}%)"
+    if falhas:
+        detalhe += f" · {falhas} com falha"
+    if pct >= 100:
+        add(nome, "🔴", 200, ms, f"{detalhe} — limite diário atingido, e-mails estão sendo descartados", False)
+    elif pct >= ALERTA_COTA_PCT:
+        add(nome, "🟡", 200, ms, f"{detalhe} — acima de {ALERTA_COTA_PCT}% do limite", True)
+        avisos.append(f"Resend em {pct}% do limite diário ({envios}/{limite})")
+    else:
+        add(nome, "🟢", 200, ms, detalhe, True)
+
+
+def check_consumo_resend():
+    nome = "Consumo Resend (últimas 24h)"
+    chave = os.getenv("RESEND_API_KEY", "")
+    if not chave:
+        add(nome, "⚠️", "—", 0, "RESEND_API_KEY ausente nos secrets", False)
+        return
+    agora = datetime.now(timezone.utc)
+    corte = agora - timedelta(hours=24)
+    emails, cursor, ms_total, completo = [], None, 0, False
+    for _ in range(RESEND_MAX_PAGINAS):
+        url = "https://api.resend.com/emails?limit=100" + (f"&after={cursor}" if cursor else "")
+        sc, body, ms, err, n = req(url, headers={"Authorization": f"Bearer {chave}"})
+        ms_total += ms
+        if sc != 200 or not isinstance(body, dict):
+            add(nome, "🔴", sc, ms_total, f"falha ao listar e-mails: {_falha_generica(sc, err)}", False, n)
+            return
+        pagina = body.get("data") or []
+        emails.extend(pagina)
+        mais_velho = _resend_data(pagina[-1]) if pagina else None
+        if not pagina or not body.get("has_more") or (mais_velho and mais_velho < corte):
+            completo = True
+            break
+        cursor = pagina[-1].get("id")
+    resultado_consumo_resend(emails, agora, RESEND_LIMITE_DIA, ms_total, completo)
+
+
 def check_windy():
     chave = os.getenv("WINDY_API_KEY", "")
     if not chave:
@@ -743,6 +803,7 @@ def main() -> int:
     check_gemini(em_uso.get("gemini", {}))
     check_groq(em_uso.get("groq", {}))
     check_resend()
+    check_consumo_resend()
     check_windy()
     check_pollinations()
     check_vercel()

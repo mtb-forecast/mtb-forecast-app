@@ -273,3 +273,41 @@ class TestResumoStatus(Base):
         with mock.patch.dict(os.environ, {"GROQ_API_KEY": "gsk_segredo_123456"}):
             ca.add("Groq", "🔴", 401, 10, "falhou com gsk_segredo_123456", False)
             self.assertNotIn("gsk_segredo_123456", ca.resumo_status("x")["mensagem"])
+
+
+class TestConsumoResend(Base):
+    AGORA = ca.datetime(2026, 12, 25, 21, 0, tzinfo=ca.timezone.utc)
+
+    def emails(self, n, horas_atras=1, to=1, evento="delivered"):
+        d = (self.AGORA - ca.timedelta(hours=horas_atras)).strftime("%Y-%m-%d %H:%M:%S.000000+00")
+        return [{"id": f"e{i}", "created_at": d, "to": [f"u{j}@x" for j in range(to)],
+                 "last_event": evento} for i in range(n)]
+
+    def test_fora_da_janela_nao_conta(self):
+        ca.resultado_consumo_resend(self.emails(50) + self.emails(300, horas_atras=30), self.AGORA, 200)
+        r = self.linha("Consumo Resend (últimas 24h)")
+        self.assertEqual(r["emoji"], "🟢")
+        self.assertIn("50/200", r["detail"])
+
+    def test_conta_destinatarios_e_amarela_em_80(self):
+        ca.resultado_consumo_resend(self.emails(80, to=2), self.AGORA, 200)
+        r = self.linha("Consumo Resend (últimas 24h)")
+        self.assertEqual(r["emoji"], "🟡")
+        self.assertIn("160/200", r["detail"])
+        self.assertTrue(ca.avisos)
+
+    def test_limite_atingido_vermelho_com_falhas(self):
+        ca.resultado_consumo_resend(self.emails(199) + self.emails(1, to=2, evento="failed"), self.AGORA, 200)
+        r = self.linha("Consumo Resend (últimas 24h)")
+        self.assertEqual(r["emoji"], "🔴")
+        self.assertIn("1 com falha", r["detail"])
+
+    def test_pagina_ate_sair_da_janela(self):
+        self.AGORA = ca.datetime.now(ca.timezone.utc)  # o check usa o relógio real
+        p1 = {"has_more": True, "data": self.emails(100)}
+        p2 = {"has_more": True, "data": self.emails(100, horas_atras=25)}
+        m = self.fila([(200, p1, 5, None), (200, p2, 5, None)])
+        with mock.patch.dict(os.environ, {"RESEND_API_KEY": "re_x"}):
+            ca.check_consumo_resend()
+        self.assertEqual(m.call_count, 2)
+        self.assertIn("after=e99", m.call_args_list[1].args[0])
