@@ -8,7 +8,7 @@ podem quebrar, em uma grade de trilhas e condições:
   - solo bom sem nenhum fator de risco sai DROP LIBERADO (o modelo não é alarmista à toa);
   - os overrides pós-modelo só pioram, nunca aliviam.
 
-Calibração: tests/fixtures/calibracao_veredicto_25dez2026.json (Supabase, 25/12/2026).
+Calibração: tests/fixtures/calibracao_modelo_25dez2026.json (Supabase, 25/12/2026).
 Rodar:  python -m unittest discover -s tests -v
 """
 
@@ -29,7 +29,7 @@ _spec = importlib.util.spec_from_file_location("mtb_forecast", RAIZ / "mtb-forec
 mf = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mf)
 
-CAL = json.loads((RAIZ / "tests" / "fixtures" / "calibracao_veredicto_25dez2026.json").read_text("utf-8"))
+CAL = json.loads((RAIZ / "tests" / "fixtures" / "calibracao_modelo_25dez2026.json").read_text("utf-8"))
 
 ADER_SEV = {"SECO": 0, "GRIP PERFEITO": 1, "BOA ADERÊNCIA - ÚMIDO": 2, "BAIXA ADERÊNCIA": 3}
 NEUTRO = {"mult": 1.0, "fase": "ENSO Neutro", "fase_raw": "neutro"}

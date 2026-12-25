@@ -1,0 +1,2450 @@
+{
+ "_origem": "Supabase produção, 25/12/2026: tabelas de calibração do modelo (linhas ativas). configuracoes_sistema só com os parâmetros numéricos do modelo (sem segredos).",
+ "aderencia_descricoes": [
+  {
+   "status": "SECO",
+   "solo_type": "terra",
+   "texto": "Solo seco. Boa aderência para DH e Enduro."
+  },
+  {
+   "status": "SECO",
+   "solo_type": "misto",
+   "texto": "Solo seco. Boa aderência para DH e Enduro."
+  },
+  {
+   "status": "SECO",
+   "solo_type": "misto_mg",
+   "texto": "Solo seco. Mistura de terra e minério oferece boa aderência."
+  },
+  {
+   "status": "SECO",
+   "solo_type": "preto",
+   "texto": "Solo seco. Terra preta oferece boa aderência."
+  },
+  {
+   "status": "SECO",
+   "solo_type": "pedra",
+   "texto": "Solo seco. Boa aderência sobre rocha."
+  },
+  {
+   "status": "SECO",
+   "solo_type": "ferro",
+   "texto": "Solo ferruginoso seco. Aderência excelente — grip firme sobre o minério."
+  },
+  {
+   "status": "GRIP PERFEITO",
+   "solo_type": "terra",
+   "texto": "Solo levemente úmido. Alta aderência — grip perfeito para DH e Enduro."
+  },
+  {
+   "status": "GRIP PERFEITO",
+   "solo_type": "misto",
+   "texto": "Solo levemente úmido. Grip excelente nos trechos de terra e pedra."
+  },
+  {
+   "status": "GRIP PERFEITO",
+   "solo_type": "misto_mg",
+   "texto": "Solo levemente úmido. Minério úmido melhora o grip — condição favorável."
+  },
+  {
+   "status": "GRIP PERFEITO",
+   "solo_type": "preto",
+   "texto": "Terra preta levemente úmida. Grip perfeito — condição ideal."
+  },
+  {
+   "status": "GRIP PERFEITO",
+   "solo_type": "pedra",
+   "texto": "Rocha levemente úmida. Alta aderência — grip perfeito."
+  },
+  {
+   "status": "GRIP PERFEITO",
+   "solo_type": "ferro",
+   "texto": "Solo ferruginoso levemente úmido. Grip excelente — minério úmido oferece boa tração."
+  },
+  {
+   "status": "BOA ADERÊNCIA",
+   "solo_type": "terra",
+   "texto": "Solo úmido. Perda parcial de tração. Freios exigem antecipação."
+  },
+  {
+   "status": "BOA ADERÊNCIA",
+   "solo_type": "misto",
+   "texto": "Solo úmido. Trechos de terra com perda de tração."
+  },
+  {
+   "status": "BOA ADERÊNCIA",
+   "solo_type": "misto_mg",
+   "texto": "Solo úmido. Trechos de terra com perda de tração — minério retém menos água mas atenção na lama."
+  },
+  {
+   "status": "BOA ADERÊNCIA",
+   "solo_type": "preto",
+   "texto": "Terra preta úmida. Aderência reduzida, especialmente na frenagem."
+  },
+  {
+   "status": "BOA ADERÊNCIA",
+   "solo_type": "pedra",
+   "texto": "Rocha molhada. Risco de escorregamento em curvas e frenagens."
+  },
+  {
+   "status": "BOA ADERÊNCIA",
+   "solo_type": "ferro",
+   "texto": "Solo ferruginoso úmido. Drena rápido, mas o minério molhado pode ficar traiçoeiro."
+  },
+  {
+   "status": "BAIXA ADERÊNCIA",
+   "solo_type": "terra",
+   "texto": "Solo encharcado. Lama e poças — alto risco em curvas e descidas."
+  },
+  {
+   "status": "BAIXA ADERÊNCIA",
+   "solo_type": "misto",
+   "texto": "Trechos encharcados com lama. Atenção máxima nas seções de terra."
+  },
+  {
+   "status": "BAIXA ADERÊNCIA",
+   "solo_type": "misto_mg",
+   "texto": "Solo encharcado. Terra misturada ao minério forma lama — alto risco em curvas e descidas."
+  },
+  {
+   "status": "BAIXA ADERÊNCIA",
+   "solo_type": "preto",
+   "texto": "Terra preta encharcada. Solo muito liso e instável — alto risco em curvas e frenagens."
+  },
+  {
+   "status": "BAIXA ADERÊNCIA",
+   "solo_type": "pedra",
+   "texto": "Rocha bem molhada. Sem lama, mas com escorregamento elevado e pouca margem de erro."
+  },
+  {
+   "status": "BAIXA ADERÊNCIA",
+   "solo_type": "ferro",
+   "texto": "Solo ferruginoso muito molhado. Minério liso e imprevisível — alto risco em curvas e apoios."
+  },
+  {
+   "status": "BIKEPARK_SATURADO",
+   "solo_type": "default",
+   "texto": "Bike park saturado. Drenagem insuficiente para o volume acumulado — risco de lama, valetas e perda de tração."
+  }
+ ],
+ "biomas": [
+  {
+   "bioma": "Amazônia",
+   "exposicao": "aberta",
+   "altitude_min": null,
+   "sol_penetracao": 0.8,
+   "mes_sazonal_fim": null,
+   "chuva_penetracao": 0.965,
+   "tolerancia_bioma": 1,
+   "vento_penetracao": 0.575,
+   "mes_sazonal_inicio": null,
+   "sol_penetracao_sazonal": null,
+   "chuva_penetracao_sazonal": null,
+   "vento_penetracao_sazonal": null
+  },
+  {
+   "bioma": "Mata Atlântica",
+   "exposicao": "aberta",
+   "altitude_min": null,
+   "sol_penetracao": 0.775,
+   "mes_sazonal_fim": null,
+   "chuva_penetracao": 0.965,
+   "tolerancia_bioma": 0.9,
+   "vento_penetracao": 0.6,
+   "mes_sazonal_inicio": null,
+   "sol_penetracao_sazonal": null,
+   "chuva_penetracao_sazonal": null,
+   "vento_penetracao_sazonal": null
+  },
+  {
+   "bioma": "Cerrado",
+   "exposicao": "aberta",
+   "altitude_min": null,
+   "sol_penetracao": 0.925,
+   "mes_sazonal_fim": 9,
+   "chuva_penetracao": 0.99,
+   "tolerancia_bioma": 1,
+   "vento_penetracao": 0.85,
+   "mes_sazonal_inicio": 4,
+   "sol_penetracao_sazonal": 0.97,
+   "chuva_penetracao_sazonal": 0.99,
+   "vento_penetracao_sazonal": 0.93
+  },
+  {
+   "bioma": "Caatinga",
+   "exposicao": "aberta",
+   "altitude_min": null,
+   "sol_penetracao": 0.975,
+   "mes_sazonal_fim": 11,
+   "chuva_penetracao": 0.995,
+   "tolerancia_bioma": 1,
+   "vento_penetracao": 0.9,
+   "mes_sazonal_inicio": 6,
+   "sol_penetracao_sazonal": 0.99,
+   "chuva_penetracao_sazonal": 0.997,
+   "vento_penetracao_sazonal": 0.95
+  },
+  {
+   "bioma": "Pantanal",
+   "exposicao": "aberta",
+   "altitude_min": null,
+   "sol_penetracao": 0.9,
+   "mes_sazonal_fim": 9,
+   "chuva_penetracao": 0.99,
+   "tolerancia_bioma": 1,
+   "vento_penetracao": 0.8,
+   "mes_sazonal_inicio": 4,
+   "sol_penetracao_sazonal": 0.96,
+   "chuva_penetracao_sazonal": 0.992,
+   "vento_penetracao_sazonal": 0.92
+  },
+  {
+   "bioma": "Pampa",
+   "exposicao": "aberta",
+   "altitude_min": null,
+   "sol_penetracao": 0.94,
+   "mes_sazonal_fim": 8,
+   "chuva_penetracao": 0.99,
+   "tolerancia_bioma": 1,
+   "vento_penetracao": 0.95,
+   "mes_sazonal_inicio": 3,
+   "sol_penetracao_sazonal": 0.97,
+   "chuva_penetracao_sazonal": 0.992,
+   "vento_penetracao_sazonal": 0.97
+  },
+  {
+   "bioma": "Mata Atlântica",
+   "exposicao": "aberta",
+   "altitude_min": 600,
+   "sol_penetracao": 0.82,
+   "mes_sazonal_fim": null,
+   "chuva_penetracao": 0.975,
+   "tolerancia_bioma": 0.75,
+   "vento_penetracao": 0.85,
+   "mes_sazonal_inicio": null,
+   "sol_penetracao_sazonal": null,
+   "chuva_penetracao_sazonal": null,
+   "vento_penetracao_sazonal": null
+  },
+  {
+   "bioma": "Cerrado",
+   "exposicao": "aberta",
+   "altitude_min": 900,
+   "sol_penetracao": 0.9,
+   "mes_sazonal_fim": 9,
+   "chuva_penetracao": 0.99,
+   "tolerancia_bioma": 1,
+   "vento_penetracao": 0.92,
+   "mes_sazonal_inicio": 4,
+   "sol_penetracao_sazonal": 0.95,
+   "chuva_penetracao_sazonal": 0.99,
+   "vento_penetracao_sazonal": 0.95
+  },
+  {
+   "bioma": "Amazônia",
+   "exposicao": "fechada",
+   "altitude_min": null,
+   "sol_penetracao": 0.02,
+   "mes_sazonal_fim": null,
+   "chuva_penetracao": 0.25,
+   "tolerancia_bioma": 1,
+   "vento_penetracao": 0.1,
+   "mes_sazonal_inicio": null,
+   "sol_penetracao_sazonal": null,
+   "chuva_penetracao_sazonal": null,
+   "vento_penetracao_sazonal": null
+  },
+  {
+   "bioma": "Mata Atlântica",
+   "exposicao": "fechada",
+   "altitude_min": 600,
+   "sol_penetracao": 0.025,
+   "mes_sazonal_fim": null,
+   "chuva_penetracao": 0.5,
+   "tolerancia_bioma": 0.5,
+   "vento_penetracao": 0.1,
+   "mes_sazonal_inicio": null,
+   "sol_penetracao_sazonal": null,
+   "chuva_penetracao_sazonal": null,
+   "vento_penetracao_sazonal": null
+  },
+  {
+   "bioma": "Cerrado",
+   "exposicao": "fechada",
+   "altitude_min": null,
+   "sol_penetracao": 0.175,
+   "mes_sazonal_fim": 9,
+   "chuva_penetracao": 0.6,
+   "tolerancia_bioma": 1,
+   "vento_penetracao": 0.275,
+   "mes_sazonal_inicio": 4,
+   "sol_penetracao_sazonal": 0.45,
+   "chuva_penetracao_sazonal": 0.75,
+   "vento_penetracao_sazonal": 0.55
+  },
+  {
+   "bioma": "Caatinga",
+   "exposicao": "fechada",
+   "altitude_min": null,
+   "sol_penetracao": 0.225,
+   "mes_sazonal_fim": 9,
+   "chuva_penetracao": 0.65,
+   "tolerancia_bioma": 1,
+   "vento_penetracao": 0.325,
+   "mes_sazonal_inicio": 6,
+   "sol_penetracao_sazonal": 0.55,
+   "chuva_penetracao_sazonal": 0.85,
+   "vento_penetracao_sazonal": 0.65
+  },
+  {
+   "bioma": "Pantanal",
+   "exposicao": "fechada",
+   "altitude_min": null,
+   "sol_penetracao": 0.1,
+   "mes_sazonal_fim": 9,
+   "chuva_penetracao": 0.5,
+   "tolerancia_bioma": 1,
+   "vento_penetracao": 0.175,
+   "mes_sazonal_inicio": 4,
+   "sol_penetracao_sazonal": 0.14,
+   "chuva_penetracao_sazonal": 0.38,
+   "vento_penetracao_sazonal": 0.22
+  },
+  {
+   "bioma": "Pampa",
+   "exposicao": "fechada",
+   "altitude_min": null,
+   "sol_penetracao": 0.14,
+   "mes_sazonal_fim": 8,
+   "chuva_penetracao": 0.55,
+   "tolerancia_bioma": 1,
+   "vento_penetracao": 0.225,
+   "mes_sazonal_inicio": 3,
+   "sol_penetracao_sazonal": 0.18,
+   "chuva_penetracao_sazonal": 0.42,
+   "vento_penetracao_sazonal": 0.27
+  },
+  {
+   "bioma": "Cerrado",
+   "exposicao": "fechada",
+   "altitude_min": 900,
+   "sol_penetracao": 0.16,
+   "mes_sazonal_fim": 9,
+   "chuva_penetracao": 0.58,
+   "tolerancia_bioma": 1,
+   "vento_penetracao": 0.26,
+   "mes_sazonal_inicio": 4,
+   "sol_penetracao_sazonal": 0.22,
+   "chuva_penetracao_sazonal": 0.46,
+   "vento_penetracao_sazonal": 0.32
+  },
+  {
+   "bioma": "Mata Atlântica",
+   "exposicao": "fechada",
+   "altitude_min": null,
+   "sol_penetracao": 0.015,
+   "mes_sazonal_fim": null,
+   "chuva_penetracao": 0.55,
+   "tolerancia_bioma": 0.7,
+   "vento_penetracao": 0.125,
+   "mes_sazonal_inicio": null,
+   "sol_penetracao_sazonal": null,
+   "chuva_penetracao_sazonal": null,
+   "vento_penetracao_sazonal": null
+  },
+  {
+   "bioma": "Mata Atlântica",
+   "exposicao": "fechada",
+   "altitude_min": null,
+   "sol_penetracao": 0.015,
+   "mes_sazonal_fim": null,
+   "chuva_penetracao": 0.55,
+   "tolerancia_bioma": 0.7,
+   "vento_penetracao": 0.125,
+   "mes_sazonal_inicio": null,
+   "sol_penetracao_sazonal": null,
+   "chuva_penetracao_sazonal": null,
+   "vento_penetracao_sazonal": null
+  }
+ ],
+ "configuracoes_sistema": [
+  {
+   "chave": "meia_vida_min",
+   "valor": "4"
+  },
+  {
+   "chave": "meia_vida_max",
+   "valor": "72"
+  },
+  {
+   "chave": "aderencia_recovery_mult",
+   "valor": "2.5"
+  },
+  {
+   "chave": "altitude_bonus_min",
+   "valor": "1200"
+  },
+  {
+   "chave": "altitude_bonus",
+   "valor": "0.05"
+  },
+  {
+   "chave": "coef_rain",
+   "valor": "0.6"
+  },
+  {
+   "chave": "coef_pico_descansado",
+   "valor": "0.7"
+  },
+  {
+   "chave": "coef_pico_molhado",
+   "valor": "1.0"
+  },
+  {
+   "chave": "coef_acumulo",
+   "valor": "0.3"
+  },
+  {
+   "chave": "coef_base",
+   "valor": "10.0"
+  },
+  {
+   "chave": "pico_threshold",
+   "valor": "10.0"
+  },
+  {
+   "chave": "bikepark_acumulo_threshold",
+   "valor": "5.0"
+  },
+  {
+   "chave": "bikepark_saturado_threshold",
+   "valor": "10.0"
+  }
+ ],
+ "enso_config": [
+  {
+   "fase": "el_nino_forte",
+   "emoji": "🔥",
+   "oni_max": null,
+   "oni_min": 1.5,
+   "multiplicador": 0.75
+  },
+  {
+   "fase": "el_nino",
+   "emoji": "☀️",
+   "oni_max": 1.5,
+   "oni_min": 0.5,
+   "multiplicador": 0.85
+  },
+  {
+   "fase": "neutro",
+   "emoji": "🌤️",
+   "oni_max": 0.5,
+   "oni_min": -0.5,
+   "multiplicador": 1.0
+  },
+  {
+   "fase": "la_nina",
+   "emoji": "🌧️",
+   "oni_max": -0.5,
+   "oni_min": -1.5,
+   "multiplicador": 1.15
+  },
+  {
+   "fase": "la_nina_forte",
+   "emoji": "⛈️",
+   "oni_max": -1.5,
+   "oni_min": null,
+   "multiplicador": 1.25
+  }
+ ],
+ "enso_regional_mult": [
+  {
+   "fase": "el_nino_forte",
+   "regiao": "SUL",
+   "multiplicador": 0.69
+  },
+  {
+   "fase": "el_nino",
+   "regiao": "SUL",
+   "multiplicador": 0.79
+  },
+  {
+   "fase": "neutro",
+   "regiao": "SUL",
+   "multiplicador": 1.0
+  },
+  {
+   "fase": "la_nina",
+   "regiao": "SUL",
+   "multiplicador": 1.22
+  },
+  {
+   "fase": "la_nina_forte",
+   "regiao": "SUL",
+   "multiplicador": 1.37
+  },
+  {
+   "fase": "el_nino_forte",
+   "regiao": "NORTE",
+   "multiplicador": 1.25
+  },
+  {
+   "fase": "el_nino",
+   "regiao": "NORTE",
+   "multiplicador": 1.18
+  },
+  {
+   "fase": "neutro",
+   "regiao": "NORTE",
+   "multiplicador": 1.0
+  },
+  {
+   "fase": "la_nina",
+   "regiao": "NORTE",
+   "multiplicador": 0.85
+  },
+  {
+   "fase": "la_nina_forte",
+   "regiao": "NORTE",
+   "multiplicador": 0.75
+  },
+  {
+   "fase": "el_nino_forte",
+   "regiao": "NORDESTE",
+   "multiplicador": 1.35
+  },
+  {
+   "fase": "el_nino",
+   "regiao": "NORDESTE",
+   "multiplicador": 1.25
+  },
+  {
+   "fase": "neutro",
+   "regiao": "NORDESTE",
+   "multiplicador": 1.0
+  },
+  {
+   "fase": "la_nina",
+   "regiao": "NORDESTE",
+   "multiplicador": 0.8
+  },
+  {
+   "fase": "la_nina_forte",
+   "regiao": "NORDESTE",
+   "multiplicador": 0.7
+  },
+  {
+   "fase": "el_nino_forte",
+   "regiao": "CENTRO-OESTE",
+   "multiplicador": 1.12
+  },
+  {
+   "fase": "el_nino",
+   "regiao": "CENTRO-OESTE",
+   "multiplicador": 1.08
+  },
+  {
+   "fase": "neutro",
+   "regiao": "CENTRO-OESTE",
+   "multiplicador": 1.0
+  },
+  {
+   "fase": "la_nina",
+   "regiao": "CENTRO-OESTE",
+   "multiplicador": 0.92
+  },
+  {
+   "fase": "la_nina_forte",
+   "regiao": "CENTRO-OESTE",
+   "multiplicador": 0.88
+  },
+  {
+   "fase": "el_nino_forte",
+   "regiao": "SUDESTE",
+   "multiplicador": 0.72
+  },
+  {
+   "fase": "el_nino",
+   "regiao": "SUDESTE",
+   "multiplicador": 0.82
+  },
+  {
+   "fase": "neutro",
+   "regiao": "SUDESTE",
+   "multiplicador": 1.0
+  },
+  {
+   "fase": "la_nina",
+   "regiao": "SUDESTE",
+   "multiplicador": 1.18
+  },
+  {
+   "fase": "la_nina_forte",
+   "regiao": "SUDESTE",
+   "multiplicador": 1.28
+  }
+ ],
+ "inclinacao_config": [
+  {
+   "tipo": "inclinacao",
+   "valor_max": null,
+   "valor_min": 30,
+   "delta_fator": -0.22
+  },
+  {
+   "tipo": "inclinacao",
+   "valor_max": 30,
+   "valor_min": 20,
+   "delta_fator": -0.15
+  },
+  {
+   "tipo": "inclinacao",
+   "valor_max": 20,
+   "valor_min": 10,
+   "delta_fator": -0.08
+  },
+  {
+   "tipo": "desnivel",
+   "valor_max": null,
+   "valor_min": 800,
+   "delta_fator": -0.18
+  },
+  {
+   "tipo": "desnivel",
+   "valor_max": 800,
+   "valor_min": 500,
+   "delta_fator": -0.1
+  },
+  {
+   "tipo": "desnivel",
+   "valor_max": 500,
+   "valor_min": 300,
+   "delta_fator": -0.05
+  }
+ ],
+ "meia_vida_clima_mult": [
+  {
+   "variavel": "temperatura",
+   "exposicao": null,
+   "valor_max": null,
+   "valor_min": 35,
+   "multiplicador": 0.65
+  },
+  {
+   "variavel": "temperatura",
+   "exposicao": null,
+   "valor_max": 35,
+   "valor_min": 30,
+   "multiplicador": 0.75
+  },
+  {
+   "variavel": "temperatura",
+   "exposicao": null,
+   "valor_max": 30,
+   "valor_min": 26,
+   "multiplicador": 0.86
+  },
+  {
+   "variavel": "temperatura",
+   "exposicao": null,
+   "valor_max": 16,
+   "valor_min": null,
+   "multiplicador": 1.12
+  },
+  {
+   "variavel": "vento",
+   "exposicao": null,
+   "valor_max": null,
+   "valor_min": 40,
+   "multiplicador": 0.75
+  },
+  {
+   "variavel": "vento",
+   "exposicao": null,
+   "valor_max": 40,
+   "valor_min": 20,
+   "multiplicador": 0.85
+  },
+  {
+   "variavel": "vento",
+   "exposicao": null,
+   "valor_max": 20,
+   "valor_min": 10.8,
+   "multiplicador": 0.92
+  },
+  {
+   "variavel": "vento",
+   "exposicao": null,
+   "valor_max": 3.6,
+   "valor_min": null,
+   "multiplicador": 1.05
+  },
+  {
+   "variavel": "combo",
+   "exposicao": null,
+   "valor_max": null,
+   "valor_min": null,
+   "multiplicador": 0.8
+  },
+  {
+   "variavel": "nebulosidade",
+   "exposicao": null,
+   "valor_max": 90,
+   "valor_min": 70,
+   "multiplicador": 1.06
+  },
+  {
+   "variavel": "nebulosidade",
+   "exposicao": null,
+   "valor_max": 25,
+   "valor_min": null,
+   "multiplicador": 0.94
+  },
+  {
+   "variavel": "umidade",
+   "exposicao": null,
+   "valor_max": 45,
+   "valor_min": null,
+   "multiplicador": 0.93
+  },
+  {
+   "variavel": "umidade",
+   "exposicao": null,
+   "valor_max": null,
+   "valor_min": 95,
+   "multiplicador": 1.25
+  },
+  {
+   "variavel": "umidade",
+   "exposicao": null,
+   "valor_max": 95,
+   "valor_min": 85,
+   "multiplicador": 1.18
+  },
+  {
+   "variavel": "nebulosidade",
+   "exposicao": null,
+   "valor_max": null,
+   "valor_min": 90,
+   "multiplicador": 1.2
+  },
+  {
+   "variavel": "umidade_nebulosidade_combo",
+   "exposicao": null,
+   "valor_max": null,
+   "valor_min": null,
+   "multiplicador": 1.1
+  }
+ ],
+ "meia_vida_secagem": [
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "aberta",
+   "solo_type": "ferro",
+   "meia_vida_h": 8
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "fechada",
+   "solo_type": "ferro",
+   "meia_vida_h": 14
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "aberta",
+   "solo_type": "pedra",
+   "meia_vida_h": 6
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "fechada",
+   "solo_type": "pedra",
+   "meia_vida_h": 10
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "aberta",
+   "solo_type": "preto",
+   "meia_vida_h": 14
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "fechada",
+   "solo_type": "preto",
+   "meia_vida_h": 24
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "aberta",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 12
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "fechada",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 18
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "aberta",
+   "solo_type": "misto",
+   "meia_vida_h": 18
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "fechada",
+   "solo_type": "misto",
+   "meia_vida_h": 28
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "aberta",
+   "solo_type": "terra",
+   "meia_vida_h": 24
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "fechada",
+   "solo_type": "terra",
+   "meia_vida_h": 36
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "mista",
+   "solo_type": "ferro",
+   "meia_vida_h": 11
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "mista",
+   "solo_type": "pedra",
+   "meia_vida_h": 8
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "mista",
+   "solo_type": "preto",
+   "meia_vida_h": 19
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "mista",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 15
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "mista",
+   "solo_type": "misto",
+   "meia_vida_h": 23
+  },
+  {
+   "regiao": "DEFAULT",
+   "exposicao": "mista",
+   "solo_type": "terra",
+   "meia_vida_h": 30
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "fechada",
+   "solo_type": "terra",
+   "meia_vida_h": 56
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "aberta",
+   "solo_type": "terra",
+   "meia_vida_h": 37
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "mista",
+   "solo_type": "terra",
+   "meia_vida_h": 47
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "fechada",
+   "solo_type": "misto",
+   "meia_vida_h": 43
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "aberta",
+   "solo_type": "misto",
+   "meia_vida_h": 28
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "mista",
+   "solo_type": "misto",
+   "meia_vida_h": 36
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "fechada",
+   "solo_type": "preto",
+   "meia_vida_h": 37
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "aberta",
+   "solo_type": "preto",
+   "meia_vida_h": 22
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "mista",
+   "solo_type": "preto",
+   "meia_vida_h": 29
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "fechada",
+   "solo_type": "ferro",
+   "meia_vida_h": 22
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "aberta",
+   "solo_type": "ferro",
+   "meia_vida_h": 12
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "mista",
+   "solo_type": "ferro",
+   "meia_vida_h": 17
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "fechada",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 28
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "aberta",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 19
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "mista",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 23
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "fechada",
+   "solo_type": "pedra",
+   "meia_vida_h": 16
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "aberta",
+   "solo_type": "pedra",
+   "meia_vida_h": 9
+  },
+  {
+   "regiao": "NORTE",
+   "exposicao": "mista",
+   "solo_type": "pedra",
+   "meia_vida_h": 12
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "fechada",
+   "solo_type": "terra",
+   "meia_vida_h": 23
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "aberta",
+   "solo_type": "terra",
+   "meia_vida_h": 16
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "mista",
+   "solo_type": "terra",
+   "meia_vida_h": 20
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "fechada",
+   "solo_type": "misto",
+   "meia_vida_h": 18
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "aberta",
+   "solo_type": "misto",
+   "meia_vida_h": 12
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "mista",
+   "solo_type": "misto",
+   "meia_vida_h": 15
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "fechada",
+   "solo_type": "preto",
+   "meia_vida_h": 16
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "aberta",
+   "solo_type": "preto",
+   "meia_vida_h": 9
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "mista",
+   "solo_type": "preto",
+   "meia_vida_h": 12
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "fechada",
+   "solo_type": "ferro",
+   "meia_vida_h": 9
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "aberta",
+   "solo_type": "ferro",
+   "meia_vida_h": 5
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "mista",
+   "solo_type": "ferro",
+   "meia_vida_h": 7
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "fechada",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 12
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "aberta",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 8
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "mista",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 10
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "fechada",
+   "solo_type": "pedra",
+   "meia_vida_h": 7
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "aberta",
+   "solo_type": "pedra",
+   "meia_vida_h": 4
+  },
+  {
+   "regiao": "NORDESTE",
+   "exposicao": "mista",
+   "solo_type": "pedra",
+   "meia_vida_h": 5
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "fechada",
+   "solo_type": "terra",
+   "meia_vida_h": 31
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "aberta",
+   "solo_type": "terra",
+   "meia_vida_h": 20
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "mista",
+   "solo_type": "terra",
+   "meia_vida_h": 26
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "fechada",
+   "solo_type": "misto",
+   "meia_vida_h": 24
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "aberta",
+   "solo_type": "misto",
+   "meia_vida_h": 15
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "mista",
+   "solo_type": "misto",
+   "meia_vida_h": 20
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "fechada",
+   "solo_type": "preto",
+   "meia_vida_h": 20
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "aberta",
+   "solo_type": "preto",
+   "meia_vida_h": 12
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "mista",
+   "solo_type": "preto",
+   "meia_vida_h": 16
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "fechada",
+   "solo_type": "ferro",
+   "meia_vida_h": 12
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "aberta",
+   "solo_type": "ferro",
+   "meia_vida_h": 7
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "mista",
+   "solo_type": "ferro",
+   "meia_vida_h": 9
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "fechada",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 15
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "aberta",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 10
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "mista",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 13
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "fechada",
+   "solo_type": "pedra",
+   "meia_vida_h": 9
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "aberta",
+   "solo_type": "pedra",
+   "meia_vida_h": 5
+  },
+  {
+   "regiao": "CENTRO-OESTE",
+   "exposicao": "mista",
+   "solo_type": "pedra",
+   "meia_vida_h": 7
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "fechada",
+   "solo_type": "terra",
+   "meia_vida_h": 36
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "aberta",
+   "solo_type": "terra",
+   "meia_vida_h": 24
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "mista",
+   "solo_type": "terra",
+   "meia_vida_h": 30
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "fechada",
+   "solo_type": "misto",
+   "meia_vida_h": 28
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "aberta",
+   "solo_type": "misto",
+   "meia_vida_h": 18
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "mista",
+   "solo_type": "misto",
+   "meia_vida_h": 23
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "fechada",
+   "solo_type": "preto",
+   "meia_vida_h": 24
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "aberta",
+   "solo_type": "preto",
+   "meia_vida_h": 14
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "mista",
+   "solo_type": "preto",
+   "meia_vida_h": 19
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "fechada",
+   "solo_type": "ferro",
+   "meia_vida_h": 14
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "aberta",
+   "solo_type": "ferro",
+   "meia_vida_h": 8
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "mista",
+   "solo_type": "ferro",
+   "meia_vida_h": 11
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "fechada",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 18
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "aberta",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 12
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "mista",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 15
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "fechada",
+   "solo_type": "pedra",
+   "meia_vida_h": 10
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "aberta",
+   "solo_type": "pedra",
+   "meia_vida_h": 6
+  },
+  {
+   "regiao": "SUDESTE",
+   "exposicao": "mista",
+   "solo_type": "pedra",
+   "meia_vida_h": 8
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "fechada",
+   "solo_type": "terra",
+   "meia_vida_h": 46
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "aberta",
+   "solo_type": "terra",
+   "meia_vida_h": 31
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "mista",
+   "solo_type": "terra",
+   "meia_vida_h": 39
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "fechada",
+   "solo_type": "misto",
+   "meia_vida_h": 36
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "aberta",
+   "solo_type": "misto",
+   "meia_vida_h": 23
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "mista",
+   "solo_type": "misto",
+   "meia_vida_h": 30
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "fechada",
+   "solo_type": "preto",
+   "meia_vida_h": 31
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "aberta",
+   "solo_type": "preto",
+   "meia_vida_h": 18
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "mista",
+   "solo_type": "preto",
+   "meia_vida_h": 25
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "fechada",
+   "solo_type": "ferro",
+   "meia_vida_h": 18
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "aberta",
+   "solo_type": "ferro",
+   "meia_vida_h": 10
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "mista",
+   "solo_type": "ferro",
+   "meia_vida_h": 14
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "fechada",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 23
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "aberta",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 15
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "mista",
+   "solo_type": "misto_mg",
+   "meia_vida_h": 20
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "fechada",
+   "solo_type": "pedra",
+   "meia_vida_h": 13
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "aberta",
+   "solo_type": "pedra",
+   "meia_vida_h": 8
+  },
+  {
+   "regiao": "SUL",
+   "exposicao": "mista",
+   "solo_type": "pedra",
+   "meia_vida_h": 10
+  }
+ ],
+ "solo_type_config": [
+  {
+   "solo_type": "terra",
+   "score_mult": 1.05,
+   "fator_absorcao_base": 0.8
+  },
+  {
+   "solo_type": "preto",
+   "score_mult": 0.95,
+   "fator_absorcao_base": 0.6
+  },
+  {
+   "solo_type": "misto",
+   "score_mult": 1.0,
+   "fator_absorcao_base": 0.55
+  },
+  {
+   "solo_type": "misto_mg",
+   "score_mult": 0.92,
+   "fator_absorcao_base": 0.45
+  },
+  {
+   "solo_type": "pedra",
+   "score_mult": 0.8,
+   "fator_absorcao_base": 0.25
+  },
+  {
+   "solo_type": "ferro",
+   "score_mult": 0.85,
+   "fator_absorcao_base": 0.3
+  }
+ ],
+ "threshold_sazonal": [
+  {
+   "mes": 1,
+   "regiao": "SP",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 2,
+   "regiao": "SP",
+   "threshold_saturado": 6,
+   "threshold_descansado": 2
+  },
+  {
+   "mes": 3,
+   "regiao": "SP",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 4,
+   "regiao": "SP",
+   "threshold_saturado": 10,
+   "threshold_descansado": 5
+  },
+  {
+   "mes": 5,
+   "regiao": "SP",
+   "threshold_saturado": 12,
+   "threshold_descansado": 6
+  },
+  {
+   "mes": 6,
+   "regiao": "SP",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 7,
+   "regiao": "SP",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 8,
+   "regiao": "SP",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 9,
+   "regiao": "SP",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 10,
+   "regiao": "SP",
+   "threshold_saturado": 10,
+   "threshold_descansado": 5
+  },
+  {
+   "mes": 11,
+   "regiao": "SP",
+   "threshold_saturado": 9,
+   "threshold_descansado": 4
+  },
+  {
+   "mes": 12,
+   "regiao": "SP",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 1,
+   "regiao": "MG",
+   "threshold_saturado": 6.5,
+   "threshold_descansado": 2.5
+  },
+  {
+   "mes": 2,
+   "regiao": "MG",
+   "threshold_saturado": 6,
+   "threshold_descansado": 2
+  },
+  {
+   "mes": 3,
+   "regiao": "MG",
+   "threshold_saturado": 6.5,
+   "threshold_descansado": 2.5
+  },
+  {
+   "mes": 4,
+   "regiao": "MG",
+   "threshold_saturado": 9,
+   "threshold_descansado": 4.5
+  },
+  {
+   "mes": 5,
+   "regiao": "MG",
+   "threshold_saturado": 11,
+   "threshold_descansado": 5.5
+  },
+  {
+   "mes": 6,
+   "regiao": "MG",
+   "threshold_saturado": 13.5,
+   "threshold_descansado": 7
+  },
+  {
+   "mes": 7,
+   "regiao": "MG",
+   "threshold_saturado": 13.5,
+   "threshold_descansado": 7
+  },
+  {
+   "mes": 8,
+   "regiao": "MG",
+   "threshold_saturado": 13.5,
+   "threshold_descansado": 7
+  },
+  {
+   "mes": 9,
+   "regiao": "MG",
+   "threshold_saturado": 13.5,
+   "threshold_descansado": 7
+  },
+  {
+   "mes": 10,
+   "regiao": "MG",
+   "threshold_saturado": 9,
+   "threshold_descansado": 4.5
+  },
+  {
+   "mes": 11,
+   "regiao": "MG",
+   "threshold_saturado": 8,
+   "threshold_descansado": 3.5
+  },
+  {
+   "mes": 12,
+   "regiao": "MG",
+   "threshold_saturado": 6.5,
+   "threshold_descansado": 2.5
+  },
+  {
+   "mes": 1,
+   "regiao": "RJ",
+   "threshold_saturado": 6,
+   "threshold_descansado": 2.5
+  },
+  {
+   "mes": 2,
+   "regiao": "RJ",
+   "threshold_saturado": 5.5,
+   "threshold_descansado": 2
+  },
+  {
+   "mes": 3,
+   "regiao": "RJ",
+   "threshold_saturado": 6,
+   "threshold_descansado": 2.5
+  },
+  {
+   "mes": 4,
+   "regiao": "RJ",
+   "threshold_saturado": 9,
+   "threshold_descansado": 4.5
+  },
+  {
+   "mes": 5,
+   "regiao": "RJ",
+   "threshold_saturado": 11,
+   "threshold_descansado": 5.5
+  },
+  {
+   "mes": 6,
+   "regiao": "RJ",
+   "threshold_saturado": 14,
+   "threshold_descansado": 7.5
+  },
+  {
+   "mes": 7,
+   "regiao": "RJ",
+   "threshold_saturado": 14,
+   "threshold_descansado": 7.5
+  },
+  {
+   "mes": 8,
+   "regiao": "RJ",
+   "threshold_saturado": 14,
+   "threshold_descansado": 7.5
+  },
+  {
+   "mes": 9,
+   "regiao": "RJ",
+   "threshold_saturado": 13,
+   "threshold_descansado": 7
+  },
+  {
+   "mes": 10,
+   "regiao": "RJ",
+   "threshold_saturado": 9,
+   "threshold_descansado": 4.5
+  },
+  {
+   "mes": 11,
+   "regiao": "RJ",
+   "threshold_saturado": 8,
+   "threshold_descansado": 3.5
+  },
+  {
+   "mes": 12,
+   "regiao": "RJ",
+   "threshold_saturado": 6,
+   "threshold_descansado": 2.5
+  },
+  {
+   "mes": 1,
+   "regiao": "PR",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 2,
+   "regiao": "PR",
+   "threshold_saturado": 6.5,
+   "threshold_descansado": 2.5
+  },
+  {
+   "mes": 3,
+   "regiao": "PR",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 4,
+   "regiao": "PR",
+   "threshold_saturado": 10,
+   "threshold_descansado": 5
+  },
+  {
+   "mes": 5,
+   "regiao": "PR",
+   "threshold_saturado": 12,
+   "threshold_descansado": 6
+  },
+  {
+   "mes": 6,
+   "regiao": "PR",
+   "threshold_saturado": 14,
+   "threshold_descansado": 7.5
+  },
+  {
+   "mes": 7,
+   "regiao": "PR",
+   "threshold_saturado": 14,
+   "threshold_descansado": 7.5
+  },
+  {
+   "mes": 8,
+   "regiao": "PR",
+   "threshold_saturado": 14,
+   "threshold_descansado": 7.5
+  },
+  {
+   "mes": 9,
+   "regiao": "PR",
+   "threshold_saturado": 13,
+   "threshold_descansado": 7
+  },
+  {
+   "mes": 10,
+   "regiao": "PR",
+   "threshold_saturado": 10,
+   "threshold_descansado": 5
+  },
+  {
+   "mes": 11,
+   "regiao": "PR",
+   "threshold_saturado": 9,
+   "threshold_descansado": 4
+  },
+  {
+   "mes": 12,
+   "regiao": "PR",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 1,
+   "regiao": "SC",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 2,
+   "regiao": "SC",
+   "threshold_saturado": 6.5,
+   "threshold_descansado": 2.5
+  },
+  {
+   "mes": 3,
+   "regiao": "SC",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 4,
+   "regiao": "SC",
+   "threshold_saturado": 10,
+   "threshold_descansado": 5
+  },
+  {
+   "mes": 5,
+   "regiao": "SC",
+   "threshold_saturado": 12,
+   "threshold_descansado": 6
+  },
+  {
+   "mes": 6,
+   "regiao": "SC",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 7,
+   "regiao": "SC",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 8,
+   "regiao": "SC",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 9,
+   "regiao": "SC",
+   "threshold_saturado": 14,
+   "threshold_descansado": 7.5
+  },
+  {
+   "mes": 10,
+   "regiao": "SC",
+   "threshold_saturado": 10,
+   "threshold_descansado": 5
+  },
+  {
+   "mes": 11,
+   "regiao": "SC",
+   "threshold_saturado": 9,
+   "threshold_descansado": 4
+  },
+  {
+   "mes": 12,
+   "regiao": "SC",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 1,
+   "regiao": "RS",
+   "threshold_saturado": 8,
+   "threshold_descansado": 3.5
+  },
+  {
+   "mes": 2,
+   "regiao": "RS",
+   "threshold_saturado": 7.5,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 3,
+   "regiao": "RS",
+   "threshold_saturado": 8,
+   "threshold_descansado": 3.5
+  },
+  {
+   "mes": 4,
+   "regiao": "RS",
+   "threshold_saturado": 11,
+   "threshold_descansado": 5.5
+  },
+  {
+   "mes": 5,
+   "regiao": "RS",
+   "threshold_saturado": 13,
+   "threshold_descansado": 7
+  },
+  {
+   "mes": 6,
+   "regiao": "RS",
+   "threshold_saturado": 16,
+   "threshold_descansado": 9
+  },
+  {
+   "mes": 7,
+   "regiao": "RS",
+   "threshold_saturado": 16,
+   "threshold_descansado": 9
+  },
+  {
+   "mes": 8,
+   "regiao": "RS",
+   "threshold_saturado": 16,
+   "threshold_descansado": 9
+  },
+  {
+   "mes": 9,
+   "regiao": "RS",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 10,
+   "regiao": "RS",
+   "threshold_saturado": 11,
+   "threshold_descansado": 5.5
+  },
+  {
+   "mes": 11,
+   "regiao": "RS",
+   "threshold_saturado": 10,
+   "threshold_descansado": 4.5
+  },
+  {
+   "mes": 12,
+   "regiao": "RS",
+   "threshold_saturado": 8,
+   "threshold_descansado": 3.5
+  },
+  {
+   "mes": 1,
+   "regiao": "DEFAULT",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 2,
+   "regiao": "DEFAULT",
+   "threshold_saturado": 6,
+   "threshold_descansado": 2
+  },
+  {
+   "mes": 3,
+   "regiao": "DEFAULT",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 4,
+   "regiao": "DEFAULT",
+   "threshold_saturado": 10,
+   "threshold_descansado": 5
+  },
+  {
+   "mes": 5,
+   "regiao": "DEFAULT",
+   "threshold_saturado": 12,
+   "threshold_descansado": 6
+  },
+  {
+   "mes": 6,
+   "regiao": "DEFAULT",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 7,
+   "regiao": "DEFAULT",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 8,
+   "regiao": "DEFAULT",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 9,
+   "regiao": "DEFAULT",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 10,
+   "regiao": "DEFAULT",
+   "threshold_saturado": 10,
+   "threshold_descansado": 5
+  },
+  {
+   "mes": 11,
+   "regiao": "DEFAULT",
+   "threshold_saturado": 9,
+   "threshold_descansado": 4
+  },
+  {
+   "mes": 12,
+   "regiao": "DEFAULT",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 1,
+   "regiao": "SUDESTE",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 2,
+   "regiao": "SUDESTE",
+   "threshold_saturado": 6,
+   "threshold_descansado": 2
+  },
+  {
+   "mes": 3,
+   "regiao": "SUDESTE",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 4,
+   "regiao": "SUDESTE",
+   "threshold_saturado": 10,
+   "threshold_descansado": 5
+  },
+  {
+   "mes": 5,
+   "regiao": "SUDESTE",
+   "threshold_saturado": 12,
+   "threshold_descansado": 6
+  },
+  {
+   "mes": 6,
+   "regiao": "SUDESTE",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 7,
+   "regiao": "SUDESTE",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 8,
+   "regiao": "SUDESTE",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 9,
+   "regiao": "SUDESTE",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8
+  },
+  {
+   "mes": 10,
+   "regiao": "SUDESTE",
+   "threshold_saturado": 10,
+   "threshold_descansado": 5
+  },
+  {
+   "mes": 11,
+   "regiao": "SUDESTE",
+   "threshold_saturado": 9,
+   "threshold_descansado": 4
+  },
+  {
+   "mes": 12,
+   "regiao": "SUDESTE",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 1,
+   "regiao": "SUL",
+   "threshold_saturado": 7.5,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 2,
+   "regiao": "SUL",
+   "threshold_saturado": 7,
+   "threshold_descansado": 2.5
+  },
+  {
+   "mes": 3,
+   "regiao": "SUL",
+   "threshold_saturado": 7.5,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 4,
+   "regiao": "SUL",
+   "threshold_saturado": 10.5,
+   "threshold_descansado": 5
+  },
+  {
+   "mes": 5,
+   "regiao": "SUL",
+   "threshold_saturado": 12.5,
+   "threshold_descansado": 6.5
+  },
+  {
+   "mes": 6,
+   "regiao": "SUL",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8.5
+  },
+  {
+   "mes": 7,
+   "regiao": "SUL",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8.5
+  },
+  {
+   "mes": 8,
+   "regiao": "SUL",
+   "threshold_saturado": 15,
+   "threshold_descansado": 8.5
+  },
+  {
+   "mes": 9,
+   "regiao": "SUL",
+   "threshold_saturado": 14,
+   "threshold_descansado": 7.5
+  },
+  {
+   "mes": 10,
+   "regiao": "SUL",
+   "threshold_saturado": 10.5,
+   "threshold_descansado": 5
+  },
+  {
+   "mes": 11,
+   "regiao": "SUL",
+   "threshold_saturado": 9.5,
+   "threshold_descansado": 4
+  },
+  {
+   "mes": 12,
+   "regiao": "SUL",
+   "threshold_saturado": 7.5,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 1,
+   "regiao": "NORTE",
+   "threshold_saturado": 5,
+   "threshold_descansado": 2
+  },
+  {
+   "mes": 2,
+   "regiao": "NORTE",
+   "threshold_saturado": 4.5,
+   "threshold_descansado": 1.5
+  },
+  {
+   "mes": 3,
+   "regiao": "NORTE",
+   "threshold_saturado": 5,
+   "threshold_descansado": 2
+  },
+  {
+   "mes": 4,
+   "regiao": "NORTE",
+   "threshold_saturado": 7.5,
+   "threshold_descansado": 3.5
+  },
+  {
+   "mes": 5,
+   "regiao": "NORTE",
+   "threshold_saturado": 9,
+   "threshold_descansado": 4.5
+  },
+  {
+   "mes": 6,
+   "regiao": "NORTE",
+   "threshold_saturado": 11,
+   "threshold_descansado": 6
+  },
+  {
+   "mes": 7,
+   "regiao": "NORTE",
+   "threshold_saturado": 11,
+   "threshold_descansado": 6
+  },
+  {
+   "mes": 8,
+   "regiao": "NORTE",
+   "threshold_saturado": 11,
+   "threshold_descansado": 6
+  },
+  {
+   "mes": 9,
+   "regiao": "NORTE",
+   "threshold_saturado": 11,
+   "threshold_descansado": 6
+  },
+  {
+   "mes": 10,
+   "regiao": "NORTE",
+   "threshold_saturado": 7.5,
+   "threshold_descansado": 3.5
+  },
+  {
+   "mes": 11,
+   "regiao": "NORTE",
+   "threshold_saturado": 7,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 12,
+   "regiao": "NORTE",
+   "threshold_saturado": 5,
+   "threshold_descansado": 2
+  },
+  {
+   "mes": 1,
+   "regiao": "NORDESTE",
+   "threshold_saturado": 10,
+   "threshold_descansado": 4
+  },
+  {
+   "mes": 2,
+   "regiao": "NORDESTE",
+   "threshold_saturado": 8,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 3,
+   "regiao": "NORDESTE",
+   "threshold_saturado": 10,
+   "threshold_descansado": 4
+  },
+  {
+   "mes": 4,
+   "regiao": "NORDESTE",
+   "threshold_saturado": 14,
+   "threshold_descansado": 7
+  },
+  {
+   "mes": 5,
+   "regiao": "NORDESTE",
+   "threshold_saturado": 17,
+   "threshold_descansado": 8.5
+  },
+  {
+   "mes": 6,
+   "regiao": "NORDESTE",
+   "threshold_saturado": 21,
+   "threshold_descansado": 11
+  },
+  {
+   "mes": 7,
+   "regiao": "NORDESTE",
+   "threshold_saturado": 21,
+   "threshold_descansado": 11
+  },
+  {
+   "mes": 8,
+   "regiao": "NORDESTE",
+   "threshold_saturado": 21,
+   "threshold_descansado": 11
+  },
+  {
+   "mes": 9,
+   "regiao": "NORDESTE",
+   "threshold_saturado": 21,
+   "threshold_descansado": 11
+  },
+  {
+   "mes": 10,
+   "regiao": "NORDESTE",
+   "threshold_saturado": 14,
+   "threshold_descansado": 7
+  },
+  {
+   "mes": 11,
+   "regiao": "NORDESTE",
+   "threshold_saturado": 12.5,
+   "threshold_descansado": 5.5
+  },
+  {
+   "mes": 12,
+   "regiao": "NORDESTE",
+   "threshold_saturado": 10,
+   "threshold_descansado": 4
+  },
+  {
+   "mes": 1,
+   "regiao": "CENTRO-OESTE",
+   "threshold_saturado": 8,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 2,
+   "regiao": "CENTRO-OESTE",
+   "threshold_saturado": 7,
+   "threshold_descansado": 2
+  },
+  {
+   "mes": 3,
+   "regiao": "CENTRO-OESTE",
+   "threshold_saturado": 8,
+   "threshold_descansado": 3
+  },
+  {
+   "mes": 4,
+   "regiao": "CENTRO-OESTE",
+   "threshold_saturado": 11,
+   "threshold_descansado": 5
+  },
+  {
+   "mes": 5,
+   "regiao": "CENTRO-OESTE",
+   "threshold_saturado": 14,
+   "threshold_descansado": 7
+  },
+  {
+   "mes": 6,
+   "regiao": "CENTRO-OESTE",
+   "threshold_saturado": 18,
+   "threshold_descansado": 10
+  },
+  {
+   "mes": 7,
+   "regiao": "CENTRO-OESTE",
+   "threshold_saturado": 18,
+   "threshold_descansado": 10
+  },
+  {
+   "mes": 8,
+   "regiao": "CENTRO-OESTE",
+   "threshold_saturado": 18,
+   "threshold_descansado": 10
+  },
+  {
+   "mes": 9,
+   "regiao": "CENTRO-OESTE",
+   "threshold_saturado": 17,
+   "threshold_descansado": 9.5
+  },
+  {
+   "mes": 10,
+   "regiao": "CENTRO-OESTE",
+   "threshold_saturado": 11,
+   "threshold_descansado": 5.5
+  },
+  {
+   "mes": 11,
+   "regiao": "CENTRO-OESTE",
+   "threshold_saturado": 10,
+   "threshold_descansado": 4.5
+  },
+  {
+   "mes": 12,
+   "regiao": "CENTRO-OESTE",
+   "threshold_saturado": 8,
+   "threshold_descansado": 3
+  }
+ ],
+ "trail_type_config": [
+  {
+   "exposicao": "fechada",
+   "score_mult": 1,
+   "trail_type": "natural",
+   "meia_vida_mult": 1.3
+  },
+  {
+   "exposicao": "mista",
+   "score_mult": 1,
+   "trail_type": "natural",
+   "meia_vida_mult": 1.2
+  },
+  {
+   "exposicao": "aberta",
+   "score_mult": 1,
+   "trail_type": "natural",
+   "meia_vida_mult": 1.1
+  },
+  {
+   "exposicao": "aberta",
+   "score_mult": 0.9,
+   "trail_type": "bikepark",
+   "meia_vida_mult": 0.6
+  },
+  {
+   "exposicao": "mista",
+   "score_mult": 0.9,
+   "trail_type": "bikepark",
+   "meia_vida_mult": 0.8
+  },
+  {
+   "exposicao": "fechada",
+   "score_mult": 0.9,
+   "trail_type": "bikepark",
+   "meia_vida_mult": 1
+  }
+ ],
+ "aderencia_thresholds": [
+  {
+   "status": "SECO",
+   "ef_min": null,
+   "ef_max": 0
+  },
+  {
+   "status": "GRIP PERFEITO",
+   "ef_min": 0,
+   "ef_max": 3
+  },
+  {
+   "status": "BOA ADERÊNCIA - ÚMIDO",
+   "ef_min": 3,
+   "ef_max": 7
+  },
+  {
+   "status": "BAIXA ADERÊNCIA",
+   "ef_min": 7,
+   "ef_max": null
+  }
+ ],
+ "veredicto_pesos": [
+  {
+   "fator": "aderencia_boa",
+   "peso": 2
+  },
+  {
+   "fator": "aderencia_grip",
+   "peso": 1
+  },
+  {
+   "fator": "pico_3h_alto",
+   "peso": 1
+  },
+  {
+   "fator": "rain_alto",
+   "peso": 1
+  },
+  {
+   "fator": "vento_alto",
+   "peso": 1
+  },
+  {
+   "fator": "inclinacao_alta",
+   "peso": 2
+  },
+  {
+   "fator": "inclinacao_media",
+   "peso": 1
+  },
+  {
+   "fator": "vento_estrutural_alto",
+   "peso": 2
+  },
+  {
+   "fator": "vento_estrutural_med",
+   "peso": 1
+  },
+  {
+   "fator": "solo_encharcado",
+   "peso": 1
+  },
+  {
+   "fator": "aderencia_baixa",
+   "peso": 4
+  },
+  {
+   "fator": "rajada_prevista",
+   "peso": 1
+  },
+  {
+   "fator": "aderencia_boa_umido",
+   "peso": 2
+  },
+  {
+   "fator": "bikepark_reduz",
+   "peso": 1
+  },
+  {
+   "fator": "bikepark_saturado",
+   "peso": 2
+  },
+  {
+   "fator": "trilha_natural_umida",
+   "peso": 1
+  },
+  {
+   "fator": "trilha_natural_inclinada",
+   "peso": 1
+  },
+  {
+   "fator": "piora_prevista_severa",
+   "peso": 2
+  },
+  {
+   "fator": "piora_prevista",
+   "peso": 1
+  },
+  {
+   "fator": "melhora_prevista",
+   "peso": 1
+  },
+  {
+   "fator": "pico_3h_muito_alto",
+   "peso": 3
+  },
+  {
+   "fator": "rajada_tempestade",
+   "peso": 3
+  }
+ ],
+ "veredicto_limiares": [
+  {
+   "limiar_max": 1,
+   "texto_veredicto": "DROP LIBERADO",
+   "ordem": 1
+  },
+  {
+   "limiar_max": 3,
+   "texto_veredicto": "DROP LIBERADO - Veja os alertas",
+   "ordem": 2
+  }
+ ]
+}
