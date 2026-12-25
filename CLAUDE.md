@@ -244,7 +244,8 @@ removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
   É só aviso: não muda status, cor nem ordem. O solo só absorve essa chuva na próxima rodada
   completa. Vale para o Feed (`TrilhoSuasTrilhas`, client) e para o `GridTrilhasAgora`
   (`/favoritas`, `/trilhas`, `/mantenedores/[id]`), cujas queries agora trazem `lat, lon`.
-  Ainda não vale para o popup do `/mapa` nem para a vitrine da landing.
+  No popup do `/mapa` (25/12/2026), a consulta roda depois que o mapa abre e só reconstrói o
+  popup das trilhas com aviso. Ainda não vale para a vitrine da landing.
 - **Limite de 10 trilhas monitoradas (favoritas) por usuário, todos os planos (24/12/2026)**:
   `LIMITE_FAVORITAS` em `lib/limites.ts` + trigger `favoritos_limite` no banco (migration
   `20261224120000_favoritos_limite.sql`) — mudar os dois juntos. `favoritarTrilha()` retorna
