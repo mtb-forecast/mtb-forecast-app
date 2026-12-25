@@ -7,6 +7,7 @@ import type { Condicao } from '@/lib/types'
 import { decodePolyline } from '@/lib/polyline'
 import { condicoesArray } from '@/lib/display'
 import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
+import { buscarChuvaRecente, formatarChuvaRecente, CHUVA_RECENTE_MIN_MM, type PontoChuva } from '@/lib/chuvaRecente'
 import {
   resumirTrilha, CardTrilhaEstilos, COR, TEXTO_TOM, FUNDO_TOM, BRILHO, type Tom, type SoloChave,
 } from '@/components/CardTrilhaAgora'
@@ -14,6 +15,8 @@ import 'leaflet/dist/leaflet.css'
 
 // Popup do mapa no mesmo padrão do CardTrilhaAgora (24/12/2026): cor/status/solo vêm de
 // resumirTrilha (mesma regra do app inteiro, inclusive "Trilha fechada" dos riders).
+// Chuva desde o último report (lib/chuvaRecente.ts, 25/12/2026): mesmo aviso dos cards, buscado
+// em lote depois que o mapa abre; o popup é reconstruído só nas trilhas com chuva >= 0,5 mm.
 
 type TrilhaMapData = {
   id: string
@@ -26,7 +29,7 @@ type TrilhaMapData = {
   localidades?: { cidade: string; estado: string; localidade: string | null } | null
   condicoes?: Pick<Condicao,
     'veredicto' | 'veredicto_12h' | 'chuva_solo_48h' | 'ultima_chuva_h' |
-    'rajada_max_kmh' | 'alerta_vento_nivel' | 'aderencia_status'>[]
+    'rajada_max_kmh' | 'alerta_vento_nivel' | 'aderencia_status' | 'gerado_em'>[]
 }
 
 type PumpTrackMapData = {
@@ -89,6 +92,7 @@ const CHIP_CSS = 'display:inline-flex;align-items:center;gap:5px;max-width:100%;
 const CHIP_NEUTRO = CHIP_CSS + 'background:#F2F3EE;color:#4A5045;'
 const CHIP_CHUVA = CHIP_CSS + 'background:rgba(37,99,235,.08);color:#1D4ED8;'
 const CHIP_ALERTA = CHIP_CSS + 'background:rgba(245,158,11,.12);color:#B45309;'
+const CHIP_RECENTE = CHIP_CSS + 'background:rgba(245,158,11,.14);color:#B45309;'
 
 function cardPopup(o: {
   href: string; tom?: Tom; cor: string; textoCor: string; halo: string; brilho: string
@@ -134,7 +138,7 @@ export default function MapaPage() {
             .select(`
               id, name, lat, lon, polyline, exposicao, regiao,
               localidades(cidade, estado, localidade),
-              condicoes(veredicto, veredicto_12h, chuva_solo_48h, ultima_chuva_h, rajada_max_kmh, alerta_vento_nivel, aderencia_status)
+              condicoes(veredicto, veredicto_12h, chuva_solo_48h, ultima_chuva_h, rajada_max_kmh, alerta_vento_nivel, aderencia_status, gerado_em)
             `)
             .eq('aprovada', true)
             .not('lat', 'is', null)
@@ -224,6 +228,10 @@ export default function MapaPage() {
       )
     }
 
+    // Trilhas que podem ganhar o aviso de chuva recente: popup + pedaços pra remontar o conteúdo
+    const remontar: Record<string, (mm: number) => void> = {}
+    const pontosChuva: PontoChuva[] = []
+
     trilhas.forEach((trilha) => {
       const condicao = condicoesArray(trilha.condicoes)[0]
       const hasFavorito = trilhasComFavorito.has(trilha.id)
@@ -248,26 +256,34 @@ export default function MapaPage() {
         popupAnchor: [0, -30],
       })
 
-      const chips: string[] = []
-      if (card.aviso) chips.push(chip(CHIP_ALERTA, 'alerta', card.aviso))
-      else if (card.solo) chips.push(chip(CHIP_NEUTRO, ICONE_SOLO[card.solo.chave], card.solo.texto))
-      if (!inactive && tom !== 'cinza') {
-        const ultima = ultimaChuvaTexto(condicao!.ultima_chuva_h)
-        if (ultima) chips.push(chip(CHIP_NEUTRO, 'relogio', ultima))
-        const c48 = condicao!.chuva_solo_48h
-        if (c48 != null && c48 >= 1) chips.push(chip(CHIP_CHUVA, 'chuva', `${Math.round(c48)}mm de chuva ontem e hoje`))
+      const montar = (chuvaRecente: number | null) => {
+        const chips: string[] = []
+        if (card.aviso) chips.push(chip(CHIP_ALERTA, 'alerta', card.aviso))
+        else if (card.solo) chips.push(chip(CHIP_NEUTRO, ICONE_SOLO[card.solo.chave], card.solo.texto))
+        if (chuvaRecente != null) chips.push(chip(CHIP_RECENTE, 'gota', `+${formatarChuvaRecente(chuvaRecente)}mm desde o report`))
+        if (!inactive && tom !== 'cinza') {
+          const ultima = ultimaChuvaTexto(condicao!.ultima_chuva_h)
+          if (ultima) chips.push(chip(CHIP_NEUTRO, 'relogio', ultima))
+          const c48 = condicao!.chuva_solo_48h
+          if (c48 != null && c48 >= 1) chips.push(chip(CHIP_CHUVA, 'chuva', `${Math.round(c48)}mm de chuva ontem e hoje`))
+        }
+        return cardPopup({
+          href: `/trilhas/${trilha.id}`,
+          cor, textoCor: TEXTO_TOM[tom], halo: FUNDO_TOM[tom], brilho: BRILHO[tom],
+          status: inactive && card.status === 'Aguardando dados' ? 'Sem monitoramento' : card.status,
+          nome: card.nome, local: card.local, chips,
+          dica: inactive ? 'Favorite pra ativar o monitoramento' : undefined,
+          cta: 'Ver trilha',
+        })
       }
 
-      const popupContent = cardPopup({
-        href: `/trilhas/${trilha.id}`,
-        cor, textoCor: TEXTO_TOM[tom], halo: FUNDO_TOM[tom], brilho: BRILHO[tom],
-        status: inactive && card.status === 'Aguardando dados' ? 'Sem monitoramento' : card.status,
-        nome: card.nome, local: card.local, chips,
-        dica: inactive ? 'Favorite pra ativar o monitoramento' : undefined,
-        cta: 'Ver trilha',
-      })
+      const popup = L.popup({ maxWidth: 260, minWidth: 240, className: 'mapa-pop' }).setContent(montar(null))
 
-      const popup = L.popup({ maxWidth: 260, minWidth: 240, className: 'mapa-pop' }).setContent(popupContent)
+      // Mesmo critério do CardTrilhaAgora: sem aviso em trilha sem monitoramento ou fechada
+      if (!inactive && tom !== 'cinza' && card.status !== 'Trilha fechada' && condicao!.gerado_em) {
+        pontosChuva.push({ id: trilha.id, lat: trilha.lat, lon: trilha.lon, geradoEm: condicao!.gerado_em })
+        remontar[trilha.id] = (mm: number) => popup.setContent(montar(mm))
+      }
 
       const marker = L.marker([trilha.lat, trilha.lon], { icon: pinIcon })
         .addTo(map)
@@ -286,6 +302,16 @@ export default function MapaPage() {
         })
       }
     })
+
+    // Chuva desde o report: uma consulta em lote; falha = sem aviso (nunca erro)
+    if (pontosChuva.length) {
+      buscarChuvaRecente(pontosChuva).then(chuva => {
+        if (!leafletRef.current) return
+        for (const [id, mm] of Object.entries(chuva)) {
+          if (mm >= CHUVA_RECENTE_MIN_MM) remontar[id]?.(mm)
+        }
+      })
+    }
 
     // Remove polyline quando popup fecha sem abrir outro
     map.on('popupclose', () => {
