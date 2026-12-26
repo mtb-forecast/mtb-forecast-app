@@ -1,5 +1,8 @@
 # Mapa de Veredictos — MTB Forecaster
 
+> Atualizado em 26/12/2026 com a calibração de produção (`tests/fixtures/calibracao_modelo_25dez2026.json`)
+> e o código de `veredicto()`, dos overrides e de `ajustar_por_observacoes()` em `mtb-forecast.py`.
+
 ## Escala de risco
 
 | Risco | Veredicto |
@@ -8,7 +11,8 @@
 | 2 – 3 | ⚠️ DROP LIBERADO - Veja os alertas |
 | ≥ 4   | 🛑 MELHOR ESPERAR |
 
-> Limiares configuráveis na tabela `veredicto_limiares` (Supabase). Fallback: lim_liberado=1, lim_alertas=3.
+Os limiares ficam na tabela `veredicto_limiares` (`limiar_max` 1 e 3). Sem a tabela, o código usa 1 e 3.
+O risco nunca fica negativo (`max(0, risco)`).
 
 ---
 
@@ -18,87 +22,76 @@
 
 | Fator | Peso | Quando ocorre |
 |-------|------|---------------|
-| aderencia_baixa | 4 | acumulo_ef acima do threshold de saturação |
-| aderencia_boa_umido | 2 | acumulo_ef entre threshold de grip e baixa, OU garoa ativa (≥6h padrão úmido nas 48h) |
-| aderencia_grip | 1 | acumulo_ef baixo, solo descansado |
-| *(SECO)* | *0* | *acumulo_ef ≈ 0 e sem garoa — não tem fator, risco parte de zero* |
+| aderencia_baixa | 4 | aderência BAIXA ADERÊNCIA (`ef_normalizado` ≥ 7) |
+| aderencia_boa_umido | 2 | BOA ADERÊNCIA - ÚMIDO (3 a 7), ou garoa ativa, que rebaixa GRIP para BOA |
+| aderencia_grip | 1 | GRIP PERFEITO (0 a 3) |
+| *(SECO)* | *0* | *`ef_normalizado` ≤ 0* |
 
-### Modificadores positivos (agravam)
+### Chuva
 
 | Fator | Peso | Condição |
 |-------|------|----------|
-| pico_3h_muito_alto | 3 | pico 3h ≥ 15mm |
-| piora_prevista_severa | 2 | previsão 12h vai para BAIXA ADERÊNCIA |
-| inclinacao_alta | 2 | inclinação > 30% com solo úmido ou chuva prevista |
-| bikepark_saturado | 2 | bikepark com solo além do limiar de saturação |
-| vento_estrutural_alto | 2 | vento histórico > 90 km/h |
-| pico_3h_alto | 1 | pico 3h ≥ 10mm |
-| piora_prevista | 1 | previsão 12h vai de SECO/GRIP para BOA ADERÊNCIA - ÚMIDO |
-| rain_alto | 1 | chuva acumulada prevista ≥ 8mm |
+| pico_3h_muito_alto | 3 | maior soma de 3h seguidas na previsão ≥ 15 mm |
+| pico_3h_alto | 1 | pico 3h ≥ 10 mm |
+| chuva_iminente_alta | 2 | soma das próximas 3h ≥ 10 mm |
+| chuva_iminente | 1 | soma das próximas 3h ≥ 5 mm |
+| rain_alto | 1 | chuva prevista ≥ 8 mm |
+
+### Vento
+
+| Fator | Peso | Condição |
+|-------|------|----------|
 | vento_alto | 1 | vento sustentado previsto ≥ 12 m/s |
-| inclinacao_media | 1 | inclinação > 20% com solo úmido ou chuva prevista |
-| trilha_natural_umida | 1 | trail_type=natural + BOA ADERÊNCIA - ÚMIDO / BAIXA |
-| trilha_natural_inclinada | 1 | trail_type=natural + inclinação > 20% + chuva prevista |
-| vento_estrutural_med | 1 | vento histórico 65–90 km/h |
-| solo_encharcado | 1 | vento histórico 55–90 km/h com acumulo_ef ≥ threshold |
-| rajada_prevista | 1 | rajada ≥ 30 km/h (aberta) ou ≥ 50 km/h (fechada) |
+| rajada_tempestade | 3 | rajada prevista ≥ 40 km/h |
+| rajada_prevista | 1 | rajada prevista ≥ 25 km/h (aberta) ou ≥ 30 km/h (fechada/mista), abaixo de 40 |
+| vento_estrutural_alto | 2 | vento histórico nível 3 (tempestade) |
+| vento_estrutural_med | 1 | vento histórico nível 2 (ventos fortes) |
+| solo_encharcado | 1 | vento histórico nível 1 ou 2 com solo não descansado |
 
-### Modificadores negativos (atenuam)
+### Terreno e tipo de trilha
 
 | Fator | Peso | Condição |
 |-------|------|----------|
-| bikepark_reduz | 1 | trail_type=bikepark **e status ≠ BAIXA ADERÊNCIA** |
-| melhora_prevista | 1 | previsão 12h melhora a aderência atual |
+| inclinacao_alta | 2 | inclinação > 30%, só com solo úmido ou chuva prevista |
+| inclinacao_media | 1 | inclinação > 20%, mesma condição |
+| trilha_natural_umida | 1 | `trail_type=natural` com BOA - ÚMIDO ou BAIXA |
+| trilha_natural_inclinada | 1 | natural, inclinação > 20% e chuva prevista (quando não pegou o anterior) |
+| bikepark_saturado | 2 | bikepark com solo saturado |
+| bikepark_reduz | −1 | bikepark fora de BAIXA ADERÊNCIA |
+
+### Tendência (aderência prevista nos próximos blocos de 6h)
+
+| Fator | Peso | Condição |
+|-------|------|----------|
+| piora_prevista_severa | 2 | aderência futura vai para BAIXA |
+| piora_prevista | 1 | vai de SECO/GRIP para BOA - ÚMIDO |
+| melhora_prevista | −1 | aderência futura melhor que a atual |
+
+A chuva prevista passa pela mata (`chuva_penetracao`) antes de virar acúmulo na aderência futura.
 
 ---
 
-## Cenários por veredicto
+## Ajustes depois do modelo (nesta ordem, no loop principal)
 
-### ✅ DROP LIBERADO (risco 0–1)
+1. **`_aplicar_override_chuva_futura`**: um bloco de 6h com mais de 3 mm nas primeiras 12h, ou
+   `rain_12h` acima de 3 mm, rebaixa SECO/GRIP para BOA. Com `rain_12h` acima de 10 mm, o veredicto
+   vira MELHOR ESPERAR. Fora isso, DROP LIBERADO vira "Veja os alertas".
+2. **`_aplicar_override_vento_futuro`**: rajada nos dias D+1 a D+3 ≥ 50 km/h → MELHOR ESPERAR;
+   de 40 a 50 km/h → "Veja os alertas". Os overrides só pioram o veredicto.
+3. **`ajustar_por_observacoes`** (relatos de riders): seco −1, grip/boa 0, baixa +1, lama +2,
+   teto de +2. Relato de lama põe a aderência em BAIXA e o veredicto em MELHOR ESPERAR.
+4. **`finalizar_narrativa`**: o texto é gerado só depois disso, com o veredicto exibido.
 
-| Cenário | Cálculo | Risco |
-|---------|---------|-------|
-| SECO | 0 | 0 |
-| SECO + piora para BOA | 0 + 1 | 1 |
-| GRIP PERFEITO | 1 | 1 |
-| GRIP PERFEITO + bikepark | 1 − 1 | 0 |
-| BOA ADERÊNCIA - ÚMIDO + bikepark | 2 − 1 | 1 |
-| GRIP PERFEITO + bikepark + piora para BOA ÚMIDO | 1 − 1 + 1 | 1 |
+## Veredicto exibido
 
----
+O app, o e-mail, o Story e o texto mostram o **pior entre o veredicto de 12h e o de 48h**
+(`selecionarVeredicto` em `lib/veredicto.ts`, `_veredicto_exibido()` no Python). O status `fechada`
+relatado por riders nos últimos 7 dias vence o modelo. O Hourly (`mtb-forecast-only.py`) só piora o
+`veredicto_12h` (≥ 40 km/h de rajada → alerta, ≥ 50 km/h → MELHOR ESPERAR), nunca melhora, e nunca grava em
+trilha sem favorito.
 
-### ⚠️ DROP LIBERADO - Veja os alertas (risco 2–3)
+## Invariantes (testadas em `tests/test_modelo_veredicto.py` e `tests/test_pipeline_cenarios.py`)
 
-| Cenário | Cálculo | Risco |
-|---------|---------|-------|
-| GRIP PERFEITO + rajada | 1 + 1 | 2 |
-| GRIP PERFEITO + pico alto (≥10mm) | 1 + 1 | 2 |
-| GRIP PERFEITO + vento estrutural forte | 1 + 1 | 2 |
-| GRIP PERFEITO + piora severa → BAIXA | 1 + 2 | 3 |
-| BOA ADERÊNCIA - ÚMIDO + bikepark + rajada | 2 − 1 + 1 | 2 |
-| BOA ADERÊNCIA - ÚMIDO + bikepark + pico alto | 2 − 1 + 1 | 2 |
-| BOA ADERÊNCIA - ÚMIDO + bikepark + piora severa | 2 − 1 + 2 | 3 |
-| BOA ADERÊNCIA - ÚMIDO + bikepark + pico muito alto (≥15mm) | 2 − 1 + 3 | 4 → **ESPERAR** ✓ |
-| BOA ADERÊNCIA - ÚMIDO natural | 2 + 1 | 3 |
-| BAIXA ADERÊNCIA + bikepark | 4 − 1 | 3 |
-| BAIXA ADERÊNCIA + bikepark + melhora prevista | 4 − 1 − 1 | 2 |
-
----
-
-### 🛑 MELHOR ESPERAR (risco ≥ 4)
-
-| Cenário | Cálculo | Risco |
-|---------|---------|-------|
-| **BAIXA ADERÊNCIA sozinha** | 4 | 4 |
-| BAIXA ADERÊNCIA natural | 4 + 1 | 5 |
-| BAIXA ADERÊNCIA + inclinação > 20% | 4 + 1 | 5 |
-| BAIXA ADERÊNCIA + pico alto | 4 + 1 | 5 |
-| BAIXA ADERÊNCIA + vento estrutural | 4 + 1 | 5 |
-| BAIXA ADERÊNCIA + piora severa | 4 + 2 | 6 |
-| BAIXA ADERÊNCIA + bikepark saturado | 4 − 1 + 2 | 5 |
-| BOA ADERÊNCIA - ÚMIDO + bikepark + pico muito alto | 2 − 1 + 3 | 4 |
-| BOA ADERÊNCIA - ÚMIDO natural + pico muito alto | 2 + 1 + 3 | 6 |
-| BOA ADERÊNCIA - ÚMIDO natural + piora severa | 2 + 1 + 2 | 5 |
-| GRIP PERFEITO + pico muito alto (natural) | 1 + 3 | 4 |
-| GRIP PERFEITO + piora severa + rajada | 1 + 2 + 1 | 4 |
-| GRIP PERFEITO + piora severa + inclinação alta | 1 + 2 + 1 | 4 |
+- Mais chuva, passada ou prevista, ou mais rajada nunca melhora o veredicto.
+- BAIXA ADERÊNCIA nunca sai como DROP LIBERADO limpo.
+- Os overrides só pioram.

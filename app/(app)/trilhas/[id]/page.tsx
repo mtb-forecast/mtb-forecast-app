@@ -10,6 +10,9 @@ import { IconRoute, IconArrowsUpDown, IconLayersSubtract, IconCalendarEvent } fr
 import TrailObservations from '@/components/TrailObservations'
 import CondicaoCard from '@/components/CondicaoCard'
 import DicaSetupBanner from '@/components/condicao/DicaSetupBanner'
+import ClimaHero from '@/components/condicao/ClimaHero'
+import ClimaSemMonitoramento from '@/components/condicao/ClimaSemMonitoramento'
+import { semMonitoramento } from '@/lib/climaSemFavorito'
 import { LogoMantenedor } from '@/components/LogoMantenedor'
 import TrilhaAcoes from './TrilhaAcoes'
 import FavoritosTrigger from './FavoritosTrigger'
@@ -166,6 +169,8 @@ export default async function TrilhaDetalhe({
   }
 
   const isFavorito = !!fav
+  // Sem favorito: só clima (scripts/clima_sem_favorito.py), sem solo nem veredicto
+  const soClima = semMonitoramento(c)
 
   const veredictoText = selecionarVeredicto(c?.veredicto, c?.veredicto_12h)
 
@@ -264,8 +269,9 @@ export default async function TrilhaDetalhe({
 
           {/* Veredicto + indicadores: a resposta sem rolar. Some quando a página
               mostra a previsão de outro dia (?data=) — aí o "agora" confunde. */}
-          {c && !previsaoRole && (
-            <VeredictoHero condicao={c} exposicao={trilha.exposicao} fechada={trilhaFechada} />
+          {c && !previsaoRole && (soClima
+            ? <ClimaHero condicao={c} />
+            : <VeredictoHero condicao={c} exposicao={trilha.exposicao} fechada={trilhaFechada} />
           )}
         </div>
       </div>
@@ -311,6 +317,11 @@ export default async function TrilhaDetalhe({
               Condições no próximo relatório (07:00 BRT)
             </p>
           </div>
+        ) : soClima ? (
+          /* ── Sem monitoramento: só clima ─────────────────────────────── */
+          <div style={{ marginBottom: 12 }}>
+            <ClimaSemMonitoramento condicao={c} lat={trilha.lat} lon={trilha.lon} />
+          </div>
         ) : (
           /* ── Card: Condição do Solo ──────────────────────────────────── */
           <div style={{ marginBottom: 12 }}>
@@ -334,7 +345,7 @@ export default async function TrilhaDetalhe({
         />
 
         {/* ── Dica de setup da bike (sem bike: convite para cadastrar) ── */}
-        {!previsaoRole && c && <DicaSetupBanner condicao={c} bicicleta={bicicletaAtiva ?? null} />}
+        {!previsaoRole && c && !soClima && <DicaSetupBanner condicao={c} bicicleta={bicicletaAtiva ?? null} />}
 
         {/* ── Avaliações dos riders (o cartão é o próprio componente) ──── */}
         <TrailObservations

@@ -35,7 +35,10 @@ type SelectedDay = {
 }
 
 // Cartão "Próximos 3 dias" do CondicaoCard + modal de detalhe hora a hora.
-export default function ProximosDias({ condicao, lat, lon }: { condicao: Condicao; lat?: number; lon?: number }) {
+// soClima: trilha sem monitoramento (sem modelo de solo) — mostra o tempo sem veredicto do dia.
+export default function ProximosDias({ condicao, lat, lon, soClima }: {
+  condicao: Condicao; lat?: number; lon?: number; soClima?: boolean
+}) {
   const [selectedDay, setSelectedDay] = useState<SelectedDay | null>(null)
 
   const brtYMD = (d: Date): [number, number, number] => {
@@ -60,7 +63,7 @@ export default function ProximosDias({ condicao, lat, lon }: { condicao: Condica
     { label: fmtDia(d2), v: condicao.fds_d2_veredicto, rain: condicao.fds_d2_rain, wind: condicao.fds_d2_wind, pop: condicao.fds_d2_pop, tmax: condicao.fds_d2_temp, tmin: condicao.fds_d2_temp_min },
     { label: fmtDia(d3), v: condicao.fds_d3_veredicto, rain: condicao.fds_d3_rain, wind: condicao.fds_d3_wind, pop: condicao.fds_d3_pop, tmax: condicao.fds_d3_temp, tmin: condicao.fds_d3_temp_min },
   ]
-  const hasFds    = fdsDias.some(d => d.v)
+  const hasFds    = soClima ? fdsDias.some(d => d.rain != null || d.tmax != null) : fdsDias.some(d => d.v)
   if (!hasFds) return null
 
   return (
@@ -114,14 +117,14 @@ export default function ProximosDias({ condicao, lat, lon }: { condicao: Condica
                   </span>
                 </span>
                 {/* Veredicto do dia: ponto + texto curto, mesma regra/cores dos cards */}
-                <span style={{
+                {!soClima && <span style={{
                   display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 2, maxWidth: '100%',
                   fontFamily: 'var(--font-dm-mono)', fontSize: 9.5, fontWeight: 500, letterSpacing: '.6px',
                   textTransform: 'uppercase', color: TEXTO_TOM_DIA[tom], lineHeight: 1.25,
                 }}>
                   <span style={{ width: 6, height: 6, borderRadius: '50%', background: COR_TOM_DIA[tom], flexShrink: 0 }} />
                   <span>{v ? vLabel : 'Sem dados'}</span>
-                </span>
+                </span>}
                 <span style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 11, fontWeight: 500, marginTop: 4, color: rain != null && rain > 5 ? '#DC2626' : rain != null && rain >= 0.1 ? '#2563EB' : '#B5BAAE' }}>
                   {rain != null ? `${rain.toFixed(1)}mm` : '—'}
                 </span>

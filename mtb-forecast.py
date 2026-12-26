@@ -2522,19 +2522,31 @@ _CONDICOES_CAMPOS_NULOS = {
     "dados_json": None, "historico_atualizado_em": None,
 }
 
+# Colunas de previsão do tempo que o Hourly (mtb-forecast-only.py) grava para TODAS as
+# trilhas, inclusive as sem favorito (26/12/2026). O 'SEM FAVORITO' não apaga essas: são só
+# o tempo do grupo de clima, valem com ou sem modelo de solo, e apagá-las deixava a trilha
+# sem previsão até a rodada seguinte do Hourly. O resto (solo, veredictos, histórico) continua
+# nulo aqui e o histórico de clima é regravado logo depois por scripts/clima_sem_favorito.py.
+_CONDICOES_PREVISAO_HOURLY = frozenset({
+    "rain_12h", "wind_12h", "pop_12h", "pico_3h",
+    *(f"fds_d{d}_{c}" for d in (1, 2, 3) for c in ("rain", "wind", "rajada", "temp", "temp_min", "pop")),
+})
+
 
 def gravar_sem_favorito_bulk(trilhas: list) -> None:
     """
     Grava em lote registros 'SEM FAVORITO' em condicoes.
     Upsert bulk (on_conflict=trilha_id): 1 chamada API, atomica -- nunca existe
     uma janela sem a linha (ao contrario do antigo DELETE bulk + INSERT bulk).
+    Mantém a previsão do Hourly (_CONDICOES_PREVISAO_HOURLY).
     """
     if not SUPABASE_KEY or not trilhas:
         return
     gerado_em = datetime.now(BRT).isoformat()
+    nulos = {k: v for k, v in _CONDICOES_CAMPOS_NULOS.items() if k not in _CONDICOES_PREVISAO_HOURLY}
 
     payload = json.dumps([{
-        **_CONDICOES_CAMPOS_NULOS,
+        **nulos,
         "trilha_id":        t["id"],
         "gerado_em":        gerado_em,
         "aderencia_status": "SEM FAVORITO",
@@ -2671,6 +2683,10 @@ def gravar_supabase(trilha_name: str, resultado: dict):
                 # Fração da chuva que chega ao solo: o app aplica na chuva prevista dos
                 # blocos (recalcularSolo), igual a estimar_horas_para_grip.
                 "chuva_penetracao": resultado.get("chuva_penetracao"),
+                # Chuva do céu de ontem 00h até agora, sem a mata (chuva_solo_48h é a que
+                # passou pela mata). scripts/clima_sem_favorito.py copia esta para as
+                # trilhas sem favorito do mesmo grupo de clima (invariante 2).
+                "chuva_ceu_48h": resultado.get("chuva_bruta_mm"),
             }),
             "historico_atualizado_em": resultado.get("historico_atualizado_em"),
         }).encode("utf-8")

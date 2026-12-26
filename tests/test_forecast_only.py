@@ -283,6 +283,20 @@ class TestEscolherFontes(unittest.TestCase):
             self.grupos, om, self.agora, True, fetch_owm=fetch, log_api=self._log, pausa=0)
         self.assertEqual(fontes, {"g0": "om", "g1": None, "g2": None, "g3": None})
 
+    def test_owm_so_nos_grupos_com_favorita(self):
+        fetch = mock.Mock(return_value=(owm_fake(self.agora), 1))
+        _, fontes, _ = fo.escolher_fontes(
+            self.grupos, self.om, self.agora, True, fetch_owm=fetch, log_api=self._log, pausa=0,
+            grupos_owm=frozenset({"g0", "g2"}))
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(fontes, {"g0": "owm", "g1": "om", "g2": "owm", "g3": "om"})
+
+    def test_grupos_com_favorito(self):
+        trails = [{"supabase_id": "a", "local_key": "L1"}, {"supabase_id": "b", "local_key": "L1"},
+                  {"supabase_id": "c", "local_key": "L2"}, {"supabase_id": "d", "local_key": None}]
+        self.assertEqual(fo.grupos_com_favorito(trails, {"b", "d"}), frozenset({"L1"}))
+        self.assertIsNone(fo.grupos_com_favorito(trails, None))   # leitura falhou = todos
+
     def test_om_curto_demais_nao_serve(self):
         om = {lk: om_fake(self.agora, horas=24) for lk in self.grupos}   # 00h–23h, sobra 8h
         _, fontes, _ = fo.escolher_fontes(

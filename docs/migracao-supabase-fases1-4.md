@@ -1,5 +1,11 @@
 # Migração de Dados Hardcoded para Supabase — Fases 1 a 5
 
+> **Documento histórico (20/05/2026).** Registra a migração das constantes do Python para o Supabase.
+> Nomes e valores podem ter mudado depois (ex: `chuva_pct` → `chuva_penetracao`, `fator_threshold` →
+> `tolerancia_bioma`, `score_config` dentro de `configuracoes_sistema`). Estado atual: `docs/formulas-modelo.md`
+> e `docs/supabase-tabelas.md`.
+
+
 **Branch:** `develop`  
 **Data:** 20/05/2026  
 **Objetivo:** Extrair todos os dados de configuração embutidos no código Python para tabelas Supabase, tornando `mtb-forecast.py` um motor puro de cálculo — sem constantes de negócio hardcoded.

@@ -124,6 +124,8 @@ export type Condicao = {
   // JSON do pipeline (bioma, trail_type, exposicao, chuva_penetracao). Vem como objeto
   // ou como string JSON (o Python grava json.dumps) — ler com chuvaPenetracao().
   dados_json?: unknown
+  // Quando o histórico de clima foi gravado (pipeline ou scripts/clima_sem_favorito.py)
+  historico_atualizado_em?: string | null
 
   // Previsão 24h em blocos de 6h — populado via merge de previsao_blocos na query, não vem do banco
   previsao_24h?: PrevisaoBloco[] | null
