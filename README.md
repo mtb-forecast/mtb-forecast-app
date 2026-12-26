@@ -1,11 +1,23 @@
 # MTB Forecaster — Web App + Agente Python
 
-Plataforma completa de monitoramento climático para **trilhas MTB (DH, Enduro, XCC e XCM) e pump tracks** no Brasil.
+Plataforma de monitoramento climático para **trilhas MTB (DH, Enduro, XCC e XCM) e pump tracks** no Brasil.
+Diz se a trilha está boa para pedalar agora e nos próximos dias, a partir de chuva passada, previsão,
+vento, tipo de solo, mata e relatos dos riders.
 
 Composta por dois sistemas integrados:
 
-- **Web App** — Next.js 14 App Router com autenticação (e-mail + Google OAuth via `@supabase/ssr`), favoritos, avaliações de riders, integração Strava, cadastro manual de trilhas e pump tracks, compartilhamento por WhatsApp e PWA
-- **Agente Python** — executa via GitHub Actions com schedule diferenciado por dia da semana (Seg–Qui: 7h · Sex/Sáb: 7h, 13h e 21h · Dom: 7h e 13h BRT), coleta dados de 2 fontes meteorológicas em batch, modela condição do solo com 15+ tabelas de configuração no Supabase e grava resultados no banco. Pump tracks processam apenas previsão (sem modelo de solo)
+- **Web App**: Next.js 15 (App Router) na Vercel, com login por e-mail ou Google (`@supabase/ssr`), feed social,
+  trilhas monitoradas, avaliações e check-ins, mapa, seleções compartilhadas, cadastro de trilha por GPX,
+  pump tracks, planos (Stripe) e PWA.
+- **Agente Python**: roda no GitHub Actions, disparado pelo **cron-job.org**. O pipeline completo roda às
+  06h todo dia e às 12h de sexta a domingo (BRT); o Hourly roda a cada 4h e só atualiza a previsão. Cada
+  consulta de API tem reserva acionada no primeiro erro. O modelo de solo usa 16 tabelas de configuração no
+  Supabase. Pump tracks recebem só previsão.
+
+> Detalhes do modelo: [docs/formulas-modelo.md](docs/formulas-modelo.md) · veredicto:
+> [docs/veredicto.md](docs/veredicto.md) · fluxos: [docs/fluxos.md](docs/fluxos.md) · tabelas:
+> [docs/supabase-tabelas.md](docs/supabase-tabelas.md) · agenda: [.github/workflows/agenda.md](.github/workflows/agenda.md).
+> Regras e lições de cada parte: [CLAUDE.md](CLAUDE.md).
 
 ---
 
@@ -21,19 +33,20 @@ Composta por dois sistemas integrados:
 ## Sumário
 
 - [Visão geral da arquitetura](#visão-geral-da-arquitetura)
-- [Web App — Páginas e rotas](#web-app--páginas-e-rotas)
+- [Web App — Páginas](#web-app--páginas)
 - [Web App — API Routes](#web-app--api-routes)
-- [Web App — Componentes](#web-app--componentes)
-- [PWA — Progressive Web App](#pwa--progressive-web-app)
-- [Integração Strava](#integração-strava)
-- [Banco de dados — Supabase](#banco-de-dados--supabase)
+- [Web App — Componentes principais](#web-app--componentes-principais)
 - [Agente Python — Pipeline completo](#agente-python--pipeline-completo)
-- [Modelo de solo e aderência](#modelo-de-solo-e-aderência)
-- [Cálculo de veredicto](#cálculo-de-veredicto)
+- [Agente Python — Hourly](#agente-python--hourly)
+- [Reservas de API](#reservas-de-api)
+- [Modelo de solo e veredicto](#modelo-de-solo-e-veredicto)
+- [Funcionalidades isoladas](#funcionalidades-isoladas)
+- [Report por e-mail](#report-por-e-mail)
+- [Instagram](#instagram)
 - [GitHub Actions — Workflows](#github-actions--workflows)
+- [Banco de dados — Supabase](#banco-de-dados--supabase)
 - [Configuração — Secrets e variáveis de ambiente](#configuração--secrets-e-variáveis-de-ambiente)
-- [Desenvolvimento local](#desenvolvimento-local)
-- [Como adicionar trilhas](#como-adicionar-trilhas)
+- [Desenvolvimento local e testes](#desenvolvimento-local-e-testes)
 - [Campos da trilha](#campos-da-trilha)
 - [APIs utilizadas](#apis-utilizadas)
 - [Dependências](#dependências)
@@ -45,886 +58,290 @@ Composta por dois sistemas integrados:
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│    GitHub Actions (schedule por dia da semana + dispatch manual)          │
+│  cron-job.org ──workflow_dispatch──► GitHub Actions                       │
 │                                                                            │
-│  OpenWeather One Call 3.0 ──┐                                             │
-│  Open-Meteo Forecast BATCH  ├──► mtb-forecast.py ──────────► Supabase    │
-│  Open-Meteo Archive BATCH   ─┘       Agente Python                        │
-│  NOAA ONI (ENSO)            ──────────────────────────────────►           │
-│  Anthropic Claude AI        ──────────────────────────────────►           │
+│  mtb-forecast.py       pipeline completo (06h diário · 12h sex–dom)        │
+│  mtb-forecast-only.py  Hourly (a cada 4h): previsão + piora do 12h         │
+│  alertas_risco.py      calor e fogo nas trilhas monitoradas                │
+│  mtb_email_html.py     report por e-mail                                   │
+│  scripts/post_*.py     Instagram (Stories, Feed, Reels) e notícias         │
+│  check_apis.py         saúde das APIs + e-mail de status aos admins        │
 │                                                                            │
-│  OM: 2 chamadas batch (forecast + histórico) cobrem 133 trilhas/23 grupos │
-│  OWM: ~46 day_summary + ~23 onecall forecast ≈ 69 chamadas/execução       │
-│                                                                            │
-│  15+ tabelas de config lidas do Supabase na inicialização:                │
-│  enso_config · enso_regional_mult · aderencia_thresholds                  │
-│  veredicto_pesos · veredicto_limiares · meia_vida_clima_mult              │
-│  biomas · configuracoes_sistema · solo_type_config                        │
-│  inclinacao_config · aderencia_descricoes · threshold_sazonal             │
-│  meia_vida_secagem · tabela_solo · trail_type_config                      │
-└──────────────────────────────────────────────────────────────────────────┘
-                                       │
-                                       ▼
+│  Fontes: OpenWeather · Open-Meteo (batch) · WeatherAPI · Windy · NOAA ONI  │
+│          INPE Queimadas · NASA FIRMS · DeepSeek/Claude/Gemini/Groq         │
+└──────────────────────────────────┬───────────────────────────────────────┘
+                                   ▼
 ┌──────────────────────────────────────────────────────────────────────────┐
-│                    Supabase (PostgreSQL + Auth + Storage + RLS)            │
-│                                                                            │
-│  DADOS OPERACIONAIS                                                        │
-│  trilhas · condicoes · condicoes_strava                                    │
-│  favoritos · profiles · trilhas_pessoais                                   │
-│  observacoes_trilha · strava_segmentos_config                              │
-│  trilhas_pendentes · localidades · admin_aprovacoes                       │
-│  mantenedores                                                              │
-│                                                                            │
-│  PUMP TRACKS                                                               │
-│  trilhas_pumptrack · condicoes_pumptrack                                   │
-│  fotos_pumptrack · observacoes_pumptrack                                   │
-│                                                                            │
-│  TABELAS DE CONFIGURAÇÃO DO MODELO (15+)                                   │
-│  enso_config · enso_regional_mult · aderencia_thresholds                  │
-│  veredicto_risco_pesos · meia_vida_clima_mult · biomas                    │
-│  configuracoes_sistema · solo_type_config · inclinacao_config             │
-│  score_config · aderencia_descricoes · threshold_sazonal                  │
-│  meia_vida_secagem · tabela_solo · trail_type_config                      │
-│  microclima_config (mantida no BD, supersedida por biomas)                │
-└──────────────────────────────────────────────────────────────────────────┘
-                                       │
-                                       ▼
+│              Supabase (PostgreSQL + Auth + Storage + RLS)                  │
+│  trilhas · condicoes · previsao_blocos · condicoes_log · favoritos         │
+│  profiles · observacoes_trilha · feed_eventos · seguidores · selecoes_*    │
+│  alertas_trilha · funcionalidades · api_usage_log · 16 tabelas do modelo   │
+└──────────────────────────────────┬───────────────────────────────────────┘
+                                   ▼
 ┌──────────────────────────────────────────────────────────────────────────┐
-│                      Web App (Next.js 14 App Router)                       │
-│                                                                            │
-│  /                        Landing page pública                             │
-│  /login                   E-mail + Google OAuth                           │
-│  /cadastro                Cadastro completo + Google OAuth                │
-│  /dashboard               Favoritas + Strava pessoais + banner pump track │
-│  /trilhas                 Trilhas MTB + pump tracks por estado/cidade     │
-│  /trilhas/[id]            Detalhe: condição + avaliações + compartilhar   │
-│  /trilhas/cadastrar       Formulário dual: Trilha MTB ou Pump Track       │
-│  /pump-track/[id]         Detalhe pump track: previsão + fotos + reviews  │
-│  /mapa                    Mapa Leaflet: pins trilhas + pins roxo "P" pump │
-│  /t/[id]                  Preview público (sem login) para WhatsApp       │
-│  /perfil                  Dados pessoais + foto de perfil                 │
-│  /perfil/strava           Gerenciamento de segmentos Strava               │
-│  /planos                  Planos de assinatura (Stripe)                   │
-│  /admin                   Aprovações de trilhas + sugestões Strava        │
-│  /admin/tabelas           Edição das tabelas mestras (dupla aprovação)    │
-│  /mantenedores/[id]       Página pública do mantenedor + trilhas          │
+│                  Web App (Next.js 15 App Router / Vercel)                  │
+│  Nav inferior: Feed · Trilhas · Mapa · Perfil                              │
+│  Server Components leem o Supabase · o navegador recalcula o solo (drift)  │
+│  e busca o tempo ao vivo no Open-Meteo (reserva: /api/clima → WeatherAPI)  │
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Middleware de autenticação
 
-`middleware.ts` protege todas as rotas autenticadas usando `createServerClient` do `@supabase/ssr` com leitura/escrita de cookies via `getAll`/`setAll`. Chama `supabase.auth.getUser()` (verificação JWT no servidor, não apenas leitura de cookie).
+`middleware.ts` usa `createServerClient` do `@supabase/ssr` (cookies `getAll`/`setAll`) e
+`supabase.auth.getUser()` (JWT verificado no servidor). Sem as variáveis do Supabase, deixa passar em vez
+de derrubar o site.
 
-**Rotas públicas** (sem autenticação):
-```
-/login · /cadastro · /auth/callback · /t/ · /planos
-/manifest.json · /sw.js · /icons/ · /mantenedores/
-```
-
-**Matcher:** exclui automaticamente `_next/static`, `_next/image`, `favicon.ico`, `manifest.json`, `sw.js` e `icons`.
-
-Qualquer outra rota redireciona para `/login` se não houver sessão ativa.
+**Rotas públicas:** `/` · `/login` · `/cadastro` · `/auth/callback` · `/auth/nova-senha` · `/t/` · `/planos` ·
+`/selecoes/convite/` · `/manifest.json` · `/sw.js` · `/icons/`. O matcher exclui `/api`, `_next` e arquivos
+estáticos. Qualquer outra rota sem sessão vai para `/login`.
 
 ---
 
-## Web App — Páginas e rotas
+## Web App — Páginas
 
-### `/` — Landing page
-
-Página pública de apresentação. Não requer autenticação.
-
-**Seções:**
-1. **Hero split-screen** — painel preto com CTA "Criar conta grátis" + painel com imagem de trilha e cards mockup de condições
-2. **Faixa amarela** com ticker de stats (trilhas, chuva 48h, meia-vida, atualização)
-3. **Seção Strava** (fundo `#111`, stripe laranja) — integração com Strava, 2 colunas: texto + cards mockup
-4. **Como funciona** — 3 cards: Chuva acumulada · Tipo de solo · Janela de pedal
-5. **CTA final** — link para `/cadastro`
-
-**Design system:** preto `#111` + amarelo `#FFE000` + stripe amarela 3px + fundo `#f7f7f5` + cards brancos + font `WheatSmile` para títulos.
-
----
-
-### `/login` — Autenticação
-
-Formulário de login com suporte a **e-mail/senha** e **Google OAuth**.
-
-**Fluxo e-mail:**
-1. `supabase.auth.signInWithPassword({ email, password })`
-2. Erro inline; sucesso redireciona para `/dashboard`
-
-**Fluxo Google OAuth:**
-1. `supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${window.location.origin}/auth/callback` } })`
-2. Supabase redireciona para Google → usuário autentica → retorna para `/auth/callback`
-3. `/auth/callback` é uma página client-side: chama `getSession()` (o `detectSessionInUrl` do `@supabase/ssr` já processou o code automaticamente) e redireciona para `/dashboard`. Fallback: `onAuthStateChange` com timeout de 10s → `/login?error=auth_failed`
-
----
-
-### `/cadastro` — Cadastro de conta
-
-Formulário com validação inline, máscara de telefone e suporte a Google OAuth.
-Implementado com `Suspense` boundary para suportar `useSearchParams()`.
-
-**Campos obrigatórios:**
-
-| Campo | Validação |
+| Rota | O que é |
 |---|---|
-| Nome completo | mínimo 3 caracteres |
-| Apelido | mínimo 2 caracteres — exibido no app e avaliações |
-| E-mail | formato válido |
-| Senha | mínimo 6 caracteres |
-| Telefone / WhatsApp | máscara `+55 (XX) XXXXX-XXXX`, mínimo 10 dígitos |
-| Região | select com 27 estados + DF (`ESTADOS_BRASIL`) |
+| `/` | Landing pública: hero com curvas de nível e vitrine de trilhas reais (uma de cada cor, gira de hora em hora) |
+| `/login`, `/cadastro`, `/auth/callback`, `/auth/nova-senha` | E-mail + Google OAuth; `?ref=trilha&trilha=<id>` volta à trilha após o cadastro |
+| `/feed` | Início: carrossel "Suas trilhas agora" (favoritas) + feed social (seguidas, check-ins, alertas, notícias) |
+| `/favoritas` | Grid das trilhas monitoradas (limite de 10) |
+| `/trilhas` | Catálogo por estado (abre no estado do perfil), resumo por cor, chips de filtro, pump tracks |
+| `/trilhas/[id]` | Hero com veredicto e solo, condição agora, luz do dia, próximas 24h, próximos 3 dias, trechos, mapa, dica de setup, avaliações |
+| `/trilhas/cadastrar` | Cadastro por import de GPX (trilha) ou formulário (pump track); entra publicada |
+| `/trilhas/editar/[id]`, `/editar-aprovada/[id]`, `/editar-pumptrack/[id]` | Edição |
+| `/t/[id]` | Página pública da trilha (links do WhatsApp e da landing), condição borrada sob convite para criar conta |
+| `/mapa` | Leaflet com pinos coloridos pelo veredicto, pump tracks em roxo, popup no padrão do card |
+| `/pump-track/[id]` | Previsão, fotos e avaliações do pump track |
+| `/mantenedores/[id]` | Página pública do mantenedor/bike park com as trilhas dele |
+| `/perfil`, `/perfil/[id]`, `/perfil/minhas-trilhas` | Conta (report por e-mail), equipamento, plano, integrações; perfil público; trilhas cadastradas |
+| `/selecoes`, `/selecoes/nova`, `/selecoes/[id]`, `/selecoes/convite/[token]` | Grupos de trilhas compartilhados por convite |
+| `/muse` | Como ligar o report por e-mail a agentes de IA (Muse, Duet) |
+| `/planos` | Planos de assinatura (Stripe) |
+| `/admin`, `/admin/funcionalidades`, `/admin/trilhas`, `/admin/mantenedores`, `/admin/importar-strava` | Painel administrativo |
 
-**Steps internos:**
-1. `validate()` — retorna objeto `Errors` com todos os campos inválidos
-2. Botão desabilitado (`opacity: 0.5`) até formulário válido após primeiro submit
-3. `supabase.auth.signUp({ email, password, options: { data: { nome, apelido, regiao } } })`
-4. `supabase.from('profiles').upsert({ id, email, nome, apelido, telefone, regiao, is_admin: false })`
-5. `localStorage.setItem('show-pwa-prompt', 'true')` — aciona prompt de instalação PWA
-6. Redireciona para `/login` após 3 segundos
-
-**Redirect via WhatsApp:** quando URL contém `?ref=whatsapp&trilha=[id]`, redireciona para `/login?redirect=/trilhas/[id]` após cadastro.
-
----
-
-### `/dashboard` — Dashboard principal
-
-Página autenticada. Mostra apenas trilhas pessoais do usuário.
-
-**Steps de carregamento:**
-1. `supabase.auth.getUser()` — redireciona para `/login` se não autenticado
-2. `supabase.from('profiles').select('*')` — apelido, nome, região
-3. `supabase.from('favoritos').select('trilha_id')` — IDs favoritos
-4. Para cada favorito: `supabase.from('trilhas').select('*, condicoes(*)')` com condição mais recente
-5. `supabase.from('trilhas_pessoais').select('*')` — segmentos Strava do usuário
-6. Para cada trilha pessoal: `supabase.from('condicoes_strava').select(...)` — condição mais recente
-
-**Seções:**
-- **Banner de perfil incompleto** — quando `nome`, `apelido`, `telefone` ou `regiao` ausentes; link para `/perfil`
-- **Minhas trilhas favoritas** — grid de `TrilhaCard`; link "Ver todas em [estado]" → `/trilhas`
-- **Minhas trilhas Strava** — cards com borda laranja `#FC4C02`
-
-**Saudação:** usa `apelido` → `nome.split(' ')[0]` → `email.split('@')[0]`
-
----
-
-### `/trilhas` — Listagem de trilhas
-
-Listagem autenticada com filtro obrigatório por estado.
-Implementada com `Suspense` boundary (`TrilhasContent` + `TrilhasPage`) para `useSearchParams()`.
-Estado selecionado persistido na URL: `/trilhas?estado=SP`.
-
-**Com estado selecionado:**
-1. `supabase.from('trilhas').select('*, condicoes(*), localidades(cidade, estado, localidade), mantenedores(*)')` com `aprovada = true`
-2. Filtro client-side: `localidades.estado === estadoSelecionado` com fallback para `trilha.regiao`
-3. `supabase.from('favoritos').select('trilha_id')` — prepopula Set de favoritos
-4. Busca local por nome
-5. **Ranking** por veredicto 12h (`DROP LIBERADO` → `DROP LIBERADO - Veja os alertas` → `MELHOR ESPERAR` → sem dados) com desempate por `aderencia_score` ASC
-
-**Select "Mantenedores / Bike Park":** navega para `/mantenedores/[id]` quando a trilha tem mantenedor cadastrado.
-
----
-
-### `/trilhas/[id]` — Detalhe da trilha
-
-Página completa da condição da trilha, espelhando o card do e-mail do agente.
-
-**Seções exibidas:**
-
-| Seção | Dados |
-|---|---|
-| Cabeçalho preto | nome, trail_type, região, bioma, desnível, extensão, inclinação colorida, texture/clay/sand, badges Quadrilátero, LogoMantenedor |
-| Aderência + veredicto | ADERÊNCIA ATUAL · ADERÊNCIA FUTURA [label] · veredicto + texto_dinamico |
-| Mapa | iframe Google Maps satélite (ou StravaMap + ElevationProfile para Strava pessoal) |
-| Condição do Solo | frase de secagem + chuva 48h bruto/efetivo + solo descansado/úmido + última chuva + meia-vida |
-| Previsão 24h | 4 blocos de 6h com mm / % / m/s / °C |
-| Pico 3h | só quando ≥ 5mm |
-| Janela limpa | melhor janela calculada pelo agente |
-| Alertas | rajada futura · vento histórico |
-| Avaliações dos riders | timeline vertical com picker de condição (seco/grip/boa/baixa/lama), estrelas de experiência e texto 150 chars |
-| Próximos 3 dias | 3 cards D+1/D+2/D+3 com emoji + veredicto + chuva/vento/temp |
-| Fontes | OpenWeather / ENSO (ONI NOAA) / vento ERA5 |
-
----
-
-### `/mantenedores/[id]` — Página pública do mantenedor
-
-Página pública (sem autenticação) com informações do mantenedor e suas trilhas.
-
-**Seções:**
-- **Hero** — logo (se preenchido, exibido com `<img>` nativo à esquerda do nome), nome com cores dinâmicas (`cor_primaria`/`cor_secundaria`), link `↗ site_url` (se preenchido)
-- **Grid de TrilhaCards** — todas as trilhas vinculadas ao mantenedor com condição atual
-
-**Regras do `LogoMantenedor`:**
-- `contexto='card'`: pill escuro `#1e2018` com `nome_primario + nome_secundario`
-- `contexto='pagina'`: sem pill, sobre header escuro, com link `↗ site_url`
-- `logo_url`: renderizado com `<img>` nativo — NUNCA `next/image` (domínio Supabase fora de `remotePatterns`)
-- Mantenedor sempre opcional — `null` nunca quebra card ou página
-
----
-
-### `/t/[id]` — Preview público (sem login)
-
-Página acessível **sem autenticação** para compartilhamento via WhatsApp.
-
-**Layout:**
-- Navbar simplificada: logo + botão "Criar conta grátis"
-- Header preto com nome, badges (tipo, região, bioma, Quadrilátero) e dados físicos
-- Google Maps embed
-- **Seção bloqueada:** ícone de cadeado + CTA "Criar conta grátis" → `/cadastro?ref=whatsapp&trilha=[id]`
-
----
-
-### `/perfil` — Perfil do usuário
-
-Formulário de edição de dados pessoais com 3 estados de salvamento (`idle` / `success` / `error`). Formulário único inline (sem bottom sheets).
-
-**Campos editáveis:** nome, apelido, e-mail (read-only), telefone (máscara), checkbox WhatsApp, região.
-
-**Seção "Trilhas que cadastrei":** busca `trilhas_pendentes` do usuário com badges de 3 estados: `pendente` / `aprovada` / `rejeitada` (com `motivo_rejeicao` inline).
-
-**Seção "Notificações por Email":** 3 toggles com auto-save:
-- **Receber emails** — ativa/desativa todos os emails (`receber_email`)
-- **Trilhas favoritas** — inclui condição das trilhas favoritadas (`email_trilhas_favoritas`)
-- **Trilhas do Strava** — inclui condição dos segmentos Strava (`email_trilhas_strava`)
-
-**Seção Strava:**
-- Se `trilhasPessoais.length > 0`: link para `/perfil/strava` + botão "Desconectar Strava"
-- Caso contrário: botão "Conectar com Strava" → `/api/strava/auth`
-
----
-
-### `/admin` — Painel administrativo
-
-Rota protegida: verifica `is_admin` no banco + redireciona para `/dashboard` se falso.
-
-**1. Trilhas pendentes (`AdminPanel`):**
-- Busca `trilhas_pendentes` onde `status = 'pendente'`
-- **Aprovar:** geocodifica lat/lon via Nominatim → salva `localidade_id`. **Fallback:** se geocoding falhar, cria localidade mínima usando o campo `regiao` da trilha → insert em `trilhas` com `aprovada = true`
-- **Rejeitar:** modal com textarea de motivo → update `status = 'rejeitada', motivo_rejeicao`
-
-**2. Sugestões Strava:**
-- Cards comparativos: config atual vs. sugestão do agente
-- Campos: solo_type · exposicao · trail_type · bioma
-
----
-
-### `/admin/tabelas` — Tabelas Mestras
-
-Painel de edição das tabelas mestras do modelo. **Todas as alterações requerem aprovação do outro admin** (fluxo dual-admin via `admin_aprovacoes`).
-
-| Tab | Tabela Supabase | Campos editáveis |
-|---|---|---|
-| Solo | `tabela_solo` | clay_pct, sand_pct, texture_class |
-| Thresholds Sazonais | `threshold_sazonal` | threshold_descansado, threshold_saturado |
-| Meia-vida de Secagem | `meia_vida_secagem` | meia_vida_h |
-| Biomas | `biomas` | chuva_penetracao, vento_penetracao, sol_penetracao, tolerancia_bioma, sazonalidade |
-| Trail Type | `trail_type_config` | meia_vida_mult, score_mult |
+`/dashboard` e `/gravar` foram removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`).
 
 ---
 
 ## Web App — API Routes
 
-### `GET /api/strava/auth`
-Inicia o fluxo OAuth do Strava. Monta o `redirect_uri` dinamicamente a partir dos headers `x-forwarded-host`/`host` da requisição e redireciona para `strava.com/oauth/authorize`.
-
-### `GET /api/strava/callback`
-Callback OAuth do Strava (usuário).
-1. Troca `code` por `access_token`
-2. Busca segmentos favoritos starred (`/api/v3/segments/starred?per_page=50`)
-3. Filtra (kom_rank != null OU distance > 500m), limita a 15
-4. Seta cookie `strava_token` (httpOnly, 1h) e redireciona para `/perfil/strava?segments=[JSON]`
-
-### `GET /api/strava/segments`
-Busca metadados de um segmento Strava individual por `?id=[segment_id]`.
-
-### `POST /api/strava/disconnect`
-Remove cookies `strava_access_token` e `strava_refresh_token`.
-
-### `GET /auth/callback` (página client-side)
-Callback Google OAuth. O `detectSessionInUrl` do `@supabase/ssr` processa o `?code=` automaticamente. A página chama `getSession()` e redireciona para `/dashboard`. Fallback: `onAuthStateChange` com timeout 10s → `/login?error=auth_failed`.
-
-### `POST /api/admin/upload-logo`
-Upload de logo de mantenedor.
-1. Recebe `multipart/form-data` com o arquivo de imagem
-2. Valida tipo (jpeg/png/webp) e tamanho
-3. Canvas comprime para WebP no frontend antes do envio
-4. Upload via service role para bucket `logos` no Supabase Storage
-5. Retorna `logo_url` pública
-
-### `POST /api/openlandmap`
-Proxy interno para consultas de composição de solo (rota mantida por compatibilidade — sem chamadas externas reais).
-
----
-
-## Web App — Componentes
-
-### `TrilhaCard`
-Card de trilha usado em `/trilhas` e `/dashboard`.
-
-**Exibe:** nome, região, bioma, trail_type, veredicto (borda colorida esquerda), aderência, chuva 48h, pico 3h, vento, frase de secagem, janela limpa, botão estrela de favorito, `LogoMantenedor` (quando `mantenedor_id` preenchido).
-
-**Cor da borda (prioridade EVITAR > ALERTA > LIBERADO, case-insensitive):**
-- `MELHOR ESPERAR` → vermelho
-- Contém `ALERTA` → amarelo
-- `DROP LIBERADO` → verde
-- Sem condição → cinza `#e5e5e5`
-
-A função `topBarColor()` e `verdictStyle()` aplicam prioridade correta: EVITAR supera ALERTA que supera LIBERADO.
-
----
-
-### `CondicaoCard`
-Card detalhado de condição de uma trilha. Usado na página `/trilhas/[id]`.
-
-**Regras de badge:**
-- `badgeSolo` retorna `null` para `GRIP PERFEITO` (badge oculto quando grip) — exibe "Solo seco" apenas quando `aderencia_status === 'SECO'` ou `acumuloAgora < 0.3mm`
-- `isAlertaVeredicto` usa `.toUpperCase().includes('ALERTA')` (não comparação exata) para detectar veredicto de atenção
-
----
-
-### `LogoMantenedor`
-Exibe o mantenedor de uma trilha com cores dinâmicas.
-
-- **`contexto='card'`**: pill escuro `#1e2018`, `nome_primario` + `nome_secundario` em cores dinâmicas
-- **`contexto='pagina'`**: sem pill, sobre header escuro, com link `↗ site_url`
-- `logo_url`: renderizado com `<img>` nativo — NUNCA usar `next/image`
-- Se `logo_url` for `null`, apenas o nome é exibido (sem elemento gráfico)
-- Mantenedor sempre opcional — componente aceita `null` sem quebrar
-
----
-
-### `TrailObservations`
-Timeline vertical de avaliações de riders.
-
-**Gate:** usuário precisa ter favoritado a trilha para publicar.
-
-**Publicar:** `supabase.from('observacoes_trilha').insert({ trilha_id, user_id, condicao_encontrada, estrelas, texto, veredicto_sistema })` — registra a condição objetiva e o veredicto do sistema no momento da avaliação. Avaliações são imutáveis após publicação.
-
-**Picker de condição (`condicao_encontrada`):** campo obrigatório — 5 pills coloridos. Valores: `seco` · `grip` · `boa` · `baixa` · `lama`. Separa condição objetiva da trilha (usada pelo agente Python) da experiência subjetiva do ride (estrelas, apenas exibição).
-
----
-
-### `Navbar`
-Barra sticky. Oculta em `/`, `/login`, `/cadastro` e `/t/*`.
-
-**Perfil assíncrono:** busca `is_admin`, `nome`, `apelido` e aprovações pendentes. Link Admin visível apenas quando `!loadingProfile && profile?.is_admin` — sem flicker. Badge vermelho se `pendingApprovals > 0`.
-
----
-
-### `PWAInstallPrompt`
-Gerencia o prompt de instalação do PWA.
-- **Android/Chrome:** captura `beforeinstallprompt` → botão "Instalar"
-- **iOS/Safari:** detecta `userAgent` → instrução "Safari → Compartilhar → Adicionar à Tela de Início"
-
----
-
-## PWA — Progressive Web App
-
-O app é instalável como PWA em Android e iOS.
-
-**`public/manifest.json`:**
-```json
-{
-  "name": "MTB Forecaster",
-  "short_name": "MTB",
-  "start_url": "/dashboard",
-  "display": "standalone",
-  "background_color": "#111111",
-  "theme_color": "#111111"
-}
-```
-
-**`public/sw.js`:** Service Worker com cache-first strategy para assets estáticos (`/manifest.json`, `/icons/*.png`). Cache name: `mtb-forecaster-v2`. Navigation requests (`mode: 'navigate'`), rotas de auth (`/auth/`), `/api/`, `/login` e `/dashboard` são passadas diretamente sem cache.
-
-**`app/layout.tsx`:** registra o SW e inclui meta tags Apple Web App.
-
----
-
-## Integração Strava
-
-### Fluxo OAuth completo
-
-```
-Rider clica "Conectar com Strava"
-        │
-        ▼
-GET /api/strava/auth
-  → redireciona para strava.com/oauth/authorize
-        │
-        ▼
-Rider autoriza no Strava
-        │
-        ▼
-GET /api/strava/callback?code=...
-  1. POST /oauth/token → access_token
-  2. GET /segments/starred?per_page=50
-  3. Filtra e serializa segmentos relevantes
-  4. Set-Cookie: strava_token (httpOnly, 1h)
-  5. Redirect /perfil/strava?segments=[JSON]
-        │
-        ▼
-/perfil/strava — rider configura solo, exposição, tipo, bioma
-  └─ salva em trilhas_pessoais
-```
-
-### Dados salvos por segmento (`trilhas_pessoais`)
-
-| Campo | Origem |
+| Rota | Uso |
 |---|---|
-| `strava_segment_id` | `s.id` |
-| `name` | `s.name` |
-| `lat` / `lon` | `s.start_latlng[0]` / `[1]` |
-| `distance` | `s.distance` (metros) |
-| `desnivel_m` | `s.total_elevation_gain` |
-| `altitude_m` | `s.elevation_high` |
-| `polyline` | `s.map.summary_polyline` |
-| `solo_type`, `exposicao`, `trail_type`, `bioma` | configurado pelo rider na UI |
-| `regiao` | derivado de `s.state` |
+| `GET /api/clima` | Reserva do Open-Meteo para o navegador: WeatherAPI no formato do OM (mesmos parâmetros, 1 ponto → objeto, vários → array, `fonte: "weatherapi"`); cache de 10 min na CDN; 503 sem `WEATHERAPI_KEY` |
+| `POST /api/send-email` | E-mail transacional e report: Resend → Brevo (`lib/email.ts`), protegido por `SEND_EMAIL_SECRET` |
+| `GET /api/og/instagram/{stories,dica,noticia,noticia-externa,mapa,alerta}` | Imagens dos posts (Satori / `next/og`), sem cache (`SEM_CACHE`) |
+| `/api/feed`, `/api/delete-item` | Feed social e remoção de itens próprios |
+| `/api/selecoes/*` | CRUD de seleções, membros e convites |
+| `/api/stripe/{checkout,portal,webhook}` | Assinaturas |
+| `/api/strava/{auth,callback,segments,disconnect}` | OAuth do Strava (uso administrativo) |
+| `/api/admin/{editar-trilha,mantenedores,strava-routes,strava-segment,trilha-segmentos,upload-logo}` | Ferramentas de admin |
+| `/api/profile/avatar`, `/api/pump-track/foto` | Upload para o Storage |
+| `/api/notificacoes/trilha-aprovada`, `/api/promo/resgatar`, `/api/public/preview` | Notificação, cupom e preview público |
+| `/api/openlandmap`, `/api/resolve-maps-url` | Solo por coordenada e resolução de links curtos do Google Maps |
+
+Chaves de API nunca vão para o navegador: o que precisa de chave passa por uma rota.
 
 ---
 
-## Integração Instagram
+## Web App — Componentes principais
 
-O agente `scripts/post_instagram.py` publica automaticamente no Instagram Business após cada execução do pipeline principal. Publica em **Feed** (1080×1080) e **Stories** (1080×1920) com cards distintos.
-
-### Fluxo
-
-1. Busca trilhas com condições reais no Supabase (sem placeholders)
-2. Seleciona trilha por `interest_score()` — ALERTA/ESPERAR têm peso maior + bônus por chuva
-3. Warm-up do endpoint OG Feed (`GET /api/og/instagram?trilha_id=UUID`) — gera/cacheia imagem de fundo via Pollinations.ai no bucket `instagram-bg`
-4. Publica no **Feed** via Graph API v21.0 com caption completa
-5. Warm-up do endpoint OG Stories (`GET /api/og/instagram/stories?trilha_id=UUID`)
-6. Publica no **Stories** via Graph API com card 1080×1920
-
-### Geração de imagem de fundo — Pollinations.ai (Flux)
-
-Prompts fixos por categoria climática — imagem gerada uma vez e cacheada em `instagram-bg/{categoria}.jpg` (5 imagens compartilhadas entre trilhas):
-
-| Categoria | Gatilho |
+| Componente | Papel |
 |---|---|
-| `sol` | rain < 0.5mm e pop_12h < 20% |
-| `nublado` | pop_12h ≥ 20% |
-| `garoa` | rain ≥ 0.5mm ou pop_12h ≥ 35% |
-| `chuva` | rain ≥ 5mm ou pop_12h > 60% |
-| `tempestade` | rain ≥ 15mm ou (rain ≥ 10mm e pop_12h ≥ 70%) |
+| `CardTrilhaAgora` (`resumirTrilha`, `ordenarCards`, `classificarVeredicto`) | Card de trilha do app inteiro: Feed, `/favoritas`, `/trilhas`, mantenedor, popup do mapa, landing. Mudou o visual ou a regra de cor, vale para todos |
+| `GridTrilhasAgora` | Grid de cards com estrela de favoritar |
+| `SuasTrilhasAgora` + `CarrosselTrilho` | Carrossel de favoritas no topo do Feed |
+| `CondicaoCard` + `components/condicao/*` | Página da trilha: `VeredictoHero`, `AlertasSection`, `Previsao24h`, `ProximosDias`, `SolarArc`, `AlertasRisco`, `DicaSetupBanner` |
+| `FiltroChip` | Chips de filtro com popover (mouse) ou `<select>` nativo (toque) |
+| `TrailObservations` | Avaliações e check-ins (condição encontrada + status da trilha) |
+| `LogoMantenedor` | Nome/logo do mantenedor (`<img>` nativo, nunca `next/image`) |
+| `MapaTrilhaSecao` | Mapa da trilha (Leaflet via `next/dynamic`) |
+| `PWAInstallPrompt` | Convite para instalar o PWA |
 
-Todos os prompts usam fotografia aérea (drone) de paisagem brasileira — sem pessoas, ciclistas, veículos ou objetos. `negative_prompt` reforça a exclusão de figuras humanas.
-
-### Endpoints OG (Satori / `next/og`)
-
-**`GET /api/og/instagram?trilha_id=UUID`** — Feed 1080×1080
-
-Layout: header (MTB FORECASTER + data) · label + nome da trilha + localização · badges de veredicto e aderência · alerta de vento (condicional) · 3 métricas (MAXIMA / CHUVA 24H / VENTO) · rodapé.
-
-**`GET /api/og/instagram/stories?trilha_id=UUID`** — Stories 1080×1920
-
-Layout vertical: foto de fundo cobre o topo (1080×1080) com gradiente que faz o fade para área escura na metade inferior. Área escura exibe: label "CONDICOES AGORA" · badges veredicto e aderência · alerta de vento (condicional) · 3 métricas · rodapé.
-
-Ambos os endpoints reutilizam o mesmo background do bucket `instagram-bg` — o Stories nunca re-gera a imagem de fundo.
-
-### Caption gerada automaticamente
-
-```
-🚵 Nome da Trilha
-📍 Cidade — Estado
-
-⛔ MELHOR ESPERAR
-Choveu 30.5mm nas últimas 48h. Com a secagem natural, o impacto
-efetivo no solo é de 10.8mm... (texto_dinamico do agente Claude)
-🌿 Solo muito úmido (10.7mm ef.)
-🕐 24/06 21h–23h · 25/06 15h–22h · 26/06 08h–10h · pico 100%
-🌧️ 1.5mm (24h)   💨 2.9m/s   🌡️ 9–13°C   💧 74%
-
-🔗 mtbforecaster.com.br
-
-#mtb #mountainbike #trilha #mtbbrasil #trailconditions ...
-```
-
-Campos incluídos: `texto_dinamico` (narrativa IA), `horarios_chuva` (janelas de chuva previstas), clima e hashtags por estado.
-
-### Renovação automática de token
-
-**Arquivo:** `scripts/refresh_instagram_token.py` + `.github/workflows/refresh-instagram-token.yml`
-
-Roda no dia 1 de cada mês às 10h UTC. Chama `fb_exchange_token` com `META_APP_ID` + `META_APP_SECRET`, inspeciona o novo token via `debug_token` e atualiza o secret `INSTAGRAM_ACCESS_TOKEN` no GitHub via `gh secret set` (requer `GH_DISPATCH_TOKEN` com permissão de Secrets).
-
-### Workflows GitHub Actions
-
-**`.github/workflows/instagram-post.yml`** — disparado via `workflow_run` após conclusão do "Agent MTB Forecaster". Sem schedule próprio.
-
-**`.github/workflows/refresh-instagram-token.yml`** — cron mensal (dia 1, 10h UTC) para renovar o token de longa duração (60 dias).
-
-### Variáveis de ambiente
-
-| Variável | Obrigatório | Descrição |
-|---|---|---|
-| `OG_API_BASE` | Sim | URL base do app (ex: `https://mtbforecaster.com.br`) |
-| `NEXT_PUBLIC_SUPABASE_URL` | Sim | URL do projeto Supabase |
-| `SUPABASE_SERVICE_ROLE_KEY` | Sim | Chave de serviço Supabase |
-| `INSTAGRAM_ACCESS_TOKEN` | Sim | Token de longa duração (60 dias) |
-| `INSTAGRAM_BUSINESS_ACCOUNT_ID` | Sim | ID da conta Business Instagram |
-| `META_APP_ID` | Sim (renovação) | ID do app no Meta Developer Dashboard (Basic Settings) |
-| `META_APP_SECRET` | Sim (renovação) | Secret do app (Basic Settings) |
-| `GH_DISPATCH_TOKEN` | Sim (renovação) | Fine-grained PAT com permissão de Secrets read/write |
-| `DRY_RUN=1` | Não | Simula sem postar |
-| `TRAIL_ID=UUID` | Não | Força trilha específica |
-
-### Execução manual / debug
-
-```bash
-# Dry run — mostra o que seria postado
-DRY_RUN=1 python scripts/post_instagram.py
-
-# Força trilha específica
-TRAIL_ID=a5cf760b-f252-491f-829b-a5e16b238b75 DRY_RUN=1 python scripts/post_instagram.py
-
-# Renovar token manualmente
-META_APP_ID=... META_APP_SECRET=... INSTAGRAM_ACCESS_TOKEN=... python scripts/refresh_instagram_token.py
-```
-
----
-
-## Banco de dados — Supabase
-
-O banco tem **34+ tabelas** organizadas em 7 grupos (inclui pump tracks e mantenedores).
-
-Para o inventário completo de cada tabela, ver `docs/supabase-tabelas.md`.
-
-### Grupo 1 — Configuração do modelo (15+ tabelas)
-
-| Tabela | Descrição |
-|---|---|
-| `enso_config` | Fases ENSO, intervalos ONI e multiplicadores genéricos sobre threshold sazonal |
-| `enso_regional_mult` | Multiplicadores ENSO por fase × macro-região (NORTE/NORDESTE têm lógica inversa) |
-| `aderencia_thresholds` | Limites de ef_combinado para SECO / GRIP PERFEITO / BOA ADERÊNCIA / BAIXA ADERÊNCIA |
-| `veredicto_pesos` | Pesos de risco por condição (aderencia_baixa, pico_3h_alto, vento_alto, etc.) |
-| `veredicto_limiares` | Limiares de decisão: ≤1 → DROP LIBERADO, ≤3 → Veja alertas, >3 → MELHOR ESPERAR |
-| `meia_vida_clima_mult` | Multiplicadores de secagem por temperatura, vento, nebulosidade, umidade e combo garoa |
-| `biomas` | Coeficientes de dossel (chuva_penetracao, vento_penetracao, sol_penetracao), tolerancia_bioma e sazonalidade |
-| `configuracoes_sistema` | Chave-valor: parâmetros do modelo, coeficientes de scoring, credenciais email |
-| `solo_type_config` | `fator_absorcao_base` e `score_mult` por tipo de solo |
-| `inclinacao_config` | Penalizadores de absorção por inclinação calculada ou desnível bruto |
-| `aderencia_descricoes` | 25 textos descritivos por (status × solo_type) |
-| `threshold_sazonal` | Thresholds mensais por região (UF específico → macro-região → DEFAULT) |
-| `meia_vida_secagem` | Taxa base de secagem por (solo_type, exposicao, regiao) — inclui coluna regional |
-| `tabela_solo` | Composição do solo: clay_pct, sand_pct, texture_class |
-| `trail_type_config` | Multiplicadores por trail_type × exposicao |
-| `microclima_config` | Mantida no BD — **não mais lida pelo Python** (supersedida por `biomas`) |
-
-### Grupo 2 — Dados operacionais principais (5 tabelas)
-
-**`trilhas`**, **`trilhas_pendentes`**, **`localidades`**, **`condicoes`** (colunas de auditoria adicionadas em jun/2026: `cloud_pct`, `humidity_pct`, `temp_media_c`, `meia_vida_base_h`), **`mantenedores`**
-
-### Grupo 3 — Pump Tracks (4 tabelas)
-**`trilhas_pumptrack`**, **`condicoes_pumptrack`**, **`fotos_pumptrack`**, **`observacoes_pumptrack`**
-
-### Grupo 4 — Strava (3 tabelas)
-**`strava_segmentos_config`**, **`trilhas_pessoais`**, **`strava_config_sugestoes`**
-
-### Grupo 5 — Usuários (2 tabelas)
-**`profiles`**, **`favoritos`**
-
-### Grupo 6 — Interações e moderação (2 tabelas)
-**`observacoes_trilha`**, **`admin_aprovacoes`**
-
-### Grupo 7 — Strava condições (1 tabela)
-**`condicoes_strava`** — mesma estrutura de `condicoes`, chave por `strava_segment_id`
+Regras que valem para toda a tela:
+- **Veredicto exibido** = pior entre 12h e 48h (`selecionarVeredicto` em `lib/veredicto.ts`), prioridade
+  ESPERAR/EVITAR > ALERTA > LIBERADO, sempre com `.toUpperCase().includes()`. Relato `fechada` dos riders vence.
+- **Solo com drift**: `recalcularSolo()` em `components/condicao/helpers.ts` aplica a secagem desde o
+  `gerado_em` e soma a chuva caída desde o report (× `chuva_penetracao`). Nunca exibir `acumulo_ef` cru.
+- **Tempo ao vivo**: toda consulta ao Open-Meteo no app usa `buscarOpenMeteo` (`lib/clima/openMeteo.ts`),
+  que cai em `/api/clima` no primeiro erro.
+- **Chuva desde o report** (`lib/chuvaRecente.ts`): chip âmbar a partir de 0,5 mm; é só aviso.
 
 ---
 
 ## Agente Python — Pipeline completo
 
-O agente `mtb-forecast.py` executa via GitHub Actions com schedule diferenciado por dia da semana (horários BRT):
+`mtb-forecast.py`, só biblioteca padrão do Python 3.11.
 
-| Dia | Execuções BRT |
-|---|---|
-| Seg – Qui | 07h |
-| Sex | 07h · 13h · 21h |
-| Sáb | 07h · 13h · 21h |
-| Dom | 07h · 13h |
+1. Carrega as tabelas do modelo do Supabase e o ONI da NOAA (fase ENSO).
+2. Carrega as trilhas aprovadas; o modelo de solo completo roda só nas que têm favorito.
+3. Prefetch em batch por grupo de clima (~95 grupos): Open-Meteo previsão + histórico (`past_hours=48+hora_atual`,
+   de anteontem 00h até agora) + nowcast ICON (últimas 6h), OpenWeather One Call e `day_summary`.
+4. Para cada trilha: `processar_trilha` → `_aplicar_override_chuva_futura` → `_aplicar_override_vento_futuro`
+   → `ajustar_por_observacoes` → `finalizar_narrativa` (texto gerado por último) → `gravar_supabase`
+   (`condicoes`, `previsao_blocos`, `condicoes_log`).
+5. Pump tracks (só previsão), disparo do `mtb-email.yml`, registro em `pipeline_runs` e `api_usage_log`.
+6. Passos seguintes do workflow: `agregar_trilhas_compostas.py` e `alertas_risco.py`.
 
-### Arquitetura de chamadas de API (jun/2026)
+Ao terminar, `instagram-post.yml` (Story de condição + mapa) e `noticia-clima.yml` rodam por `workflow_run`.
 
-O agente usa **Open-Meteo em batch**: uma única chamada de forecast e uma de histórico cobrem todos os 23 grupos de clima (multi-coordenada: `latitude=a,b,c&longitude=x,y,z`). A resposta é um array quando há múltiplas coordenadas ou um objeto único quando há apenas uma — o código trata ambos os casos.
-
-**OWM One Call 3.0 Timemachine foi removido em jun/2026.** Clima histórico (temperatura, vento, nuvens, umidade) vem exclusivamente do batch histórico Open-Meteo Archive (ERA5). O shortcircuit zero-rain também foi removido — com o batch OM a economia de chamadas é irrelevante.
-
-**Nowcast bridge ICON seamless (jun/2026):** 3ª chamada batch Open-Meteo — `past_hours=6&models=icon_seamless` — captura chuva convectiva recente que o ERA5 ainda não assimilou (lag ERA5: 4–6h; lag ICON seamless: ~1–2h). Overlay take-max por hora sobre os dados ERA5.
-
-**Quota por execução (133 trilhas, 23 grupos):**
-- Open-Meteo: **3 chamadas batch** (forecast 4d + histórico ERA5 48h + nowcast ICON 6h) — cobre todas as trilhas
-- OWM: ~46 day_summary + ~23 onecall forecast ≈ **69 chamadas**
-- Limite One Call 3.0 free: 1.000/dia · 4 execuções/dia ≈ 284 — folga confortável
-
-### Fluxo resumido
-
-```
-GitHub Actions (schedule + workflow_dispatch)
-        │
-        ▼
-1. _validar_env()
-   Verifica OPENWEATHER_API_KEY + SUPABASE_SERVICE_KEY
-        │
-        ▼
-2. Carregamento de tabelas de config (uma vez por execução)
-   15+ caches globais carregados via Supabase REST
-   Cada cache: if cache: return cache → fetch Supabase → fallback hardcoded
-        │
-        ▼
-3. fetch_oni_atual() → NOAA oni.ascii.txt
-   Lê coluna ANOM (partes[3]) — validação em 3 camadas
-   Retorna: {oni, fase_raw, fase, mult, emoji}
-        │
-        ▼
-4. _carregar_trilhas_supabase()
-   Carrega trilhas com aprovada = true + JOIN localidades + JOIN mantenedores
-   Fallback: lê trilhas.csv
-        │
-        ▼
-5. fetch_batch_openmeteo_forecast() — 1 chamada cobre todos os grupos
-   fetch_batch_openmeteo_historico() — 1 chamada ERA5 cobre todos os grupos
-   _fetch_om_nowcast_bridge() — 1 chamada ICON seamless (past_hours=6) por grupo
-   Formato multi-coordenada: latitude=a,b,c&longitude=x,y,z
-        │
-        ▼
-6. Para cada trilha — processar_trilha():
-   ├── _lookup_solo(solo_type, bioma, regiao) → clay_pct, sand_pct, texture_class
-   │
-   ├── fetch_onecall() — previsão horária 48h (OWM, fonte primária, 70%)
-   │
-   ├── fetch_onecall_day_summary() — OWM day_summary hoje + ontem
-   │     Detector de lag OM:
-   │     se ow_chuva_solo_mm > om_chuva_solo_48h_mm + 1.0mm → lag detectado
-   │         → acumulo_ef += (ow_chuva_solo_mm - om_chuva_solo_48h_mm) × 0.9
-   │
-   ├── fetch_batch_openmeteo_historico() → clima histórico (batch)
-   │     Temperatura, vento, nuvens, umidade → _ajustar_meia_vida_clima()
-   │     OM entrega vento em km/h; converter para m/s antes
-   │
-   ├── fetch_historico_chuva_om() — ERA5 precipitação (do batch)
-   │     Usa campo "precipitation" (= rain + showers + snow) — NUNCA só "rain"
-   │     Overlay nowcast ICON: take-max por hora nos últimos 6h (corrige lag ERA5)
-   │     Calcula acumulo_ef via decaimento exponencial: Σ p × 0.5^(t/τ)
-   │     Aplica chuva_penetracao do bioma em AMBAS as fontes antes de comparar
-   │
-   ├── fetch_vento_historico() — ERA5 rajadas 48h → nível alerta 1/2/3
-   │
-   ├── _enso_mult_regional(enso, uf) → multiplicador ENSO regional
-   │     Consulta enso_regional_mult por (fase_raw, macro_regiao)
-   │     NORTE/NORDESTE: lógica inversa (El Niño = seca = threshold sobe)
-   │
-   ├── calcular_aderencia() → score + status + descrição
-   │
-   ├── calcular_aderencia_futura_oc() → pior bloco de 6h
-   │
-   ├── veredicto() → sistema de pontuação de risco
-   │
-   ├── calcular_janela_oc() → melhor janela limpa
-   │
-   └── Análise Claude AI → frase_secagem contextualizada
-        │
-        ▼
-7. _aplicar_override_chuva_futura()
-   SE previsao_24h[0] ou [1] > 3mm:
-     SECO/GRIP PERFEITO → BOA ADERÊNCIA + DROP LIBERADO - Veja os alertas
-        │
-        ▼
-7b. ajustar_por_observacoes()
-    Consulta observacoes_trilha últimas 24h
-    Acumula delta de risco (baixa=+1, lama=+2, cap=+2)
-        │
-        ▼
-8. gravar_supabase()
-   DELETE + INSERT em condicoes por trilha_id (~45 campos)
-   Inclui: cloud_pct, humidity_pct, temp_media_c, meia_vida_base_h
-        │
-        ▼
-9. processar_segmentos_strava()
-   Mesmo pipeline → gravar_condicoes_strava()
-        │
-        ▼
-9b. _processar_pumptracks()
-   Sem modelo de solo — apenas previsão do tempo
-   DELETE + INSERT em condicoes_pumptrack
-        │
-        ▼
-10. Notificações personalizadas
-    Email: profiles com receber_email = true
-        │
-        ▼
-11. Log e artefato
-    tee → debug_YYYY-MM-DD.log
-    Upload como artifact GitHub Actions (retido 30 dias)
-```
+**Simulador:** `tests/simulador_pipeline.py` roda o caminho do loop principal para uma trilha sem rede, com a
+calibração de produção (`tests/fixtures/calibracao_modelo_25dez2026.json`). Cenários em
+`tests/test_pipeline_cenarios.py`.
 
 ---
 
-## Modelo de solo e aderência
+## Agente Python — Hourly
 
-Para a documentação completa das fórmulas, ver `docs/formulas-modelo.md`.
-
-### Resumo do pipeline
-
-1. **Composição do solo** via `tabela_solo` — lookup prioritário por (solo_type, bioma, regiao)
-2. **Decaimento exponencial** — `acumulo_ef = Σ p_i × chuva_penetracao × 0.5^(t_i / τ)`
-3. **Meia-vida base** por (solo_type, exposicao, regiao) — coluna `regiao` adicionada em jun/2026
-
-| regiao | terra/fechada | fator vs DEFAULT |
-|---|---|---|
-| DEFAULT / SUDESTE | 36h | ×1.00 |
-| SUL | 46h | +28% (frio/úmido) |
-| NORTE | 56h | +55% (umidade amazônica) |
-| NORDESTE | 23h | −35% (seco/quente) |
-| CENTRO-OESTE | 31h | −15% (cerrado) |
-
-4. **Multiplicadores climáticos** via `meia_vida_clima_mult` — temperatura, vento, nebulosidade, umidade
-5. **Combo garoa** (jun/2026): `humidity ≥ 85% + cloud ≥ 70%` → multiplicador adicional × 1.10. Stack máximo: base × 1.25 × 1.20 × 1.10 ≈ × 1.65
-6. **Multiplicador trail_type** via `trail_type_config`
-7. **Clamp final:** `max(4h, min(72h, meia_vida))`
-8. **Thresholds sazonais** via `threshold_sazonal` — cascata UF → macro-região → DEFAULT
-9. **ENSO regional** via `enso_regional_mult` — consulta por (fase_raw, macro_regiao) com lógica inversa para NORTE/NORDESTE
-10. **Tolerância de microclima** — `fator_tolerancia(trail) = tolerancia_bioma × sensibilidade` — multiplicador mestre aplicado a todas as camadas de threshold (descanso, saturação, grip)
-11. **Limiar de descanso** — `limiar_descanso = threshold_solo_descansado(mes, enso, trail)`; `solo_descansado = acumulo_ef < limiar_descanso`
-12. **Normalização para status de aderência** — `ef_normalizado = acumulo_ef / fator_tolerancia`, comparado contra `aderencia_thresholds` (SECO / GRIP PERFEITO / BOA ADERÊNCIA / BAIXA ADERÊNCIA)
-
-> Nomenclatura unificada em jun/2026 — ver [Notas de versão](#notas-de-versão) para o mapeamento completo nome-antigo → nome-atual.
+`mtb-forecast-only.py`, a cada 4h (00/04/08/12/16/20h BRT). Atualiza só as colunas de previsão
+(`previsao_blocos`, `fds_d*`, métricas de 12h) e **só piora** o `veredicto_12h` (nunca rebaixa a gravidade, nunca
+grava em trilha sem favorito). Fonte por grupo: OWM (só nas horas de `OWM_HORAS_BRT`) → Open-Meteo batch →
+WeatherAPI. O log mostra `[fonte] <grupo>: owm|om|weatherapi`. Unidades iguais às do pipeline: vento em m/s,
+rajada em km/h. No fim roda `alertas_risco.py` e `post_instagram_alertas.py`.
 
 ---
 
-## Cálculo de veredicto
+## Reservas de API
 
-Pontos de risco acumulados (pesos na tabela `veredicto_pesos`, limiares em `veredicto_limiares`):
+Regra: **toda consulta tem reserva e passa para ela no primeiro erro.** Nova tentativa só na última fonte.
 
-| Condição | Pontos |
+| Dado | Cadeia |
 |---|---|
-| BAIXA ADERÊNCIA | +3 |
-| BOA ADERÊNCIA | +2 |
-| GRIP PERFEITO | +1 |
-| pico_3h ≥ 15mm | +2 |
-| pico_3h ≥ 10mm | +1 |
-| rain_mm ≥ 8mm | +1 |
-| wind_ms ≥ 12 m/s | +1 |
-| Inclinação > 30% com umidade | +2 |
-| Inclinação > 20% com umidade | +1 |
-| Natural inclinada + chuva + aderência ≤ BOA | +1 |
-| Bikepark (redução) | −1 |
-| Bikepark saturado | +2 |
-| Vento histórico nível 3 (> 90 km/h) | +2 |
-| Vento histórico nível 2 (65–90 km/h) | +1 |
-| Vento histórico nível 2 + solo encharcado | +1 adicional |
-| Vento histórico nível 1 (55–65 km/h) + encharcado | +1 |
-| Rajada prevista ≥ 30 km/h (aberta) | risco mínimo = 2 |
-| Rajada prevista ≥ 50 km/h (fechada) | risco mínimo = 2 |
-| Aderência futura piora 2 graus | +2 |
-| Aderência futura piora 1 grau | +1 |
-| Aderência futura melhora | −1 |
-| pico_proximas_3h ≥ 10mm (iminente alta) | +2 |
-| pico_proximas_3h ≥ 5mm (iminente) | +1 |
+| Previsão (pipeline) | OpenWeather → Open-Meteo → WeatherAPI → Windy |
+| Histórico de chuva, clima e vento | Open-Meteo batch → Open-Meteo individual → WeatherAPI hora a hora → última condição + secagem |
+| Chuva de hoje/ontem (detector de lag) | OpenWeather `day_summary` → WeatherAPI history |
+| Previsão (Hourly) | OpenWeather → Open-Meteo batch → WeatherAPI |
+| Calor (alertas) | Open-Meteo → WeatherAPI |
+| Fogo (alertas) | INPE Queimadas → NASA FIRMS |
+| Narrativa | DeepSeek → Claude → Gemini → Groq → texto local |
+| Texto de composta / notícias | DeepSeek → Claude (→ texto local na composta) |
+| Busca da notícia externa | Tavily → Claude com `web_search` |
+| Tempo no navegador | Open-Meteo direto → `/api/clima` (WeatherAPI) |
+| Previsão estendida das seleções | Open-Meteo → WeatherAPI |
+| E-mail | Resend → Brevo |
 
-| Total | Veredicto |
+**Disjuntores:** 429 do OpenWeather ou do Open-Meteo desliga a fonte no resto da execução; a IA sai depois de
+2 falhas seguidas. Instagram e Strava não têm alternativa.
+
+**Cota do OpenWeather:** 1.000 chamadas/dia UTC. Pipeline ≈ 124 por rodada, Hourly ≈ 95 por rodada nas horas
+com OWM; total ≈ 694/dia (seg–qui) e ≈ 818/dia (sex–dom).
+
+---
+
+## Modelo de solo e veredicto
+
+Resumo (detalhes em [docs/formulas-modelo.md](docs/formulas-modelo.md)):
+
+1. **Chuva no solo**: `precipitation` hora a hora × `chuva_penetracao` do bioma (a mata segura parte da chuva).
+   Vale para todas as fontes antes de qualquer comparação.
+2. **Secagem**: meia-vida por solo × exposição × macro-região (`meia_vida_secagem`), ajustada por temperatura,
+   vento, nuvens, umidade (com o combo garoa) e tipo de trilha; limite de 4 a 72h.
+3. **Acúmulo efetivo**: `acumulo_ef = Σ chuva_no_solo × 0.5^(horas_atrás / meia_vida)` + correção do detector
+   de lag (`day_summary` sem a previsão do resto de hoje).
+4. **Aderência**: `ef_normalizado = acumulo_ef / (tolerancia_bioma × sensibilidade)` → SECO (≤ 0) · GRIP
+   PERFEITO (0–3) · BOA ADERÊNCIA - ÚMIDO (3–7) · BAIXA ADERÊNCIA (≥ 7), com recuperação e garoa ativa.
+5. **Limiares sazonais**: `threshold_sazonal` (UF → macro-região → DEFAULT) × ENSO regional
+   (`enso_regional_mult`; Norte, Nordeste e Centro-Oeste com lógica inversa).
+6. **Veredicto**: soma de riscos (`veredicto_pesos`) → ≤ 1 DROP LIBERADO · ≤ 3 Veja os alertas · ≥ 4 MELHOR
+   ESPERAR; depois os overrides de chuva e vento futuros e os relatos dos riders. Tabela em
+   [docs/veredicto.md](docs/veredicto.md).
+7. **Texto** (`texto_dinamico`): 3–5 frases em tom de conversa, sem jargão, geradas por último e conferidas
+   contra o veredicto e a aderência (`_narrativa_contradiz`).
+
+---
+
+## Funcionalidades isoladas
+
+Features novas ficam fora do pipeline principal: script, tabela e interruptor próprios. Os interruptores ficam em
+`/admin/funcionalidades` (tabela `funcionalidades`); os scripts consultam `ff.ligado("chave")`
+(`scripts/funcionalidades.py`). Falha de leitura = ligado.
+
+| Funcionalidade | Script |
 |---|---|
-| ≤ 1 | DROP LIBERADO |
-| 2–3 | DROP LIBERADO - Veja os alertas |
-| ≥ 4 | MELHOR ESPERAR |
+| Alertas de calor e fogo (`alertas_risco`) e Stories dos alertas (`alertas_instagram`) | `scripts/alertas_risco.py`, `scripts/post_instagram_alertas.py` |
+| Trilhas compostas por trechos (`trilhas_compostas`, `texto_composta`) | `scripts/agregar_trilhas_compostas.py` |
+| Notícia climática interna e externa (+ Instagram) | `scripts/post_noticia_clima.py`, `scripts/post_noticia_externa.py` |
+| Reels de clima extremo | `scripts/post_reels_clima_extremo.py` |
+| Story de condição, Story do mapa, Dica do dia | `scripts/post_instagram.py`, `post_instagram_mapa.py`, `post_instagram_dica.py` |
+
+Os **alertas de risco** cobrem só as trilhas monitoradas: fogo por focos de satélite (≤ 5 km perto, 5–15 km na
+região) e calor (sensação ≥ 40°C ou máxima ≥ 37°C extremo; ≥ 37°C / ≥ 34°C forte). São só aviso: não mudam
+status, cor nem ordem. O mesmo texto aparece no card, no mapa, na página, no feed, no e-mail e no Story.
+
+---
+
+## Report por e-mail
+
+`mtb_email_html.py` manda o report para todo perfil com `receber_email = true` (padrão) que tenha favoritas, a
+cada rodada do pipeline. Usa a mesma regra de exibição do app (pior entre 12h/48h, `fechada` vence, solo com
+drift, vento em km/h) e manda HTML + texto puro com rótulos fixos, lido também por agentes de IA (`/muse`).
+Envio por `/api/send-email` (Resend → Brevo). Opt-out no card da aba Conta do `/perfil`.
+Teste local: `python mtb_email_html.py --preview pasta/` (não envia) ou `--somente <email>`.
+
+---
+
+## Instagram
+
+Toda chamada à Graph API passa por `scripts/instagram_comum.py`. Falha de publicação nunca é engolida: o job fica
+vermelho.
+
+| Post | Script | Formato | Quando |
+|---|---|---|---|
+| Condição de trilha | `post_instagram.py` | Story | depois de cada rodada do pipeline |
+| Mapa das trilhas por região | `post_instagram_mapa.py` | Story (só fundos claros) | depois do Story de condição |
+| Dica do dia | `post_instagram_dica.py` | Feed 1080×1350 com legenda | 06h30 BRT |
+| Notícia climática | `post_noticia_clima.py` | Story | depois do pipeline |
+| Notícia externa | `post_noticia_externa.py` | Story | 07h BRT |
+| Reels de clima extremo | `post_reels_clima_extremo.py` | Reels com legenda | 07h20 BRT |
+| Alertas de calor e fogo | `post_instagram_alertas.py` | Story | no Hourly, só com alerta novo |
+
+As imagens vêm de `/api/og/instagram/*` (peças comuns em `app/api/og/instagram/_comum/og.tsx`: Barlow
+Condensed + DM Sans, 8 temas de fundo alternados por dia e tipo de post, `?tema=` força um tema). O token é de
+Página e não expira; `refresh-instagram-token.yml` confere toda segunda e avisa os admins por e-mail se algo
+estiver errado.
 
 ---
 
 ## GitHub Actions — Workflows
 
-### Workflow principal
-
-**Arquivo:** `.github/workflows/mtb-forecast-workflow.yml`
-
-#### Gatilhos
-
-```yaml
-on:
-  schedule:
-    - cron: "0 10 * * *"      # 07h BRT — todos os dias (Seg–Dom)
-    - cron: "0 16 * * 0,5,6"  # 13h BRT — Sex, Sáb, Dom
-    - cron: "0 0 * * 0,6"     # 21h BRT — Sex (0h UTC Sáb) e Sáb (0h UTC Dom)
-  workflow_dispatch:           # execução manual via UI do GitHub
-```
-
-#### Steps do job
-
-```yaml
-- actions/checkout@v4
-- actions/setup-python@v5 (Python 3.11, cache: "pip")
-- run: pip install -r requirements.txt
-- run: python mtb-forecast.py 2>&1 | tee debug_$(date +%Y-%m-%d).log
-- actions/upload-artifact@v4  # if: always() — log retido 30 dias
-```
-
-#### Variáveis de ambiente no job
-
-```yaml
-env:
-  OPENWEATHER_API_KEY:       ${{ secrets.OPENWEATHER_API_KEY }}
-  ANTHROPIC_API_KEY:         ${{ secrets.ANTHROPIC_API_KEY }}
-  SUPABASE_SERVICE_KEY:      ${{ secrets.SUPABASE_SERVICE_KEY }}
-  SUPABASE_URL:              https://[projeto].supabase.co
-  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-```
-
----
-
-### Workflow Instagram
-
-**Arquivo:** `.github/workflows/instagram-post.yml`
-
-Disparado via `workflow_run` após conclusão do "Agent MTB Forecaster". Executa `scripts/post_instagram.py` — seleciona trilha, gera cards OG via Pollinations.ai + Satori e publica no Feed e Stories do Instagram Business via Graph API v21.0.
-
-**Arquivo:** `.github/workflows/refresh-instagram-token.yml`
-
-Cron mensal (dia 1, 10h UTC). Renova o `INSTAGRAM_ACCESS_TOKEN` via `fb_exchange_token` e atualiza o secret no GitHub.
-
-#### Secrets necessários
-
-```yaml
-OG_API_BASE:                   ${{ vars.OG_API_BASE }}
-NEXT_PUBLIC_SUPABASE_URL:      https://[projeto].supabase.co
-SUPABASE_SERVICE_ROLE_KEY:     ${{ secrets.SUPABASE_SERVICE_KEY }}
-INSTAGRAM_ACCESS_TOKEN:        ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
-INSTAGRAM_BUSINESS_ACCOUNT_ID: ${{ secrets.INSTAGRAM_BUSINESS_ACCOUNT_ID }}
-META_APP_ID:                   ${{ secrets.META_APP_ID }}
-META_APP_SECRET:               ${{ secrets.META_APP_SECRET }}
-GH_DISPATCH_TOKEN:             ${{ secrets.GH_DISPATCH_TOKEN }}
-```
-
----
-
-### Rodada parcial (manual)
-
-**Arquivo:** `.github/workflows/mtb-forecast-parcial.yml`
-
-Workflow manual (`workflow_dispatch`) que roda o pipeline completo só para um estado e/ou uma
-trilha. Substituiu, em 25/12/2026, os antigos "Debug Trilhas" e "Por Estado", e a "Análise de
-Trilha" (que refazia o cálculo da meia-vida à parte e já divergia do pipeline).
-
-Grava em `condicoes` de produção, como o principal, mas **sem** `GH_DISPATCH_TOKEN` (não dispara o
-report por e-mail, que iria para todos os usuários) e sem pump tracks (`SKIP_PUMPTRACKS`). As chaves
-de API são as mesmas do principal: ao mudar uma, mudar nos dois.
-
-#### Inputs
-
-| Input | Tipo | Descrição |
+| Workflow | Quando | O que faz |
 |---|---|---|
-| `estado` | dropdown | UF para filtrar; `nenhum` não filtra |
-| `trilha` | string | UUID ou parte do nome da trilha |
-| `debug_model` | dropdown | Ativa logs detalhados do modelo (`[DEBUG]` por trilha) |
+| `mtb-forecast-workflow.yml` | 06h diário + 12h sex–dom (cron-job.org) | Pipeline completo, compostas, alertas |
+| `mtb-forecast-hourly.yml` | a cada 4h (cron-job.org) | Previsão, alertas e Stories de alerta |
+| `mtb-forecast-parcial.yml` | manual | Rodada parcial |
+| `mtb-email.yml` | disparado pelo pipeline | Report por e-mail |
+| `instagram-post.yml` | `workflow_run` do pipeline (ou manual, `so_mapa`/região) | Story de condição + mapa |
+| `noticia-clima.yml` | `workflow_run` do pipeline verde | Notícia climática |
+| `noticia-externa.yml` | 07h BRT | Notícia externa |
+| `reels-clima-extremo.yml` | 07h20 BRT | Reels |
+| `instagram-dica.yml` | 06h30 BRT | Dica do dia |
+| `check-apis.yml` | 06h BRT (cron-job.org) | Saúde das APIs, cotas, modelos de IA, token do Instagram; e-mail de status |
+| `refresh-instagram-token.yml` | segunda 07h BRT | Confere/renova o token do Instagram |
 
-Pelo menos um entre `estado` e `trilha` é obrigatório. Para rodar tudo, use o Agent MTB Forecaster.
-Para diagnosticar uma trilha, use `trilha=<uuid>` com `debug_model=true`.
+O schedule nativo do GitHub descartava ~80% dos ticks; por isso os principais rodam pelo cron-job.org. Agenda e
+cota em [.github/workflows/agenda.md](.github/workflows/agenda.md).
 
-#### Variáveis de filtro injetadas como env
+---
 
-```yaml
-MTB_ESTADO:    ${{ inputs.estado }}   # vazio quando "nenhum"
-TRILHA_DEBUG:  ${{ inputs.trilha }}
-DEBUG_MODEL:   ${{ inputs.debug_model }}
-```
+## Banco de dados — Supabase
+
+56 tabelas no schema `public`, todas com RLS. Inventário completo em
+[docs/supabase-tabelas.md](docs/supabase-tabelas.md).
+
+| Grupo | Tabelas |
+|---|---|
+| Modelo (16) | `configuracoes_sistema`, `tabela_solo`, `threshold_sazonal`, `meia_vida_secagem`, `enso_config`, `enso_regional_mult`, `aderencia_thresholds`, `veredicto_pesos`, `veredicto_limiares`, `meia_vida_clima_mult`, `biomas`, `trail_type_config`, `solo_type_config`, `inclinacao_config`, `aderencia_descricoes` |
+| Trilhas | `trilhas`, `localidades`, `mantenedores`, `condicoes`, `previsao_blocos`, `condicoes_log`, `trilha_segmentos` |
+| Usuários e social | `profiles`, `favoritos`, `seguidores`, `feed_eventos`, `bicicletas`, `assinaturas` |
+| Interações | `observacoes_trilha`, `admin_aprovacoes` |
+| Seleções | `selecoes_trilhas`, `selecao_trilhas_itens`, `selecao_membros`, `selecao_convites` |
+| Pump tracks | `trilhas_pumptrack`, `condicoes_pumptrack`, `fotos_pumptrack`, `observacoes_pumptrack` |
+| Alertas | `alertas_trilha`, `alertas_instagram` |
+| Conteúdo | `instagram_dicas`, `noticias_clima`, `noticias_externas`, `frases_motivacionais` |
+| Operação | `funcionalidades`, `api_usage_log`, `api_limits`, `pipeline_runs` |
+
+Migrations em `supabase/migrations/`. As chaves JWT legadas do Supabase foram desativadas (26/12/2026) e não
+devem ser reativadas: o app usa as chaves novas (publishable / secret).
 
 ---
 
@@ -932,126 +349,53 @@ DEBUG_MODEL:   ${{ inputs.debug_model }}
 
 ### GitHub Actions Secrets
 
-| Secret | Obrigatório | Uso |
-|---|---|---|
-| `OPENWEATHER_API_KEY` | Sim | One Call 3.0 forecast + day_summary histórico |
-| `SUPABASE_SERVICE_KEY` | Sim | Leitura/gravação no Supabase (service_role) |
-| `ANTHROPIC_API_KEY` | Recomendado | Claude AI — frases de secagem contextualizadas |
-| `INSTAGRAM_ACCESS_TOKEN` | Opcional | Token de longa duração (60 dias) para post no Instagram |
-| `INSTAGRAM_BUSINESS_ACCOUNT_ID` | Opcional | ID da conta Business Instagram |
-| `META_APP_ID` | Opcional | ID do app Meta (Basic Settings) — renovação mensal do token |
-| `META_APP_SECRET` | Opcional | Secret do app Meta (Basic Settings) — renovação mensal |
-| `GH_DISPATCH_TOKEN` | Opcional | Fine-grained PAT com Secrets read/write — atualiza token via `gh secret set` |
+| Secret | Uso |
+|---|---|
+| `SUPABASE_SERVICE_KEY` | Escrita no banco pelos scripts |
+| `OPENWEATHER_API_KEY` | One Call 3.0 e `day_summary` |
+| `WEATHERAPI_KEY` | Reserva de previsão, histórico e calor |
+| `WINDY_API_KEY` | Última reserva da previsão |
+| `FIRMS_MAP_KEY` | NASA FIRMS (reserva do INPE) |
+| `DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` | Cadeia de IA |
+| `TAVILY_API_KEY` | Busca da notícia externa |
+| `RESEND_API_KEY`, `BREVO_API_KEY`, `SEND_EMAIL_SECRET` | E-mail e checagem de consumo |
+| `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_BUSINESS_ACCOUNT_ID`, `META_APP_ID`, `META_APP_SECRET` | Instagram |
+| `GH_DISPATCH_TOKEN` | Disparo de workflows (e-mail) e atualização de secrets |
 
-> Credenciais de email (`email_from`, `email_password`, `email_smtp_host`, `email_smtp_port`) são armazenadas em `configuracoes_sistema` no Supabase — sem necessidade de secret no Actions.
+### Vercel / `.env.local`
 
-### Next.js — `.env.local`
-
-```env
-# Supabase (obrigatório)
-NEXT_PUBLIC_SUPABASE_URL=https://[projeto].supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=sua_anon_key_aqui
-
-# Strava OAuth
-NEXT_PUBLIC_STRAVA_CLIENT_ID=seu_client_id
-NEXT_PUBLIC_STRAVA_REDIRECT_URI=https://www.mtbforecaster.com.br/api/strava/callback
-STRAVA_CLIENT_SECRET=seu_client_secret
-
-# Stripe (planos de assinatura)
-NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_...
-STRIPE_SECRET_KEY=sk_...
+```bash
+NEXT_PUBLIC_SUPABASE_URL=...
+NEXT_PUBLIC_SUPABASE_ANON_KEY=...        # chave publishable
+SUPABASE_SERVICE_ROLE_KEY=...            # chave secret (só servidor)
+NEXT_PUBLIC_APP_URL=...  NEXT_PUBLIC_SITE_URL=...
+NEXT_PUBLIC_STRAVA_CLIENT_ID=...  STRAVA_CLIENT_SECRET=...
+STRIPE_SECRET_KEY=...  STRIPE_WEBHOOK_SECRET=...
+SEND_EMAIL_SECRET=...  RESEND_API_KEY=...  RESEND_LIMITE_DIA=200  BREVO_API_KEY=...
+WEATHERAPI_KEY=...                       # reserva /api/clima e previsão estendida
 ```
 
-> O web app usa apenas a **anon key** com Row Level Security. A `service_role key` é usada exclusivamente pelo agente Python.
-
-### Variáveis Vercel
-
-Configure em **Vercel → Settings → Environment Variables** as mesmas do `.env.local`.
-
-Para Google OAuth: configure em **Supabase → Authentication → Providers → Google** com Client ID e Secret do Google Cloud Console.
+Nunca criar o cliente do Supabase no nível de módulo: sem a variável na Vercel, todas as páginas quebram.
 
 ---
 
-## Desenvolvimento local
-
-### Pré-requisitos
-
-- Node.js 18+
-- Python 3.11+
-- Conta no [Supabase](https://supabase.com)
-- Conta no [Strava API](https://www.strava.com/settings/api) (opcional)
-
-### Instalação
+## Desenvolvimento local e testes
 
 ```bash
-# 1. Clonar o repositório
-git clone https://github.com/mtb-forecast/mtb-forecast-app.git
-cd mtb-forecast-app
-
-# 2. Instalar dependências Node
 npm install
+cp .env.example .env.local   # preencha as chaves
+npm run dev                  # http://localhost:3000
+npm run build                # confere tipos e build de produção
+npx tsc --noEmit && npm run lint
 
-# 3. Configurar variáveis de ambiente
-cp .env.example .env.local
-# edite .env.local com suas chaves
-
-# 4. Rodar em desenvolvimento
-npm run dev
-```
-
-O app estará disponível em `http://localhost:3000`.
-
-### Rodar o agente localmente
-
-```bash
-# Instalar dependências Python
 pip install -r requirements.txt
-
-# Configurar variáveis de ambiente
-export OPENWEATHER_API_KEY=sua_chave
-export SUPABASE_SERVICE_KEY=sua_service_key
-export ANTHROPIC_API_KEY=sua_chave   # opcional
-
-python mtb-forecast.py
+python -m unittest discover -s tests -v   # sem rede e sem banco
 ```
 
-### Aplicar migrações Supabase
+Variáveis para rodar o agente localmente: `SUPABASE_SERVICE_KEY`, `OPENWEATHER_API_KEY`, `WEATHERAPI_KEY` e as
+chaves de IA. Scripts isolados aceitam `--dry-run` onde faz sentido (ex: `alertas_risco.py`).
 
-```bash
-# Via Supabase CLI
-supabase db push
-
-# Ou manualmente no SQL Editor do Supabase Dashboard
-# Arquivos em supabase/migrations/ na ordem das fases
-```
-
----
-
-## Como adicionar trilhas
-
-### Via painel admin (recomendado)
-
-Riders autenticados cadastram trilhas em `/trilhas/cadastrar`. A trilha entra em `trilhas_pendentes` com `status = 'pendente'` e aguarda aprovação em `/admin`. Na aprovação:
-1. Geocodificação reversa via Nominatim salva `localidade_id` na trilha
-2. Registro inserido em `trilhas` com `aprovada = true`
-
-### Via SQL direto no Supabase
-
-```sql
-INSERT INTO trilhas (name, lat, lon, solo_type, exposicao, altitude_m, trail_type, regiao,
-                     desnivel_m, extensao_km, bioma, aprovada)
-VALUES ('ZigZag - Campos do Jordão', -22.768683, -45.614767, 'preto', 'fechada',
-        1630, 'natural', 'SP', 480, 32, 'Mata Atlântica', true);
-```
-
-### Via CSV (fallback do agente)
-
-Se o Supabase estiver indisponível, o agente faz fallback para `trilhas.csv`:
-
-```csv
-name;lat;lon;solo_type;exposicao;altitude_m;trail_type;desnivel_m;extensao_km;regiao;bioma
-ZigZag - Campos do Jordao - SP;-22.768683;-45.614767;preto;fechada;1630;natural;480;32;SP;Mata Atlântica
-```
+**Branches:** todo trabalho vai para `develop`; `main` recebe merge por PR. A Vercel publica a `main`.
 
 ---
 
@@ -1059,101 +403,128 @@ ZigZag - Campos do Jordao - SP;-22.768683;-45.614767;preto;fechada;1630;natural;
 
 | Campo | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `name` | string | Sim | Nome da trilha |
-| `lat` | float | Sim | Latitude decimal (negativo para sul) |
-| `lon` | float | Sim | Longitude decimal (negativo para oeste) |
-| `solo_type` | string | Sim | Tipo de solo — ver tabela abaixo |
-| `exposicao` | string | Sim | `aberta` ou `fechada` |
-| `altitude_m` | int | Sim | Altitude média em metros |
-| `trail_type` | string | Sim | `natural` ou `bikepark` |
-| `regiao` | string | Sim | Sigla UF: SP, MG, RJ, RS... |
-| `desnivel_m` | float | Não | Desnível total (m) — habilita cálculo de inclinação |
-| `extensao_km` | float | Não | Extensão total (km) — habilita cálculo de inclinação |
-| `bioma` | string | Não | Ex: `Mata Atlântica` — ativa ajuste microclimático |
-| `mantenedor_id` | uuid | Não | FK para `mantenedores` — exibe LogoMantenedor |
+| `name` | text | Sim | Nome da trilha |
+| `lat`, `lon` | float | Sim | Coordenadas (centróide do GPX) |
+| `solo_type` | text | Sim | Ver tabela abaixo |
+| `exposicao` | text | Sim | `aberta`, `mista` ou `fechada` |
+| `altitude_m` | int | Sim | Altitude média (m) |
+| `trail_type` | text | Sim | `natural` ou `bikepark` |
+| `regiao` | text | Sim | UF (SP, MG, RJ…) |
+| `bioma` | text | Não | Ex: `Mata Atlântica` (ativa os coeficientes da mata) |
+| `sensibilidade` | numeric | Não | Ajuste fino da tolerância (padrão 1.0) |
+| `desnivel_m`, `extensao_km` | float | Não | Habilitam o cálculo de inclinação |
+| `polyline`, `elevation_profile` | text/jsonb | Não | Traçado e perfil do GPX |
+| `mantenedor_id` | uuid | Não | Mantenedor / bike park |
+| `localidade_id` | uuid | Não | Cidade/estado (geocodificação reversa) |
 
 ### Valores de `solo_type`
 
-| Valor | Meia-vida base (aberta / fechada) — DEFAULT | Quando usar |
+| Valor | Meia-vida base aberta / mista / fechada (DEFAULT) | Quando usar |
 |---|---|---|
-| `terra` | 24h / 36h | Terra batida, barro, trilhas de mata |
-| `misto` | 18h / 28h | Combinação de terra e pedra |
-| `misto_mg` | 12h / 18h | Misto com minério — Quadrilátero Ferrífero |
-| `preto` | 14h / 24h | Serapilheira sobre Cambissolos/quartzitos |
-| `pedra` | 6h / 10h | Trilhas predominantemente rochosas |
-| `ferro` | 8h / 14h | Solo ferruginoso — Quadrilátero Ferrífero |
+| `terra` | 24h / 30h / 36h | Terra batida, barro, trilhas de mata |
+| `misto` | 18h / 23h / 28h | Terra e pedra |
+| `misto_mg` | 12h / 15h / 18h | Misto com minério (Quadrilátero Ferrífero) |
+| `preto` | 14h / 19h / 24h | Serapilheira sobre Cambissolos/quartzitos |
+| `pedra` | 6h / 8h / 10h | Predominantemente rochosa |
+| `ferro` | 8h / 11h / 14h | Solo ferruginoso (Quadrilátero Ferrífero) |
 
-> Valores variam por macro-região (`meia_vida_secagem.regiao`). Os valores acima são da região DEFAULT/SUDESTE.
+Os valores mudam por macro-região (`meia_vida_secagem.regiao`): terra/fechada vai de 23h (Nordeste) a 56h (Norte).
 
-> `ferro` e `misto_mg` exibem automaticamente o badge **Quadrilátero Ferrífero**.
-
-### Valores de `exposicao`
-
-| Valor | Quando usar |
-|---|---|
-| `fechada` | Mata densa, sombra, pouca ventilação |
-| `aberta` | Campos, chapadas, cristas, bike parks sem cobertura |
-
-> Threshold de alerta de rajada: ≥ 30 km/h (aberta) · ≥ 50 km/h (fechada).
+Rajada que soma risco no veredicto: ≥ 25 km/h (aberta) · ≥ 30 km/h (fechada/mista) · ≥ 40 km/h vira rajada de
+tempestade.
 
 ---
 
 ## APIs utilizadas
 
-| API | Uso | Requer cadastro |
-|---|---|---|
-| [OpenWeather One Call 3.0](https://openweathermap.org/api/one-call-3) | Previsão horária 48h (peso 70% na fusão) | Sim |
-| [OpenWeather Day Summary](https://openweathermap.org/api/one-call-3#history_daily_aggregation) | `/data/3.0/onecall/day_summary` hoje+ontem — detector de lag de assimilação OM | Sim |
-| [Open-Meteo Forecast](https://open-meteo.com) | Previsão horária 30% + batch multi-coordenada | Não |
-| [Open-Meteo Archive (ERA5)](https://open-meteo.com/en/docs/historical-weather-api) | Precipitação, temperatura, vento e umidade históricos em batch multi-coordenada | Não |
-| [NOAA CPC](https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt) | Índice ONI para classificação ENSO | Não |
-| [Anthropic Claude](https://console.anthropic.com) | Frases de secagem contextualizadas por região e ENSO | Sim |
-| [Supabase](https://supabase.com) | Banco de dados + Auth (e-mail + Google OAuth) + Storage | Sim |
-| [Strava API v3](https://developers.strava.com) | OAuth + segmentos favoritos starred | Sim |
-| [Nominatim (OpenStreetMap)](https://nominatim.openstreetmap.org) | Geocodificação reversa na aprovação de trilhas | Não |
-| [Stripe](https://stripe.com) | Planos de assinatura | Sim |
-| [Pollinations.ai (Flux)](https://pollinations.ai) | Geração de backgrounds para cards Instagram — 5 prompts fixos por categoria climática, cacheados em `instagram-bg` | Não |
-| [Meta Graph API v21.0](https://developers.facebook.com/docs/graph-api) | Publicação no Instagram Feed e Stories via `/{user_id}/media` + `/media_publish` | Sim |
-| [Tabler Icons](https://tabler.io/icons) | Ícones vetoriais (webfont CDN) | Não |
+| API | Uso |
+|---|---|
+| [OpenWeather One Call 3.0](https://openweathermap.org/api/one-call-3) | Previsão horária (agora → +47h) e `day_summary` hoje/ontem |
+| [Open-Meteo](https://open-meteo.com) | Previsão, histórico (`past_hours`) e nowcast ICON em batch multi-coordenada; tempo ao vivo no navegador |
+| [WeatherAPI](https://www.weatherapi.com) | Reserva de previsão, histórico, chuva diária, calor e do Open-Meteo do navegador |
+| [Windy](https://api.windy.com) | Última reserva da previsão |
+| [NOAA CPC](https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt) | Índice ONI (ENSO) |
+| [INPE Queimadas](https://terrabrasilis.dpi.inpe.br/queimadas/) | Focos de fogo (CSV diário) |
+| [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov) | Reserva dos focos de fogo (VIIRS) |
+| DeepSeek · Anthropic Claude · Google Gemini · Groq | Narrativa, textos e notícias |
+| [Tavily](https://tavily.com) | Busca da notícia externa (reserva: Claude com `web_search`) |
+| [Resend](https://resend.com) · [Brevo](https://www.brevo.com) | E-mail |
+| [Meta Graph API](https://developers.facebook.com/docs/graph-api) | Instagram |
+| [Pollinations.ai](https://pollinations.ai) | Fundos das cenas do Reels |
+| [Supabase](https://supabase.com) | Banco, Auth e Storage |
+| [Strava API v3](https://developers.strava.com) | Importação de segmentos (admin) |
+| [Stripe](https://stripe.com) | Assinaturas |
+| [Nominatim](https://nominatim.openstreetmap.org) | Geocodificação reversa no cadastro |
 
-> **Removido em jun/2026:** OpenWeather Timemachine (`/data/3.0/onecall/timemachine`) — retornava apenas 1 hora por chamada (diferente da API 2.5), causando amostras enviesadas de temperatura e meia-vida. Substituído pelo batch histórico OM.
+> **Removido em jun/2026:** OpenWeather Timemachine (1 hora por chamada no One Call 3.0). Nunca reintroduzir
+> como fonte de chuva.
 
 ---
 
 ## Dependências
 
-### Web App
+### Web App (`package.json`)
 
 ```json
-"next": "14.2.29",
+"next": "^15.5.31",
 "react": "^18",
-"@supabase/ssr": "^0.5.2",
+"@supabase/ssr": "^0.10.3",
 "@supabase/supabase-js": "^2.49.4",
+"@tabler/icons-react": "^3.44.0",
+"@vercel/analytics": "^2.0.1",
+"@vercel/speed-insights": "^2.0.0",
 "leaflet": "^1.9.4",
-"@types/leaflet": "^1.9.21",
 "@stripe/stripe-js": "^9.5.0",
 "stripe": "^22.1.1",
 "tailwindcss": "^3.4.1",
+"sharp": "^0.35.6",
 "typescript": "^5"
 ```
 
-**Externas (CDN):** `@tabler/icons-webfont@latest`
+`next` e `sharp` sobem juntos (Next 15.5.29+ aceita sharp ^0.35.5).
 
 ### Agente Python
 
-```
-# requirements.txt
-pytest>=8.0.0
-supabase>=2.0.0
-```
-
-Toda a lógica usa apenas stdlib Python 3.11 (`os`, `json`, `html`, `urllib`, `datetime`, `csv`, `time`, `smtplib`, `email.mime`). O SDK `supabase` é usado nos testes. `requirements-lock.txt` tem 24 dependências pinadas para reproducibilidade no CI.
+Só biblioteca padrão do Python 3.11 no pipeline, no Hourly e nos scripts. `requirements.txt` (pytest, supabase)
+serve aos testes; `requirements-lock.txt` fixa as versões no CI.
 
 ---
 
 ## Notas de versão
 
-### V10.2 — Instagram Feed + Stories com cards dedicados (jun/2026)
+### V11 — Reservas de API, alertas de risco e app novo (dez/2026)
+
+**App**
+- Navegação Feed · Trilhas · Mapa · Perfil; `/dashboard` e `/gravar` removidos. Favoritas no topo do Feed.
+- Card único `CardTrilhaAgora` em todo o app; hero escuro com curvas de nível; chips `FiltroChip`.
+- Limite de 10 trilhas monitoradas; cadastro de trilha por GPX, publicada direto.
+- Landing com vitrine de trilhas reais; `/t/[id]` público para o WhatsApp.
+- Chuva desde o report nos cards; tempo ao vivo com reserva `/api/clima` (WeatherAPI).
+- Seleções compartilhadas, feed social com seguidores, equipamento + dicas de setup.
+
+**Modelo e dados**
+- Janela do histórico de anteontem 00h até agora (antes perdia a chuva de hoje).
+- Nowcast ICON com concordância; "última chuva" só a partir de 0.2 mm/h.
+- `day_summary` de hoje sem a previsão do resto do dia.
+- Chuva prevista passa pela mata; D+2 nunca vem inteiro do OWM; tempestade futura no card do dia.
+- Narrativa gerada por último e conferida contra o veredicto.
+- Toda API com reserva no primeiro erro e disjuntores em 429.
+
+**Operação**
+- Disparo pelo cron-job.org; Hourly a cada 4h; agenda 06h diário + 12h sex–dom.
+- Alertas de calor e fogo (INPE → NASA FIRMS) em todos os canais.
+- Interruptores em `/admin/funcionalidades`; check diário das APIs com e-mail de status.
+- E-mail Resend → Brevo; report por e-mail ligado por padrão, com opt-out.
+- Instagram: templates novos, 8 fundos alternados, Story do mapa, token de Página.
+- Telegram e Strava pessoal removidos; chaves JWT legadas do Supabase desativadas.
+
+---
+
+### Histórico anterior
+
+> Notas de jun/2026 mantidas como registro. Parte do que descrevem foi substituída depois (fusão 70/30, fundos Pollinations nos Stories, renovação mensal do token, Telegram).
+
+#### V10.2 — Instagram Feed + Stories com cards dedicados (jun/2026)
 
 **Cards OG via Satori (`next/og`):**
 - Feed 1080×1080: `/api/og/instagram` — background Pollinations.ai cacheado em `instagram-bg/{categoria}.jpg`
@@ -1182,7 +553,7 @@ Toda a lógica usa apenas stdlib Python 3.11 (`os`, `json`, `html`, `urllib`, `d
 
 ---
 
-### V10.1 — Unificação de nomenclatura do modelo (jun/2026)
+#### V10.1 — Unificação de nomenclatura do modelo (jun/2026)
 
 Renomeação de parâmetros no agente Python e no schema Supabase para eliminar ambiguidade entre fontes de chuva, dossel e camadas de threshold. Sem mudança de comportamento — apenas clareza de leitura. Tabela completa de mapeamento:
 
@@ -1205,7 +576,7 @@ Renomeação de parâmetros no agente Python e no schema Supabase para eliminar 
 
 ---
 
-### V10.0 — Modelo Regional + Batch OM + Mantenedores (jun/2026)
+#### V10.0 — Modelo Regional + Batch OM + Mantenedores (jun/2026)
 
 **Arquitetura Open-Meteo em batch:**
 - 1 chamada forecast + 1 chamada histórico cobrem todas as 133 trilhas / 23 grupos de clima
@@ -1249,7 +620,7 @@ Renomeação de parâmetros no agente Python e no schema Supabase para eliminar 
 - `CondicaoCard.tsx`: `badgeSolo` retorna null para GRIP PERFEITO; "Solo seco" apenas quando `aderencia_status === 'SECO'` ou `acumuloAgora < 0.3mm`
 - `CondicaoCard.tsx`: `isAlertaVeredicto` usa `.toUpperCase().includes('ALERTA')` em vez de match exato
 
-### V9.0 — Pump Tracks + Foto de perfil (2026)
+#### V9.0 — Pump Tracks + Foto de perfil (2026)
 
 - 15 pump tracks do Brasil cadastrados (SP, RJ, MG, ES, SC, CE)
 - Tabelas: `trilhas_pumptrack`, `condicoes_pumptrack`, `fotos_pumptrack`, `observacoes_pumptrack`
@@ -1257,19 +628,19 @@ Renomeação de parâmetros no agente Python e no schema Supabase para eliminar 
 - Coluna `avatar_url` em `profiles`, bucket `avatars` (2 MB, público)
 - Navbar: avatar circular 30px
 
-### V8.0 — Migração Supabase principal
+#### V8.0 — Migração Supabase principal
 
 - Trilhas carregadas do Supabase (`aprovada = true`) com fallback para CSV
 - 14 tabelas mestras editáveis via `/admin/tabelas` com dupla aprovação dual-admin
 - Email personalizado por usuário com base em preferências
 
-### V7.8
+#### V7.8
 
 - Google OAuth: login e cadastro com Google
 - PWA: manifest.json · service worker · `PWAInstallPrompt`
 - Cadastro manual de trilhas + compartilhamento WhatsApp
 
-### V5.22–V5.24 (agente)
+#### V5.22–V5.24 (agente)
 
 - Sazonalidade: thresholds derivados de ERA5-Land 30 anos
 - ENSO Nível 3 via ONI NOAA

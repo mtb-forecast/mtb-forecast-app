@@ -1,10 +1,11 @@
 # MTB Forecast — Inventário Completo de Tabelas Supabase
 
-> Documento de referência gerado a partir de `mtb-forecast.py`, migrations SQL e código Next.js.
-> Cobre todas as **34+ tabelas** do sistema, seus campos, valores válidos e onde cada uma é consumida.
-> Atualizado em jun/2026 com: tabela `mantenedores`, tabela `enso_regional_mult`, coluna `regiao`
-> em `meia_vida_secagem`, entradas macro-regionais em `threshold_sazonal`, colunas de auditoria
-> em `condicoes`, multiplicadores de garoa atualizados em `meia_vida_clima_mult`.
+> Referência montada a partir de `mtb-forecast.py`, dos scripts, das migrations SQL e do código Next.js.
+> **Atualizado em 26/12/2026** com a lista real do banco (56 tabelas no schema `public`, todas com RLS).
+> As tabelas do Strava pessoal (`trilhas_pessoais`, `strava_segmentos_config`, `strava_config_sugestoes`,
+> `condicoes_strava`) e `trilhas_pendentes` não existem mais: trilha nova entra direto em `trilhas`
+> (`aprovada = true`) pelo import de GPX em `/trilhas/cadastrar`.
+> Valores de calibração do modelo: `tests/fixtures/calibracao_modelo_25dez2026.json` (sem segredos).
 
 ---
 
@@ -12,13 +13,15 @@
 
 | Grupo | Tabelas | Propósito |
 |---|---|---|
-| [Configuração do Modelo](#grupo-1--configuração-do-modelo) | 16 | Dados de negócio que alimentam o algoritmo Python |
-| [Trilhas e Condições](#grupo-2--trilhas-e-condições) | 5 | Cadastro de trilhas, resultados de previsão e mantenedores |
-| [Strava](#grupo-3--strava) | 4 | Segmentos pessoais via integração Strava |
-| [Usuários](#grupo-4--usuários) | 2 | Perfis e preferências de usuários |
-| [Interações](#grupo-5--interações) | 2 | Avaliações de riders e aprovações administrativas |
+| [Configuração do Modelo](#grupo-1--configuração-do-modelo) | 16 (+ legadas) | Dados de negócio que alimentam o algoritmo Python |
+| [Trilhas e Condições](#grupo-2--trilhas-e-condições) | 7 | Cadastro de trilhas, resultados, blocos de previsão, histórico e trechos |
+| [Usuários e social](#grupo-3--usuários-e-social) | 7 | Perfis, favoritas, seguidores, feed, bicicletas, assinaturas |
+| [Interações](#grupo-4--interações) | 2 | Avaliações de riders e aprovações administrativas |
+| [Seleções](#grupo-5--seleções) | 4 | Grupos de trilhas compartilhados entre riders |
 | [Pump Tracks](#grupo-6--pump-tracks) | 4 | Locais pump track com previsão, fotos e avaliações |
-| [Strava Condições](#grupo-7--strava-condições) | 1 | Condições calculadas para segmentos Strava |
+| [Alertas de risco](#grupo-7--alertas-de-risco) | 2 | Calor e fogo perto das trilhas monitoradas |
+| [Conteúdo e Instagram](#grupo-8--conteúdo-e-instagram) | 4 | Dicas, notícias climáticas e frases |
+| [Operação](#grupo-9--operação) | 4 | Interruptores, consumo e limites de API, rodadas do pipeline |
 
 ---
 
@@ -60,10 +63,7 @@ Chave-valor central do sistema. Absorveu `score_config` na Fase 5, categorizada 
 | `pico_threshold` | `10.0` | `scoring` | Limiar de ativação da lógica de pico (mm) |
 | `bikepark_acumulo_threshold` | `5.0` | `scoring` | Gatilho de saturação para o desconto de score do bikepark |
 | `bikepark_saturado_threshold` | `10.0` | `scoring` | Fallback de saturação quando `threshold_sazonal` indisponível |
-| `email_from` | endereço | `sistema` | Remetente dos alertas por e-mail |
-| `email_password` | senha/app-pw | `sistema` | Credencial do remetente |
-| `telegram_token` | token | `sistema` | Token do bot Telegram |
-| `telegram_chat_ids` | ids csv | `sistema` | Chat IDs separados por vírgula (broadcast) |
+| *(segredos)* | — | `sistema` | A tabela também guarda credenciais (e-mail, Stripe, Telegram legado). **Nunca exportá-la inteira**: o fixture de testes leva só os parâmetros numéricos |
 
 **Usado em:**
 - `mtb-forecast.py` → `_get_config(chave)` — busca lazy com fallback para `os.getenv()`
@@ -643,19 +643,6 @@ Tabela principal de trilhas aprovadas e visíveis no app.
 
 ---
 
-### `trilhas_pendentes`
-
-Trilhas submetidas por usuários aguardando aprovação pelo admin.
-
-Mesmos campos de `trilhas` + `status` (pendente/aprovada/rejeitada) + `motivo_rejeicao` + `user_id`.
-
-**Usado em:**
-- `app/(app)/trilhas/cadastrar/page.tsx` → `insert` ao cadastrar nova trilha
-- `app/(app)/admin/page.tsx` → listagem, aprovação e rejeição
-- `app/(app)/perfil/page.tsx` → trilhas pendentes do usuário logado
-
----
-
 ### `localidades`
 
 Cache de geocodificação reversa (Nominatim / OpenStreetMap).
@@ -670,20 +657,20 @@ Cache de geocodificação reversa (Nominatim / OpenStreetMap).
 | `created_at` | timestamptz | Timestamp de criação |
 | — | UNIQUE INDEX | `(estado, cidade, COALESCE(localidade, ''))` |
 
-**Comportamento de fallback na aprovação:** se o geocoding Nominatim falhar, `admin/page.tsx` cria uma entrada mínima com `estado = trilha.regiao` e `cidade = ''`.
+Preenchida no cadastro da trilha (`getOrCreateLocalidade` em `/trilhas/cadastrar`), a partir da geocodificação reversa.
 
 ---
 
 ### `condicoes`
 
-Resultado do processamento do agente Python por trilha. Uma linha por trilha (DELETE + INSERT a cada rodada). **Atualizado em jun/2026**: 4 novas colunas de auditoria.
+Resultado do processamento do agente Python por trilha. Uma linha por trilha (DELETE + INSERT a cada rodada completa; o Hourly atualiza só as colunas de previsão e piora o `veredicto_12h`). Colunas conferidas no banco em 26/12/2026.
 
 | Coluna | Tipo | Descrição |
 |---|---|---|
 | `id` | serial PK | Auto-incremento |
 | `trilha_id` | uuid FK | Referência para `trilhas.id` |
 | `gerado_em` | timestamptz | Quando o agente gerou este registro |
-| `aderencia_status` | text | `SECO` / `GRIP PERFEITO` / `BOA ADERÊNCIA` / `BAIXA ADERÊNCIA` |
+| `aderencia_status` | text | `SECO` / `GRIP PERFEITO` / `BOA ADERÊNCIA - ÚMIDO` / `BAIXA ADERÊNCIA` |
 | `aderencia_score` | numeric | Score numérico 0–100 |
 | `aderencia_desc` | text | Texto descritivo do status |
 | `aderencia_futura_status` | text | Status do pior bloco futuro de 6h |
@@ -691,17 +678,16 @@ Resultado do processamento do agente Python por trilha. Uma linha por trilha (DE
 | `aderencia_futura_rain` | numeric | Chuva prevista no bloco futuro (mm) |
 | `veredicto` | text | `DROP LIBERADO` / `DROP LIBERADO - Veja os alertas` / `MELHOR ESPERAR` |
 | `veredicto_12h` | text | Veredicto para as próximas 12h |
-| `texto_dinamico` | text | Frase contextual do veredicto |
+| `texto_dinamico` | text | Análise por IA (3–5 frases, tom conversacional), gerada por último, só em trilha monitorada |
 | `motivo_veredicto` | text | Fatores de risco que levaram ao veredicto |
-| `previsao_24h` | jsonb | Array de 4 blocos de 6h: `{label, rain_mm, pop_max, wind_max, temp_med}` |
-| `rain_mm` | numeric | Chuva prevista 24h (mm) — fusão OWM 70% + OM 30% |
+| `rain_mm` | numeric | Chuva prevista 24h (mm), da cascata OWM → Open-Meteo → WeatherAPI → Windy |
 | `rain_12h` | numeric | Chuva prevista 12h (mm) |
 | `pico_3h` | numeric | Maior acumulado em janela deslizante de 3h nas próximas 48h (mm) |
-| `acumulo_48h` | numeric | Precipitação bruta das últimas 48h (mm) — Open-Meteo Archive |
+| `chuva_solo_48h` | numeric | Chuva de **ontem 00h até agora** que chegou ao solo (já com `chuva_penetracao`). O "48h" ficou só no nome |
 | `acumulo_ef` | numeric | Acúmulo efetivo com decaimento exponencial (mm) |
 | `wind_ms` | numeric | Vento sustentado máximo previsto 24h (m/s) |
 | `wind_12h` | numeric | Vento sustentado máximo previsto 12h (m/s) |
-| `gust_max_kmh` | numeric | Rajada máxima prevista 24h (km/h) |
+| `rajada_max_kmh` / `rajada_12h` | numeric | Rajada máxima prevista 24h / 12h (km/h) |
 | `temp_max` | numeric | Temperatura máxima prevista (°C) |
 | `pop_24h` | numeric | Probabilidade máxima de chuva 24h (%) |
 | `pop_12h` | numeric | Probabilidade máxima de chuva 12h (%) |
@@ -715,17 +701,20 @@ Resultado do processamento do agente Python por trilha. Uma linha por trilha (DE
 | `sand_pct` | numeric | Teor de areia (%) |
 | `texture_class` | text | Classificação textural USDA (ex: Argiloso) |
 | `inclinacao` | numeric | Inclinação média calculada: `desnivel / (extensao × 1000) × 100` (%) |
-| `ultima_chuva_h` | numeric | Horas desde a última chuva significativa (≥ 0.5mm) |
+| `ultima_chuva_h` | numeric | Horas desde a última hora com ≥ 0.2 mm (`_CHUVA_MIN_ULTIMA_MM`) |
 | `enso_fase` | text | Fase ENSO atual |
 | `enso_oni` | numeric | Anomalia ONI da NOAA |
-| `fonte` | text | Fonte meteorológica: OpenWeather + Open-Meteo |
+| `fonte` | text | Fonte meteorológica usada na rodada |
 | `alerta_vento_nivel` | integer | Nível histórico de vento 1 (55–65) / 2 (65–90) / 3 (> 90 km/h) |
 | `alerta_vento_kmh` | numeric | Vento sustentado máximo histórico ERA5 (km/h) |
 | `alerta_rajada_kmh` | numeric | Rajada máxima futura prevista (km/h) |
-| `fds_d1_veredicto` / `fds_d1_rain` / `fds_d1_wind` / `fds_d1_temp` | text/numeric | Previsão D+1 |
+| `fds_d1_veredicto` / `_rain` / `_wind` (m/s) / `_rajada` (km/h) / `_temp` / `_temp_min` / `_pop` | text/numeric | Previsão D+1 |
 | `fds_d2_*` | text/numeric | Previsão D+2 |
 | `fds_d3_*` | text/numeric | Previsão D+3 |
-| `dados_json` | jsonb | `{bioma, trail_type, exposicao}` — metadados no momento do cálculo |
+| `temp_min` | numeric | Temperatura mínima prevista (°C) |
+| `grip_threshold_ef` | numeric | Acúmulo em que o solo volta ao grip (usado na régua de solo) |
+| `veredicto_origem_trecho` | text | Em trilha composta, o trecho que definiu o pior caso |
+| `dados_json` | jsonb (string JSON) | Metadados do cálculo, inclusive `chuva_penetracao` (usado por `recalcularSolo` no app) |
 | **`cloud_pct`** | NUMERIC(5,1) | **NOVA (jun/2026)** — cobertura de nuvens média no período histórico (%) |
 | **`humidity_pct`** | NUMERIC(5,1) | **NOVA (jun/2026)** — umidade relativa média no período histórico (%) |
 | **`temp_media_c`** | NUMERIC(5,1) | **NOVA (jun/2026)** — temperatura média no período histórico (°C) |
@@ -738,242 +727,198 @@ Resultado do processamento do agente Python por trilha. Uma linha por trilha (DE
 **Usado em:**
 - `mtb-forecast.py` → `gravar_supabase()` — DELETE + INSERT a cada execução
 - `app/(app)/trilhas/[id]/page.tsx` → via join: `trilhas.select("*, condicoes(*)")`
-- `app/(app)/dashboard/page.tsx` → condições das trilhas favoritas
+- `components/CardTrilhaAgora.tsx` (`resumirTrilha`) → cards do Feed, `/favoritas`, `/trilhas`, mantenedor, popup do mapa
 
 ---
 
-## Grupo 3 — Strava
+### `previsao_blocos`
 
----
-
-### `strava_segmentos_config`
-
-Configuração de solo/exposição/tipo para cada segmento Strava.
+Previsão das próximas 24h em 4 blocos de 6h por trilha, gravada pelo pipeline completo e atualizada pelo
+Hourly. Não é coluna de `condicoes`: o app monta `previsao_24h` em runtime juntando essas linhas.
 
 | Coluna | Tipo | Descrição |
 |---|---|---|
-| `strava_segment_id` | bigint UNIQUE | ID do segmento na API Strava |
-| `owner_user_id` | uuid FK | Usuário que cadastrou primeiro |
-| `name` | text | Nome do segmento |
-| `lat` / `lon` | numeric | Latitude e longitude do ponto inicial |
-| `extensao_km` | numeric | Extensão em km |
-| `desnivel_m` | numeric | Desnível total (opcional) |
-| `altitude_m` | integer | Altitude máxima |
-| `solo_type` | text | Tipo de solo |
-| `exposicao` | text | `aberta` ou `fechada` |
-| `trail_type` | text | `natural` ou `bikepark` |
-| `bioma` | text | Bioma |
-| `regiao` | text | Sigla do estado |
-| `created_at` | timestamptz | Timestamp de criação |
+| `trilha_id` | uuid | FK para `trilhas` |
+| `bloco` | integer | 0 a 3 |
+| `label` | text | Rótulo do bloco (ex: "Manhã") |
+| `rain_mm` | numeric | Chuva prevista no bloco (crua, sem passar pela mata) |
+| `wind_max` | numeric | Vento máximo (m/s) |
+| `rajada_max` | numeric | Rajada máxima (km/h) |
+| `pop_max` | integer | Probabilidade máxima de chuva (%) |
+| `temp_med` | integer | Temperatura média (°C) |
+| `gerado_em` | timestamptz | Quando foi calculado |
+
+**Usado em:** cards (chip "chuva em 24h"), `Previsao24h.tsx`, mapa, e-mail, Story de condição.
 
 ---
 
-### `trilhas_pessoais`
+### `condicoes_log`
 
-Segmentos Strava vinculados a um usuário específico.
-
-Campos: `id`, `user_id`, `strava_segment_id`, `name`, `lat`, `lon`, `extensao_km`, `desnivel_m`, `altitude_m`, `solo_type`, `exposicao`, `trail_type`, `bioma`, `regiao`, `strava_url`, `polyline`, `strava_elevation_profile`, `created_at`.
-
----
-
-### `strava_config_sugestoes`
-
-Sugestões de alteração de configuração de segmento enviadas por riders.
-
-Campos: `id`, `strava_segment_id`, `user_id`, `solo_type`, `exposicao`, `trail_type`, `bioma`, `status` (pendente/aprovada/rejeitada), `created_at`.
+Histórico de cada rodada por trilha (a `condicoes` guarda só a última). Colunas: `trilha_id`, `gerado_em`,
+`veredicto`, `pop_12h`, `pop_24h`, `pico_3h`, `rain_12h`, `chuva_solo_48h`, `acumulo_ef`, `ultima_chuva_h`.
+Usado para diagnóstico e calibração.
 
 ---
 
-## Grupo 4 — Usuários
+### `trilha_segmentos`
+
+Junção trilha composta → trechos já cadastrados (`trilha_composta_id`, `trilha_componente_id`, `ordem`).
+A condição da composta é o pior caso dos trechos, calculada por `scripts/agregar_trilhas_compostas.py`
+(interruptores `trilhas_compostas` e `texto_composta`).
 
 ---
+
+## Grupo 3 — Usuários e social
 
 ### `profiles`
 
-Perfil estendido de cada usuário autenticado.
-
-| Coluna | Tipo | Descrição |
-|---|---|---|
-| `id` | uuid PK | Mesmo UUID do `auth.users` |
-| `email` | text | E-mail do usuário |
-| `nome` / `apelido` | text | Dados do rider |
-| `regiao` | text | Sigla UF preferida |
-| `plano` | text | `gratuito`, `pro`, `elite` |
-| `is_admin` | boolean | Acesso ao painel admin |
-| `receber_email` | boolean | Opt-in de alertas por e-mail |
-| `email_trilhas_favoritas` | boolean | Inclui trilhas favoritas no e-mail |
-| `email_trilhas_strava` | boolean | Inclui trilhas Strava no e-mail |
-| `telegram_ativo` | boolean | Opt-in de alertas Telegram |
-| `telegram_chat_id` | text | Chat ID do usuário no Telegram |
-| `notif_dias` | smallint[] | Dias da semana em que recebe email/Telegram. Segunda=0…Domingo=6 (default: todos) |
-| `notif_horarios` | text[] | Janelas de envio preferidas, subconjunto de `{06h,12h,16h,20h}` BRT (default: todas) |
-| `avatar_url` | text | URL pública da foto de perfil no bucket `avatars` |
-| `stripe_customer_id` | text | ID do cliente no Stripe |
-| `stripe_subscription_id` | text | ID da assinatura no Stripe |
-| `created_at` | timestamptz | Timestamp de criação |
-
----
+Um por usuário do Supabase Auth. Campos principais: `nome`, `apelido`, `email` (NOT NULL, obrigatório no
+cadastro), `regiao` (UF; abre `/trilhas` nesse estado), `cidade`, `avatar_url`, `is_admin`, `plano`,
+`stripe_customer_id`, `strava_id`, `receber_email` (default true: report por e-mail com opt-out no card da
+aba Conta), redes sociais e telefone. `telegram_*`, `email_trilhas_*`, `notif_dias`/`notif_horarios` ainda
+existem no banco, mas não são mais usados (o Telegram saiu).
 
 ### `favoritos`
 
-Trilhas marcadas como favoritas por cada usuário.
+Trilhas monitoradas (`user_id`, `trilha_id`). **Limite de 10 por usuário** (`LIMITE_FAVORITAS` em
+`lib/limites.ts` + trigger `favoritos_limite`). Só trilhas com favorito recebem o modelo de solo completo,
+os alertas de risco e o `texto_dinamico`.
 
-| Coluna | Tipo | Descrição |
-|---|---|---|
-| `id` | uuid PK | Auto |
-| `user_id` | uuid FK | Referência para `profiles.id` |
-| `trilha_id` | uuid FK | Referência para `trilhas.id` |
-| `created_at` | timestamptz | Auto |
+### `seguidores`
 
-**Regra de negócio:** plano `gratuito` limitado a 5 favoritos.
+`follower_id` → `following_id`. Alimenta o feed social.
+
+### `feed_eventos`
+
+Eventos do feed (`tipo`, `texto`, `veredicto`, `trilha_id`, `follower_id`, `following_id`, `selecao_id`,
+`destinatario_id`). Tipos incluem mudança de condição, check-in, seguida, seleção, notícia climática e
+`alerta_calor`/`alerta_incendio` (o nível do alerta vai em `veredicto`).
+
+### `bicicletas`
+
+Bike do rider para as dicas de setup (`tipo`, `marca`, `modelo`, `modalidade`, aros, curso de suspensão,
+PSI, `peso_atleta_kg`, `ativa`). As dicas saem de regras fixas, sem IA.
+
+### `assinaturas`
+
+Assinaturas do Stripe (`stripe_customer_id`, `stripe_subscription_id`, `plano`, `status`, período),
+gravadas pelo webhook `/api/stripe/webhook`.
 
 ---
 
-## Grupo 5 — Interações
-
----
+## Grupo 4 — Interações
 
 ### `observacoes_trilha`
 
-Avaliações de riders sobre condições reais da trilha.
+Avaliações e check-ins dos riders. Campos principais: `trilha_id`, `user_id`, `estrelas`, `texto`,
+`veredicto_sistema` (veredicto do modelo na hora do relato),
+`condicao_encontrada` (slugs `seco` · `grip` · `boa` · `baixa` · `lama`, rótulos em
+`lib/condicaoEncontrada.ts`), `status_trilha` (até 2 entre `fechada`, `manutencao`, `sem_manutencao`,
+`arvore_caida`, `incendio`; expiram em 7 dias), `strava_segment_id`, `created_at`.
 
-| Coluna | Tipo | Descrição |
-|---|---|---|
-| `id` | uuid PK | Auto |
-| `trilha_id` | uuid FK | Referência para `trilhas.id` (null se Strava) |
-| `strava_segment_id` | bigint | ID do segmento Strava (null se trilha pública) |
-| `user_id` | uuid FK | Referência para `profiles.id` |
-| `condicao_encontrada` | text | `seco`, `grip`, `boa`, `baixa`, `lama`. Obrigatório. Usado pelo agente Python em `ajustar_por_observacoes()` |
-| `estrelas` | integer | Nota da experiência do ride (1–5). Apenas exibição |
-| `texto` | text | Comentário livre (máx. 150 caracteres) |
-| `veredicto_sistema` | text | Snapshot do veredicto no momento da publicação |
-| `created_at` | timestamptz | Auto |
-
-**Mapeamento de risco (`ajustar_por_observacoes`):**
-
-| condicao_encontrada | delta_risco |
-|---|---|
-| `seco` | −1 |
-| `grip` | 0 |
-| `boa` | 0 |
-| `baixa` | +1 |
-| `lama` | +2 |
-
-Cap: máximo +2 por execução do agente.
-
----
+**Efeito no modelo:** `ajustar_por_observacoes()` lê os relatos recentes (seco −1, grip/boa 0, baixa +1,
+lama +2, teto +2; lama → MELHOR ESPERAR). `fechada` deixa a trilha vermelha no app.
 
 ### `admin_aprovacoes`
 
-Workflow de dupla aprovação para alterações nas tabelas de configuração do modelo.
+Registro de aprovações administrativas (mantida; hoje sem fluxo de dupla aprovação ativo).
 
-| Coluna | Tipo | Descrição |
-|---|---|---|
-| `id` | uuid PK | Auto |
-| `solicitante_id` | uuid FK | Admin que solicitou a alteração |
-| `aprovador_id` | uuid FK | Outro admin que deve aprovar |
-| `tabela` | text | Tabela alvo: `tabela_solo`, `threshold_sazonal`, `meia_vida_secagem`, `biomas`, `trail_type_config` |
-| `operacao` | text | `update` ou `insert` |
-| `dados_anteriores` | jsonb | Snapshot do registro antes da alteração |
-| `dados_novos` | jsonb | Dados que serão aplicados se aprovado |
-| `status` | text | `pendente`, `aprovada`, `rejeitada` |
-| `motivo_rejeicao` | text | Motivo (opcional) |
-| `motivo` | text | Justificativa do solicitante (mín. 20 chars) |
-| `created_at` | timestamptz | Auto |
+---
+
+## Grupo 5 — Seleções
+
+Grupos de trilhas montados por um rider e compartilhados por convite (`/selecoes`).
+
+| Tabela | Colunas |
+|---|---|
+| `selecoes_trilhas` | `id`, `nome`, `owner_id`, `data` |
+| `selecao_trilhas_itens` | `selecao_id`, `trilha_id` |
+| `selecao_membros` | `selecao_id`, `profile_id` |
+| `selecao_convites` | `selecao_id`, `token`, `criado_por`, `usado_por`, `expira_em` |
 
 ---
 
 ## Grupo 6 — Pump Tracks
 
+| Tabela | Conteúdo |
+|---|---|
+| `trilhas_pumptrack` | Cadastro (nome, cidade, UF, endereço, lat/lon, `tipo_superficie`, iluminação, estacionamento, `status_validacao`) |
+| `condicoes_pumptrack` | Só previsão (sem modelo de solo), gravada pelo pipeline |
+| `fotos_pumptrack` | Fotos enviadas por riders (bucket `pumptrack-photos`) |
+| `observacoes_pumptrack` | Avaliações |
+
+Página: `/pump-track/[id]`. Cards: `PumpTrackCard` (brilho roxo), pino roxo no mapa.
+
 ---
 
-### `trilhas_pumptrack`
+## Grupo 7 — Alertas de risco
 
-Cadastro de pump tracks do Brasil.
+### `alertas_trilha`
 
-| Coluna | Tipo | Valores / Notas |
+PK `(trilha_id, tipo)`, `tipo` = `calor` ou `incendio`. Colunas: `nivel`, `titulo`, `chip`, `texto`
+(prontos, o mesmo texto em todo canal), `dados` (jsonb: focos, distâncias, horas de calor, `fonte` =
+"INPE Queimadas" ou "NASA FIRMS" para fogo, "Open-Meteo" ou "WeatherAPI" para calor), `valido_ate`
+(9h). RLS de leitura pública, escrita só com a chave de serviço. Escrito por `scripts/alertas_risco.py`.
+
+### `alertas_instagram`
+
+Um registro por evento de feed já tratado pelo `scripts/post_instagram_alertas.py` (`feed_evento_id`,
+`tipo`, `trilha_id`, `media_id`, `motivo`, `postado_em`). RLS sem política: só a chave de serviço.
+
+---
+
+## Grupo 8 — Conteúdo e Instagram
+
+| Tabela | Conteúdo | Escrita por |
 |---|---|---|
-| `id` | text PK | `BR-001` a `BR-015` (dados iniciais) · `PT-<timestamp>` (cadastros de riders) |
-| `nome` | text NOT NULL | Nome do pump track |
-| `cidade` | text | Cidade do município |
-| `uf` | text | Sigla do estado |
-| `endereco` | text | Endereço completo (opcional) |
-| `latitude` / `longitude` | numeric(10,6) | Coordenadas decimais |
-| `tipo_superficie` | text | Asfalto · Terra · Terra/Saibro · Concreto · etc. |
-| `comprimento_estimado` | text | Ex: `200m` · `350m (03 pistas)` |
-| `iluminacao` | text | Sim · Não |
-| `estacionamento` | text | Sim · Não · Na Rua · Sim (Parque) · etc. |
-| `fonte` | text | Velosolutions · Blue Pump Tracks · Governo SP · etc. |
-| `google_maps_url` | text | Link direto ao Google Maps |
-| `instagram` | text | Handle `@nome` · `N/I` |
-| `status_validacao` | text | `Ativo - Homologado` · `Ativo - Base de Dados` · `Pendente - Revisão` |
-| `created_at` | timestamptz | Auto |
+| `instagram_dicas` | Dicas do post de Feed diário (`titulo`, `subtitulo`, `itens`, `caption`, `ultima_postagem`) | `post_instagram_dica.py` |
+| `noticias_clima` | Notícia climática interna (`frase_destaque`, `bullets`) | `post_noticia_clima.py` |
+| `noticias_externas` | Notícia de clima extremo com fontes (`frase_destaque`, `bullets`, `fontes`, `reels_postado_em`) | `post_noticia_externa.py`, `post_reels_clima_extremo.py` |
+| `frases_motivacionais` | Frases exibidas no app | manual |
 
 ---
 
-### `condicoes_pumptrack`
+## Grupo 9 — Operação
 
-Previsão do tempo por pump track, gerada pelo agente Python. Sem modelo de solo.
+### `funcionalidades`
 
-| Coluna | Tipo | Descrição |
-|---|---|---|
-| `id` | uuid PK | Auto |
-| `pumptrack_id` | text FK | → `trilhas_pumptrack.id` CASCADE DELETE |
-| `gerado_em` | timestamptz | Momento da última execução |
-| `rain_mm` | numeric(6,1) | Chuva prevista próximas 24h (mm) |
-| `pico_3h` | numeric(6,1) | Maior acumulado em janela de 3h nas próximas 48h (mm) |
-| `wind_kmh` | numeric(6,1) | Vento máximo previsto 24h (km/h) |
-| `temp_max` | numeric(5,1) | Temperatura máxima prevista 24h (°C) |
-| `temp_min` | numeric(5,1) | Temperatura mínima prevista 24h (°C) |
-| `pop_48h` | integer | Probabilidade máxima de chuva 48h (%) |
+Interruptores de `/admin/funcionalidades` (`chave`, `nome`, `descricao`, `grupo`, `onde_roda`, `ordem`,
+`ligado`, `atualizado_por`, `atualizado_em`). Os scripts consultam via `scripts/funcionalidades.py`
+(`ff.ligado("chave")`); falha de leitura ou linha ausente = ligado. Chaves: `alertas_risco`,
+`alertas_instagram`, `instagram_story_condicao`, `instagram_mapa`, `instagram_dica`, `noticia_clima`,
+`noticia_clima_instagram`, `noticia_externa`, `noticia_externa_instagram`, `reels_clima_extremo`,
+`reels_instagram`, `trilhas_compostas`, `texto_composta`.
 
----
+### `api_usage_log` e `api_limits`
 
-### `fotos_pumptrack`
+`api_usage_log`: uma linha por API/endpoint por execução (`execucao_id`, `api_name`, `endpoint`, `chamadas`,
+`tokens_*`, `custo_usd`, `sucesso`, `falhas`), gravada por `mtb_api_logger.py`. `api_limits`: limites por API
+(ex: One Call 3.0 = 1.000/dia UTC). O `check_apis.py` compara os dois todo dia (🟡 a partir de 80%).
 
-Galeria de fotos enviadas por riders.
+### `pipeline_runs`
 
-| Coluna | Tipo | Descrição |
-|---|---|---|
-| `id` | uuid PK | Auto |
-| `pumptrack_id` | text FK | → `trilhas_pumptrack.id` CASCADE DELETE |
-| `user_id` | uuid FK | → `profiles.id` CASCADE DELETE |
-| `url` | text NOT NULL | URL pública no bucket `pumptrack-photos` |
-| `created_at` | timestamptz | Auto |
+Uma linha por rodada do pipeline completo (`iniciado_em`, `concluido_em`, `trilhas_ok`, `trilhas_erro`,
+`status`, `erro_msg`, `git_sha`).
 
 ---
 
-### `observacoes_pumptrack`
+## Tabelas legadas (no banco, sem uso no código)
 
-Avaliações de riders com estrelas, texto e veredicto rápido.
-
-| Coluna | Tipo | Descrição |
-|---|---|---|
-| `id` | uuid PK | Auto |
-| `pumptrack_id` | text FK | → `trilhas_pumptrack.id` CASCADE DELETE |
-| `user_id` | uuid FK | → `profiles.id` CASCADE DELETE |
-| `estrelas` | integer | 1–5 (CHECK) |
-| `texto` | text | Máx. 200 caracteres |
-| `veredicto_rider` | text | `ROLOU TOP` · `ESTAVA MOLHADO` · `SECO E RÁPIDO` · `CHEIO DE PEDAL` · `BOM PRA FAMÍLIA` |
-| `created_at` | timestamptz | Auto |
+`microclima_config` (supersedida por `biomas`, não reativar), `solo_type_backup`, `solo_type`,
+`solo_aderencia`, `solo_secagem`, `solo_bioma_regiao` (antecessoras de `solo_type_config`,
+`aderencia_descricoes` e `meia_vida_secagem`), `exposicao` e `trail_type` (listas de valores válidos).
 
 ---
 
-## Grupo 7 — Strava Condições
+## Storage
 
----
-
-### `condicoes_strava`
-
-Resultado do agente para segmentos Strava. Campos idênticos à tabela `condicoes`, com chave por `strava_segment_id`.
-
-| Coluna | Tipo | Descrição |
-|---|---|---|
-| `id` | serial PK | Auto-incremento |
-| `strava_segment_id` | bigint UNIQUE | Chave de negócio — um registro por segmento |
-| *(demais campos)* | — | Idênticos a `condicoes` — incluindo as 4 novas colunas de auditoria (jun/2026) |
-
-**Diferença de gravação:** `condicoes` faz DELETE+INSERT por `trilha_id`; `condicoes_strava` faz DELETE+INSERT por `strava_segment_id`.
+| Bucket | Uso |
+|---|---|
+| `avatars` | Foto de perfil (`/api/profile/avatar`) |
+| `logos` | Logo de mantenedor (`/api/admin/upload-logo`, WebP comprimido no navegador) |
+| `pumptrack-photos` | Fotos de pump track (`/api/pump-track/foto`) |
+| `reels` | Vídeos do Reels de clima extremo (público, exigido pela Graph API) |
+| `instagram-bg` | Fundos antigos dos Stories (não usado desde 25/12/2026) |
 
 ---
 
@@ -981,23 +926,20 @@ Resultado do agente para segmentos Strava. Campos idênticos à tabela `condicoe
 
 | Arquivo | Tabelas acessadas |
 |---|---|
-| `mtb-forecast.py` | `configuracoes_sistema`, `tabela_solo`, `threshold_sazonal`, `meia_vida_secagem`, `enso_config`, `enso_regional_mult`, `aderencia_thresholds`, `veredicto_pesos`, `veredicto_limiares`, `meia_vida_clima_mult`, `biomas`, `trail_type_config`, `solo_type_config`, `inclinacao_config`, `aderencia_descricoes`, `trilhas`, `localidades`, `mantenedores`, `condicoes`, `strava_segmentos_config`, `condicoes_strava`, `profiles`, `favoritos`, `trilhas_pessoais`, `trilhas_pumptrack`, `condicoes_pumptrack`, `observacoes_trilha` |
-| `app/(app)/dashboard/page.tsx` | `profiles`, `favoritos`, `trilhas` + `condicoes`, `trilhas_pessoais`, `condicoes_strava`, `observacoes_trilha` |
-| `app/(app)/trilhas/[id]/page.tsx` | `trilhas` + `condicoes`, `favoritos`, `profiles`, `trilhas_pessoais`, `condicoes_strava`, `mantenedores` |
-| `app/(app)/trilhas/page.tsx` | `trilhas`, `favoritos`, `profiles`, `localidades`, `trilhas_pumptrack` + `condicoes_pumptrack`, `mantenedores` |
-| `app/(app)/mantenedores/[id]/page.tsx` | `mantenedores`, `trilhas` + `condicoes` |
-| `app/(app)/pump-track/[id]/page.tsx` | `trilhas_pumptrack`, `condicoes_pumptrack`, `fotos_pumptrack`, `observacoes_pumptrack`, `profiles` |
-| `app/(app)/mapa/page.tsx` | `trilhas` + `condicoes`, `favoritos`, `trilhas_pumptrack` + `condicoes_pumptrack` |
-| `app/(app)/trilhas/cadastrar/page.tsx` | `trilhas_pendentes`, `trilhas_pumptrack`, `localidades` |
-| `app/(app)/admin/page.tsx` | `profiles`, `trilhas_pendentes`, `trilhas`, `strava_segmentos_config`, `strava_config_sugestoes`, `localidades`, `admin_aprovacoes` |
-| `app/(app)/admin/tabelas/page.tsx` | `profiles`, `tabela_solo`, `threshold_sazonal`, `meia_vida_secagem`, `biomas`, `trail_type_config`, `admin_aprovacoes` |
-| `app/(app)/perfil/page.tsx` | `profiles`, `trilhas_pendentes`, `favoritos`, `trilhas` |
-| `app/(app)/perfil/strava/page.tsx` | `trilhas_pessoais`, `strava_segmentos_config` |
-| `components/TrailObservations.tsx` | `observacoes_trilha`, `favoritos`, `profiles` |
-| `components/LogoMantenedor.tsx` | `mantenedores` (via props da trilha) |
-| `components/PumpTrackObservacoes.tsx` | `observacoes_pumptrack`, `fotos_pumptrack`, `profiles` |
-| `components/Navbar.tsx` | `profiles` |
-| `app/api/profile/avatar/route.ts` | `profiles` · Storage bucket `avatars` |
-| `app/api/admin/upload-logo/route.ts` | `mantenedores` · Storage bucket `logos` |
-| `app/api/pump-track/foto/route.ts` | `fotos_pumptrack` · Storage bucket `pumptrack-photos` |
-| `app/api/telegram/webhook/route.ts` | `profiles` |
+| `mtb-forecast.py` | todas do Grupo 1, `trilhas`, `localidades`, `mantenedores`, `favoritos`, `condicoes`, `condicoes_log`, `previsao_blocos`, `observacoes_trilha`, `trilhas_pumptrack`, `condicoes_pumptrack`, `feed_eventos`, `pipeline_runs`, `api_usage_log` |
+| `mtb-forecast-only.py` (Hourly) | `trilhas`, `favoritos`, `condicoes`, `previsao_blocos`, `trilhas_pumptrack`, `condicoes_pumptrack`, `api_usage_log` |
+| `mtb_email_html.py` | `profiles`, `favoritos`, `trilhas`, `condicoes`, `previsao_blocos`, `observacoes_trilha`, `alertas_trilha` |
+| `scripts/alertas_risco.py` | `trilhas`, `favoritos`, `alertas_trilha`, `feed_eventos`, `funcionalidades` |
+| `scripts/post_instagram*.py`, `post_noticia_*.py`, `post_reels_clima_extremo.py` | `condicoes`, `previsao_blocos`, `instagram_dicas`, `noticias_*`, `alertas_instagram`, `feed_eventos`, `funcionalidades` |
+| `scripts/agregar_trilhas_compostas.py` | `trilha_segmentos`, `trilhas`, `condicoes`, `funcionalidades` |
+| `scripts/check_apis.py` | `api_usage_log`, `api_limits` |
+| `app/(app)/feed/page.tsx` + `components/SuasTrilhasAgora.tsx` | `feed_eventos`, `seguidores`, `favoritos`, `trilhas` + `condicoes` + `previsao_blocos`, `alertas_trilha` |
+| `app/(app)/trilhas/page.tsx`, `favoritas`, `mantenedores/[id]` | `trilhas` + `condicoes`, `favoritos`, `profiles`, `localidades`, `trilhas_pumptrack`, `mantenedores`, `alertas_trilha` |
+| `app/(app)/trilhas/[id]/page.tsx` | `trilhas` + `condicoes`, `previsao_blocos`, `favoritos`, `observacoes_trilha`, `trilha_segmentos`, `mantenedores`, `bicicletas`, `alertas_trilha` |
+| `app/(app)/mapa/page.tsx` | `trilhas` + `condicoes` + `previsao_blocos`, `favoritos`, `trilhas_pumptrack`, `alertas_trilha` |
+| `app/(app)/trilhas/cadastrar/page.tsx` | `trilhas`, `trilhas_pumptrack`, `localidades`, `mantenedores` |
+| `app/(app)/perfil/page.tsx` | `profiles`, `favoritos`, `seguidores`, `bicicletas` |
+| `app/(app)/selecoes/*` | `selecoes_trilhas`, `selecao_*` |
+| `app/(app)/admin/*` | `profiles`, `trilhas`, `mantenedores`, `funcionalidades`, `trilha_segmentos` |
+| `app/page.tsx` (landing) | `condicoes` + `trilhas` + `previsao_blocos`, `alertas_trilha` |
+| `app/api/stripe/webhook/route.ts` | `assinaturas`, `profiles` |

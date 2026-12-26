@@ -1,7 +1,10 @@
 # MTB Forecast — Diagramas de Fluxo do Sistema
 
-> Diagramas Mermaid e ASCII cobrindo todos os fluxos operacionais do MTB Forecaster.
-> Atualizado em jun/2026 com: batch OM, modelo regional, mantenedores, remoção do timemachine.
+> Diagramas Mermaid e ASCII dos fluxos operacionais do MTB Forecaster.
+> **Revisado em 26/12/2026**: agenda pelo cron-job.org, cadeia de reservas de API, janela do histórico
+> de anteontem 00h até agora, nowcast com concordância, narrativa por último, e-mail via Resend/Brevo,
+> alertas de calor e fogo, navegação Feed · Trilhas · Mapa · Perfil. Saíram: `/dashboard`, Telegram,
+> Strava pessoal (`condicoes_strava`) e a aprovação de trilha.
 
 ---
 
@@ -9,105 +12,64 @@
 
 ```
 ┌───────────────────────────────────────────────────────────────────────────┐
-│                          FONTES EXTERNAS                                   │
-│                                                                             │
-│  ┌─────────────────────┐  ┌──────────────────────────┐  ┌──────────────┐ │
-│  │  OpenWeather         │  │  Open-Meteo               │  │  NOAA CPC    │ │
-│  │  · One Call 3.0      │  │  · Forecast (batch)       │  │  · ONI ENSO  │ │
-│  │    forecast          │  │  · Archive ERA5 (batch)   │  └──────────────┘ │
-│  │  · Day Summary       │  │    multi-coord            │                   │
-│  │    hoje+ontem        │  └──────────────────────────┘  ┌──────────────┐ │
-│  └─────────────────────┘                                  │  Anthropic   │ │
-│                                                           │  Claude AI   │ │
-└────────────────────────────────────┬──────────────────────┴──────────────┘ │
-                                     │                        └──────────────┘
-                                     ▼
-┌───────────────────────────────────────────────────────────────────────────┐
-│                  AGENTE PYTHON (GitHub Actions)                            │
-│                                                                             │
-│  Schedule: Seg–Qui 07h · Sex/Sáb 07h/13h/21h · Dom 07h/13h (BRT)         │
-│                                                                             │
-│  1. Carrega 16+ tabelas de config do Supabase                              │
-│  2. Busca ONI NOAA → classifica ENSO + fase_raw                           │
-│  3. Batch OM forecast + histórico (2 chamadas totais)                      │
-│  4. Para cada trilha: pipeline de solo + veredicto                         │
-│  5. Grava condicoes (DELETE + INSERT)                                      │
-│  6. Processa pump tracks (só previsão)                                     │
-│  7. Envia notificações (email + Telegram)                                  │
+│                          FONTES EXTERNAS (com reserva)                     │
+│  Previsão: OpenWeather One Call 3.0 → Open-Meteo → WeatherAPI → Windy      │
+│  Histórico: Open-Meteo batch (past_hours) + ICON nowcast → WeatherAPI      │
+│  Chuva hoje/ontem: OpenWeather day_summary → WeatherAPI history            │
+│  ENSO: NOAA CPC ONI · Fogo: INPE Queimadas → NASA FIRMS                    │
+│  IA: DeepSeek → Claude → Gemini → Groq → texto local                       │
 └────────────────────────────────────┬──────────────────────────────────────┘
-                                     │
                                      ▼
 ┌───────────────────────────────────────────────────────────────────────────┐
-│                   SUPABASE (PostgreSQL + Auth + Storage + RLS)             │
-│                                                                             │
-│  DADOS OPERACIONAIS                                                         │
-│  trilhas · condicoes · condicoes_strava · mantenedores                     │
-│  favoritos · profiles · trilhas_pessoais                                    │
-│  observacoes_trilha · admin_aprovacoes                                     │
-│                                                                             │
-│  PUMP TRACKS                                                                │
-│  trilhas_pumptrack · condicoes_pumptrack                                   │
-│                                                                             │
-│  TABELAS DE CONFIG DO MODELO (16+)                                          │
-│  meia_vida_secagem (+ regiao) · enso_regional_mult (NOVA)                 │
-│  threshold_sazonal (+ macro-regiões) · meia_vida_clima_mult               │
-│  biomas · trail_type_config · aderencia_thresholds                        │
-│  veredicto_pesos · veredicto_limiares · ... (mais 7)                      │
-│                                                                             │
-│  STORAGE: logos · avatars · pumptrack-photos                               │
+│          GITHUB ACTIONS (disparo pelo cron-job.org via workflow_dispatch)  │
+│  mtb-forecast.py      pipeline completo · 06h todo dia + 12h sex–dom       │
+│  mtb-forecast-only.py Hourly · a cada 4h · só previsão + piora 12h         │
+│  scripts/alertas_risco.py  calor e fogo (no fim dos dois)                  │
+│  mtb_email_html.py    report por e-mail após o pipeline                    │
+│  scripts/post_*.py    Instagram (Stories, Feed, Reels) e notícias          │
+│  scripts/check_apis.py  saúde das APIs, 06h, e-mail de status aos admins   │
 └────────────────────────────────────┬──────────────────────────────────────┘
-                                     │
                                      ▼
 ┌───────────────────────────────────────────────────────────────────────────┐
-│                    WEB APP (Next.js 14 App Router / Vercel)                │
-│                                                                             │
-│  Server Components leem Supabase diretamente                               │
-│  Client Components recalculam drift de acumulo_ef localmente               │
-│                                                                             │
-│  / · /login · /cadastro · /dashboard · /trilhas · /trilhas/[id]           │
-│  /mantenedores/[id] · /pump-track/[id] · /mapa · /t/[id]                 │
-│  /perfil · /perfil/strava · /admin · /admin/tabelas · /planos             │
+│               SUPABASE (PostgreSQL + Auth + Storage + RLS)                 │
+│  trilhas · condicoes · previsao_blocos · condicoes_log · favoritos         │
+│  profiles · observacoes_trilha · feed_eventos · seguidores                 │
+│  alertas_trilha · funcionalidades · api_usage_log · 16 tabelas do modelo   │
+│  STORAGE: logos · avatars · pumptrack-photos · reels                       │
+└────────────────────────────────────┬──────────────────────────────────────┘
+                                     ▼
+┌───────────────────────────────────────────────────────────────────────────┐
+│                  WEB APP (Next.js 15 App Router / Vercel)                  │
+│  Nav: Feed · Trilhas · Mapa · Perfil                                       │
+│  Server Components leem o Supabase; o navegador recalcula o solo (drift)   │
+│  e consulta o Open-Meteo direto (reserva: /api/clima com WeatherAPI)       │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 2. Fluxo de execução do agente Python
+## 2. Fluxo de execução do pipeline completo
 
 ```mermaid
 flowchart TD
-    START([GitHub Actions trigger\nschedule ou dispatch]) --> ENV
-
-    ENV[_validar_env\nVerifica OPENWEATHER_API_KEY\n+ SUPABASE_SERVICE_KEY] --> TABLES
-
-    TABLES[Carregamento de tabelas de config\n16+ caches globais via Supabase REST\nSe cache existir: reutiliza] --> ONI
-
-    ONI[fetch_oni_atual\nNOAA oni.ascii.txt\nLê ANOM partes 3\nValidação 3 camadas\nRetorna: fase_raw, mult, emoji] --> TRILHAS
-
-    TRILHAS[_carregar_trilhas_supabase\naprovada = true\nJOIN localidades\nJOIN mantenedores\nFallback: trilhas.csv] --> BATCH
-
-    BATCH[fetch_batch_openmeteo\nForecast: 1 chamada\nHistórico ERA5: 1 chamada\nMulti-coord: lat=a,b,c&lon=x,y,z\nCobre todos os 23 grupos] --> LOOP
-
+    START([cron-job.org → workflow_dispatch]) --> TABLES
+    TABLES[Carrega as tabelas do modelo\ncaches globais via Supabase REST] --> ONI
+    ONI[fetch_oni_atual\nNOAA ONI → fase_raw] --> TRILHAS
+    TRILHAS[Trilhas aprovadas\nJOIN localidades + mantenedores\nmodelo completo só nas com favorito] --> BATCH
+    BATCH[Prefetch em batch por grupo de clima\nOM previsão + OM histórico + ICON nowcast\nOWM onecall + day_summary\nreservas no 1º erro, disjuntor em 429] --> LOOP
     LOOP{Para cada trilha} --> PIPELINE
-
-    PIPELINE[processar_trilha\nVer fluxo 3] --> OVERRIDE
-
-    OVERRIDE[_aplicar_override_chuva_futura\nSe bloco 0 ou 1 > 3mm:\nSECO/GRIP → BOA + ALERTA] --> OBS
-
-    OBS[ajustar_por_observacoes\nConsulta observacoes_trilha\núltimas 24h\ndelta risco cap +2] --> GRAVAR
-
-    GRAVAR[gravar_supabase\nDELETE + INSERT condicoes\n~45 campos incluindo\ncloud_pct, humidity_pct\ntemp_media_c, meia_vida_base_h] --> MAIS
-
+    PIPELINE[processar_trilha\nVer fluxo 3] --> OVR1
+    OVR1[_aplicar_override_chuva_futura\nrain_12h > 10 mm → MELHOR ESPERAR] --> OVR2
+    OVR2[_aplicar_override_vento_futuro\nrajada D+1..D+3 ≥ 50 km/h → ESPERAR] --> OBS
+    OBS[ajustar_por_observacoes\nrelatos das últimas 24h\nlama → MELHOR ESPERAR] --> NARR
+    NARR[finalizar_narrativa\ntexto_dinamico gerado por último\nconferido por _narrativa_contradiz] --> GRAVAR
+    GRAVAR[gravar_supabase\ncondicoes + previsao_blocos + condicoes_log] --> MAIS
     MAIS{Mais trilhas?} -->|Sim| LOOP
-    MAIS -->|Não| STRAVA
-
-    STRAVA[processar_segmentos_strava\nMesmo pipeline\nDELETE + INSERT condicoes_strava] --> PUMPS
-
-    PUMPS[_processar_pumptracks\nSó previsão, sem solo\nDELETE + INSERT condicoes_pumptrack] --> NOTIF
-
-    NOTIF[Notificações\nEmail: profiles com receber_email=true\nTelegram: profiles com telegram_ativo=true] --> LOG
-
-    LOG[Log + Artifact\ndebug_YYYY-MM-DD.log\nUpload GitHub Actions 30 dias] --> END([Fim])
+    MAIS -->|Não| PUMPS
+    PUMPS[Pump tracks\nsó previsão → condicoes_pumptrack] --> EMAIL
+    EMAIL[mtb-forecast.py dispara mtb-email.yml] --> COMP
+    COMP[passo: agregar_trilhas_compostas.py\npior caso dos trechos] --> ALERT
+    ALERT[passo: alertas_risco.py\ncontinue-on-error no pipeline] --> END([Fim → workflow_run:\ninstagram-post + noticia-clima])
 ```
 
 ---
@@ -116,35 +78,17 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    TRAIL([Trilha recebida]) --> SOLO
-
-    SOLO[_lookup_solo\nsolo_type + bioma + regiao\nCascata: exact → bioma → global\nRetorna: clay_pct, sand_pct, texture_class] --> OWM
-
-    OWM[fetch_onecall OWM\nPrevisão horária 48h\npeso 70%\nrain, wind, pop, pico_3h, gust] --> OMFORECAST
-
-    OMFORECAST[fetch_openmeteo batch\nPrevisão futura\npeso 30%\nFusão 70/30 nos campos] --> DAYSUM
-
-    DAYSUM[fetch_onecall_day_summary OWM\nPrecipitação hoje + ontem\nDetector de lag OM:\nse bruto_ow > bruto_om + 1.0mm\n→ adiciona diferença × 0.9 ao ef] --> OMHIST
-
-    OMHIST[fetch_batch_openmeteo_historico\nERA5 últimas 48h\nPrecipitação: campo precipitation\nTemp, vento, nuvens, umidade\nGrava cloud_pct, humidity_pct\ntemp_media_c para auditoria] --> VENTO
-
-    VENTO[fetch_vento_historico\nERA5 wind + gusts\nNível 1/2/3\n55/65/90 km/h] --> ENSO
-
-    ENSO[_enso_mult_regional\nenso fase_raw + macro_regiao\nNORTE/NORDESTE: lógica inversa\nFallback: enso_config genérico] --> ACUMULO
-
-    ACUMULO[calcular_acumulo_ef\nΣ p_i × chuva_pct × 0.5^t_i/τ\nchuva_pct de _lookup_bioma\nτ = meia_vida calculada\nCampo canonical: precipitation] --> MEIAVIDA
-
-    MEIAVIDA[_meia_vida + _ajustar\nBase: meia_vida_secagem regiao\n× clima temperatura, vento, nuvens, umidade\n× combo garoa se humidity≥85 E cloud≥70\n× trail_type_config\nClamp 4h–72h\nGrava meia_vida_base_h para auditoria] --> ADERENCIA
-
-    ADERENCIA[calcular_aderencia\nefetivo_threshold = ef+pico3h / fator_mc\nLookup aderencia_thresholds\nFator de recuperação × 2.5\nRegras bikepark] --> FUTURA
-
-    FUTURA[calcular_aderencia_futura_oc\nPior bloco 6h em 24h\nstatus + label + rain] --> VEREDICTO
-
-    VEREDICTO[veredicto\nSistema de pontuação de risco\nPesos: aderencia+pico+vento\n+inclinacao+hist+rajada+futuro\nLimiares: 0-1/2-3/4+] --> JANELA
-
-    JANELA[calcular_janela_oc\nMaior bloco limpo 48h\npop<30% + rain<1mm + wind<15ms] --> CLAUDE
-
-    CLAUDE[Claude AI\nfrase_secagem contextualizada\npor região + ENSO + condição] --> RESULTADO([resultado dict\npronto para gravar])
+    TRAIL([Trilha]) --> SOLO
+    SOLO[_lookup_solo\nclay_pct, sand_pct, texture_class] --> PREV
+    PREV[Previsão horária do grupo\nOWM; se fora: om_forecast_para_hourly_ow\nD+N só do OWM se o dia tiver 24h] --> HIST
+    HIST[Histórico OM: anteontem 00h → agora\nprecipitation, temp, vento, nuvens, umidade\núltimas 6h combinadas com ICON\n≥ 0.2 mm nos dois para contar] --> DAYSUM
+    DAYSUM[day_summary hoje+ontem\nmenos a previsão do resto de hoje\nlag se OW > OM + 1.0 mm → +dif × 0.9] --> ENSO
+    ENSO[_enso_mult_regional\nfase_raw × macro-região] --> MEIAVIDA
+    MEIAVIDA[meia-vida: base por solo/exposição/região\n× clima × trail_type, clamp 4–72h] --> ACUMULO
+    ACUMULO[acumulo_ef = Σ p × chuva_penetracao × 0.5^t/τ\n+ lag] --> ADERENCIA
+    ADERENCIA[calcular_aderencia\nef_normalizado = ef / fator_tolerancia\nrecuperação < limiar × 1.5\ngaroa ativa: GRIP → BOA] --> FUTURA
+    FUTURA[aderência futura por blocos de 6h\nchuva prevista × chuva_penetracao] --> VEREDICTO
+    VEREDICTO[veredicto\nver docs/veredicto.md] --> RESULTADO([resultado + _narrativa_ctx])
 ```
 
 ---
@@ -161,9 +105,9 @@ flowchart TD
 
     AUDIT[Grava meia_vida_base_h\nAuditoria: antes dos\nmultiplicadores climáticos] --> BIOMA
 
-    BIOMA[_lookup_bioma trail, mes\nvento_pct e sol_pct para\najustar variáveis climáticas\nSazonalidade se aplicável] --> VENTO_EF
+    BIOMA[_lookup_bioma trail, mes\nvento_penetracao e sol_penetracao para\najustar variáveis climáticas\nSazonalidade se aplicável] --> VENTO_EF
 
-    VENTO_EF[wind_kmh_efetivo =\nwind_kmh × vento_pct\ncloud_efetivo =\n100 - 100-cloud × sol_pct] --> TEMP
+    VENTO_EF[wind_kmh_efetivo =\nwind_kmh × vento_penetracao\ncloud_efetivo =\n100 - 100-cloud × sol_penetracao] --> TEMP
 
     TEMP{temperatura?} -->|≥ 35°C| T1[× 0.65]
     TEMP -->|30–35°C| T2[× 0.75]
@@ -199,113 +143,32 @@ flowchart TD
     GAROA -->|Não| G0[× 1.00]
     G1 & G0 --> TTY
 
-    TTY[trail_type_config lookup\ntrail_type + exposicao\nNatural fechada: × 1.30\nBikepark aberta: × 0.35] --> CLAMP
+    TTY[trail_type_config lookup\ntrail_type + exposicao\nNatural fechada: × 1.30\nBikepark aberta: × 0.60] --> CLAMP
 
     CLAMP[clamp final\nmax 4h, min 72h\nconfigurações_sistema] --> RESULT([meia_vida_h final\ngravado em condicoes])
 ```
 
 ---
 
-## 5. Cálculo de veredicto
+## 5. Cálculo de `acumulo_ef`
 
 ```mermaid
 flowchart TD
-    INPUTS([aderencia_status\npico_3h, rain_mm\nwind_ms, gust_max_kmh\ninclinacao, trail_type\nalerta_vento_nivel\naderencia_futura]) --> RISCO0
-
-    RISCO0[risco = 0] --> ADH
-
-    ADH{aderencia_status} -->|BAIXA| A3[risco += 3]
-    ADH -->|BOA| A2[risco += 2]
-    ADH -->|GRIP| A1[risco += 1]
-    ADH -->|SECO| A0[risco += 0]
-    A3 & A2 & A1 & A0 --> PICO
-
-    PICO{pico_3h?} -->|≥ 15mm| P2[risco += 2]
-    PICO -->|≥ 10mm| P1[risco += 1]
-    PICO -->|< 10mm| P0[sem adição]
-    P2 & P1 & P0 --> RAIN
-
-    RAIN{rain_mm ≥ 8?} -->|Sim| R1[risco += 1]
-    RAIN -->|Não| R0[sem adição]
-    R1 & R0 --> WIND
-
-    WIND{wind_ms ≥ 12?} -->|Sim| W1[risco += 1]
-    WIND -->|Não| W0[sem adição]
-    W1 & W0 --> INCLINA
-
-    INCLINA{inclinacao\ncom umidade?} -->|> 30%| I2[risco += 2]
-    INCLINA -->|> 20%| I1[risco += 1]
-    INCLINA -->|outros| I0[sem adição]
-    I2 & I1 & I0 --> TIPO
-
-    TIPO{trail_type} -->|bikepark normal| BK1[risco -= 1]
-    TIPO -->|bikepark saturado| BK2[risco -= 1\nrisco += 2]
-    TIPO -->|natural inclinada\n+ rain + BOA/BAIXA| NT1[risco += 1]
-    TIPO -->|outros| BK0[sem adição]
-    BK1 & BK2 & NT1 & BK0 --> HISTV
-
-    HISTV{alerta_vento_nivel?} -->|3 > 90 km/h| HV3[risco += 2]
-    HISTV -->|2 65-90| HV2[risco += 1\nse encharcado: +1]
-    HISTV -->|1 + encharcado| HV1[risco += 1]
-    HISTV -->|0| HV0[sem adição]
-    HV3 & HV2 & HV1 & HV0 --> RAJADA
-
-    RAJADA{gust_max_kmh?} -->|≥30 aberta\nou ≥50 fechada| RAJ[risco = max risco, 2]
-    RAJADA -->|outros| RAJ0[sem adição]
-    RAJ & RAJ0 --> FUTURO
-
-    FUTURO{aderencia_futura\nvs. atual?} -->|piora severa BAIXA| FU2[risco += 2]
-    FUTURO -->|piora moderada BOA| FU1[risco += 1]
-    FUTURO -->|melhora| FM1[risco -= 1]
-    FUTURO -->|estável| FU0[sem adição]
-    FU2 & FU1 & FM1 & FU0 --> LIMIAR
-
-    LIMIAR{risco total?} -->|0–1| LIBERA[DROP LIBERADO]
-    LIMIAR -->|2–3| ALERTA[DROP LIBERADO\nVeja os alertas]
-    LIMIAR -->|≥ 4| ESPERA[MELHOR ESPERAR]
-
-    LIBERA & ALERTA & ESPERA --> POSTP
-
-    POSTP[Pós-processadores\n1. _aplicar_override_chuva_futura\n2. ajustar_por_observacoes] --> FINAL([veredicto final])
+    OM([Open-Meteo batch\nprecipitation = rain + showers + snow\nanteontem 00h → hora corrente]) --> ICON
+    ICON[_combinar_hora_recente\núltimas 6h: OM e ICON ≥ 0.2 mm → maior\ndiscordam → menor\nprecips = list precips, nunca no lugar] --> BIOMA
+    BIOMA[_lookup_bioma trail, mes\nchuva_penetracao] --> LOOP
+    LOOP{Para cada hora} --> P
+    P[p = p_bruto × chuva_penetracao\nse p_bruto ≥ 0.2: ultima_chuva_h\nchuva_solo_48h soma de ontem 00h em diante] --> PESO
+    PESO[ef += p × 0.5^horas_atras/meia_vida] --> LOOP
+    LOOP -->|fim| LAG
+    LAG{OW day_summary sem previsão de hoje\n× chuva_penetracao > OM + 1.0?} -->|Sim| ADD[ef += diferença × 0.9]
+    LAG -->|Não| RES
+    ADD --> RES([acumulo_ef · chuva_solo_48h · ultima_chuva_h])
 ```
 
 ---
 
-## 6. Cálculo de `acumulo_ef`
-
-```mermaid
-flowchart TD
-    OM([Open-Meteo Archive ERA5\nField: precipitation\n= rain + showers + snow\nJanela: 48h horárias]) --> BIOMA
-
-    BIOMA[_lookup_bioma trail, mes\nRetorna chuva_pct\nEx: Amazônia fechada = 0.175\nMata Atlântica aberta = 0.965] --> INICIO
-
-    INICIO[ef = 0\nultima_chuva_h = 0\nacumulo_48h = 0] --> LOOP
-
-    LOOP{Para cada hora i\n0..47 do histórico} --> PBRUTO
-
-    PBRUTO[p_bruto = precips_i\nse p_bruto >= 0.5:\n  ultima_chuva_h = horas_atras_i] --> PEFET
-
-    PEFET[p_efetivo = p_bruto × chuva_pct\nInterceptação de dossel] --> PESO
-
-    PESO[peso = 0.5 ^ horas_atras_i / meia_vida\nDecaimento exponencial\nChuva 0h atrás: peso ≈ 1.0\nChuva 48h atrás: peso ≈ 0] --> ACUM
-
-    ACUM[ef += p_efetivo × peso\nacumulo_48h += p_bruto] --> MAIS
-
-    MAIS{Mais horas?} -->|Sim| LOOP
-    MAIS -->|Não| LAG
-
-    LAG{Detector de lag OWM\nbruto_ow_ef > bruto_om_ef + 1.0?} -->|Sim: lag detectado| ADDLAG
-
-    ADDLAG[diferenca = bruto_ow_ef - bruto_om_ef\nef += diferenca × 0.9\nLog: lag-om] --> RESULT
-
-    LAG -->|Não: sem lag| RESULT
-
-    RESULT([acumulo_ef mm\nacumulo_48h mm bruto\nultima_chuva_h horas])
-```
-
----
-
-## 7. Fluxo ENSO regional
+## 6. Fluxo ENSO regional
 
 ```mermaid
 flowchart TD
@@ -322,266 +185,110 @@ flowchart TD
     LOOKUP[_enso_mult_regional\nChave: fase_raw + macro_regiao\nLookup em enso_regional_mult] --> LOGICA
 
     LOGICA{macro_regiao?} -->|SUL/SUDESTE| SUD[El Niño: mult < 1.0\nMais chuva no sul\nthreshold desce\nmodelo mais permissivo]
-    LOGICA -->|NORTE/NORDESTE| NNE[El Niño: mult > 1.0\nSECA no norte\nthreshold sobe\nmodelo mais conservador]
-    LOGICA -->|CENTRO-OESTE| CO[Efeito moderado\nEl Niño 0.90-0.94\nLa Niña 1.06-1.12]
+    LOGICA -->|NORTE/NORDESTE/CENTRO-OESTE| NNE[El Niño: mult > 1.0\nSECA no norte e no Cerrado\nthreshold sobe\nCentro-Oeste mais moderado 1.08-1.12\nmodelo mais conservador]
 
-    SUD & NNE & CO --> APPLY
+    SUD & NNE --> APPLY
 
-    APPLY[thresh = base_sazonal\n× enso_mult_regional\n× fator_microclima\n\nFallback se não encontrado:\nusa mult genérico de enso_config] --> RESULT([threshold_solo_descansado\nthreshold_bikepark_saturado])
+    APPLY[thresh = base_sazonal\n× enso_mult_regional\n× fator_tolerancia\n\nFallback se não encontrado:\nusa mult genérico de enso_config] --> RESULT([threshold_solo_descansado\nthreshold_bikepark_saturado])
 ```
 
 ---
 
-## 8. Fluxo de autenticação do Web App
+## 7. Fluxo de autenticação do Web App
 
 ```mermaid
 flowchart TD
-    USER([Usuário acessa rota protegida]) --> MW
-
-    MW[middleware.ts\ncreatServerClient supabase/ssr\ngetAll/setAll cookies\ngetUser verificação JWT] --> AUTH
-
-    AUTH{Sessão válida?} -->|Não| LOGIN
+    USER([Usuário acessa rota]) --> MW
+    MW[middleware.ts\ncreateServerClient supabase/ssr\ngetUser verificação JWT] --> PUB
+    PUB{Rota pública?\n/ · /login · /cadastro · /auth/* · /t/\n/planos · /selecoes/convite/} -->|Sim| ROUTE
+    PUB -->|Não| AUTH
+    AUTH{Sessão válida?} -->|Não| LOGIN[/login]
     AUTH -->|Sim| ROUTE
-
-    LOGIN[Redireciona para /login\n?redirect=rota_original] --> LOGINPAGE
-
-    LOGINPAGE{Método de login?} -->|Email/senha| EMAIL
-    LOGINPAGE -->|Google OAuth| GOOGLE
-
-    EMAIL[signInWithPassword\nemail + password\nErro inline] --> EMAILOK
-
-    EMAILOK{Sucesso?} -->|Sim| DASH
-    EMAILOK -->|Não| LOGINPAGE
-
-    GOOGLE[signInWithOAuth\nprovider: google\nredirectTo: /auth/callback] --> GAUTH
-
-    GAUTH[Google autentica\nretorna para /auth/callback] --> CALLBACK
-
-    CALLBACK[Página client-side\ndetectSessionInUrl processa code\ngetSession\nredireciona para /dashboard] --> CBFAIL
-
-    CBFAIL{Sessão obtida?} -->|Sim| DASH
-    CBFAIL -->|Timeout 10s| LGERR
-
-    LGERR[Redireciona /login\nerror=auth_failed] --> LOGINPAGE
-
-    DASH([/dashboard\nconteúdo autenticado]) --> ROUTE
-
-    ROUTE([Rota solicitada\ncarregada]) --> END([OK])
+    LOGIN --> METODO{E-mail/senha ou Google}
+    METODO --> CALLBACK[/auth/callback\nprocessa o code\nrecuperação de senha → /auth/nova-senha]
+    CALLBACK -->|ok| FEED[/feed]
+    CALLBACK -->|falha| LOGIN
+    FEED --> ROUTE([Rota carregada])
 ```
+
+`?ref=trilha|whatsapp&trilha=<uuid>` no cadastro devolve o visitante à trilha depois de criar a conta.
 
 ---
 
-## 9. Fluxo de integração Strava
+## 8. Report por e-mail
 
 ```mermaid
 flowchart TD
-    RIDER([Rider em /perfil\nclica Conectar com Strava]) --> AUTH
-
-    AUTH[GET /api/strava/auth\nMonta redirect_uri dinâmico\nx-forwarded-host ou host\nRedireciona para strava.com/oauth/authorize] --> STRAVA
-
-    STRAVA[Strava: rider autoriza\nescopo: read + activity:read] --> CB
-
-    CB[GET /api/strava/callback?code=...\n1. POST /oauth/token → access_token\n2. GET /segments/starred?per_page=50] --> FILTER
-
-    FILTER[Filtra segmentos:\nkom_rank != null OU distance > 500m\nLimita a 15\nSet-Cookie strava_token httpOnly 1h] --> PERFIL
-
-    PERFIL[Redireciona\n/perfil/strava?segments=JSON] --> CONFIG
-
-    CONFIG[Rider configura cada segmento:\nsolo_type · exposicao\ntrail_type · bioma] --> SAVE
-
-    SAVE[INSERT trilhas_pessoais\nstrava_segment_id, name, lat, lon\ndistance, desnivel, altitude\nsolo_type, exposicao, trail_type, bioma\npolyline, strava_elevation_profile] --> AGENT
-
-    AGENT[Agente Python\nbuscar_segmentos_strava_unicos\nProcessa mesmo pipeline de trilha\nGrava condicoes_strava\nDELETE + INSERT por strava_segment_id] --> DASH
-
-    DASH[/dashboard\nMostrar trilhas Strava\nborda laranja FC4C02] --> END([Notificações\npor email/Telegram])
-
-    DESCON([Rider clica Desconectar]) --> DSCB
-
-    DSCB[POST /api/strava/disconnect\nRemove cookies\nstrava_access_token\nstrava_refresh_token] --> PERFIL2
-
-    PERFIL2[/perfil sem Strava\nBotão Conectar] --> AUTH
+    PIPE([Pipeline completo termina]) --> DISP[dispara mtb-email.yml]
+    DISP --> Q[profiles com receber_email = true e e-mail]
+    Q --> FAV{Tem favoritas?} -->|Não| SKIP[pula]
+    FAV -->|Sim| MONTA[mtb_email_html.py\nmesma regra do app: pior 12h/48h,\nfechada vence, solo com drift,\nalertas de calor e fogo]
+    MONTA --> API[/api/send-email\nHTML + texto puro para agentes de IA]
+    API --> RESEND{Resend ok?}
+    RESEND -->|Sim| OK([enviado])
+    RESEND -->|429 / 5xx / sem resposta
+ou cota do dia > 200| BREVO[Brevo] --> OK
 ```
+
+Opt-out no card "Report por e-mail" da aba Conta (`/perfil?aba=report`). Não remover (LGPD).
 
 ---
 
-## 10. Fluxo de notificações ao usuário
+## 9. Alertas de calor e fogo
 
 ```mermaid
 flowchart TD
-    AGENT([Agente finaliza\nprocessamento de trilhas]) --> EMAIL_QUERY
-
-    EMAIL_QUERY[_buscar_usuarios_email\nProfiles com receber_email = true] --> EMAIL_LOOP
-
-    EMAIL_LOOP{Para cada usuário\ncom email ativo} --> FAVORITOS
-
-    FAVORITOS{email_trilhas_favoritas = true?} -->|Sim| GET_FAV
-    FAVORITOS -->|Não| STRAVA_FLAG
-
-    GET_FAV[_buscar_favoritos_usuario\nUser_id → trilha_ids\nLookup condicoes por trilha] --> STRAVA_FLAG
-
-    STRAVA_FLAG{email_trilhas_strava = true?} -->|Sim| GET_STRAVA
-    STRAVA_FLAG -->|Não| COMPOSE
-
-    GET_STRAVA[_buscar_strava_usuario\ntrilhas_pessoais do usuário\nLookup condicoes_strava] --> COMPOSE
-
-    COMPOSE[Compõe email HTML\nFavoritas + Strava\nVeredicto colorido por condição\nCredenciais via configuracoes_sistema\nemail_from + email_password + smtp] --> SEND_EMAIL
-
-    SEND_EMAIL[smtplib.SMTP\nEnvia email personalizado] --> TELEGRAM_QUERY
-
-    TELEGRAM_QUERY[_buscar_usuarios_telegram\nProfiles com telegram_ativo = true\ne telegram_chat_id preenchido] --> TG_LOOP
-
-    TG_LOOP{Para cada usuário\nTelegram ativo} --> TG_COMPOSE
-
-    TG_COMPOSE[Monta mensagem Markdown\nTrilhas favoritas + Strava\nVeredicto com emojis] --> TG_SEND
-
-    TG_SEND[Telegram Bot API\nPOST api.telegram.org/bot/sendMessage\nchat_id + text + parse_mode Markdown] --> MORE_TG
-
-    MORE_TG{Mais usuários\nTelegram?} -->|Sim| TG_LOOP
-    MORE_TG -->|Não| END([Notificações enviadas])
+    START([Fim do pipeline e de cada Hourly]) --> FF{ff.ligado alertas_risco?}
+    FF -->|Não| END0([sai])
+    FF -->|Sim| TR[Trilhas monitoradas]
+    TR --> FOGO[Focos de satélite das últimas 24h\nINPE Queimadas → NASA FIRMS\n≤ 5 km perto · 5–15 km região]
+    TR --> CALOR[Calor hoje/amanhã/depois, 6h–20h\nOpen-Meteo → WeatherAPI\nextremo: sensação ≥ 40 ou máx ≥ 37\nforte: sensação ≥ 37 ou máx ≥ 34]
+    FOGO & CALOR --> GRAVA[alertas_trilha\nválido por 9h]
+    GRAVA --> FEED[feed_eventos se novo ou pior\ncalor forte não vai ao feed]
+    FEED --> IG[post_instagram_alertas.py\nStories de fogo e de calor extremo\nff.ligado alertas_instagram]
 ```
+
+O mesmo `chip`/`titulo`/`texto` aparece no card, no mapa, na página da trilha, no feed, no e-mail e no Story.
 
 ---
 
-## 11. Fluxo de aprovação dual-admin (tabelas mestras)
+## 10. Cadastro de trilha (sem aprovação)
 
 ```mermaid
 flowchart TD
-    ADMIN_A([Admin A acessa\n/admin/tabelas]) --> EDIT
-
-    EDIT[Edita valor inline:\nthreshold_sazonal · meia_vida_secagem\nbiomas · tabela_solo\ntrail_type_config] --> MODAL
-
-    MODAL[Modal de confirmação\nDiff antes/depois\nMotivo obrigatório mín. 20 chars] --> SUBMIT
-
-    SUBMIT[Clica Enviar para aprovação\nINSERT admin_aprovacoes:\nsolicitante_id = admin_A\naprovador_id = admin_B\nstatus = pendente\ndados_anteriores + dados_novos] --> BADGE
-
-    BADGE[Linha marcada ⏳ Pendente\nBadge vermelho no navbar de admin_B] --> ADMIN_B
-
-    ADMIN_B([Admin B vê fila\nem /admin/tabelas]) --> REVIEW
-
-    REVIEW[Revisa diff\nanos_anteriores vs. dados_novos\ncom motivo do solicitante] --> DECIDE
-
-    DECIDE{Decisão?} -->|Aprovar| APPROVE
-    DECIDE -->|Rejeitar| REJECT
-
-    APPROVE[UPDATE tabela alvo\ncom dados_novos\nUPDATE admin_aprovacoes\nstatus = aprovada] --> CACHE
-
-    CACHE[Na próxima execução\ndo agente Python:\ncache recarregado\nnovo valor em efeito] --> END_OK([Alteração em produção])
-
-    REJECT[UPDATE admin_aprovacoes\nstatus = rejeitada\nmotivo_rejeicao] --> NOTIF
-
-    NOTIF[Admin A vê\nrejeição na fila] --> EDIT
+    RIDER([Rider em /trilhas/cadastrar]) --> TIPO{Trilha MTB ou Pump Track}
+    TIPO -->|Trilha| GPX[Import de GPX\nlerGpx: centróide, distância,\nganho, perfil ≤ 200 pts]
+    GPX --> CAMPOS[solo_type, exposicao, trail_type,\nbioma, sensibilidade, mantenedor]
+    CAMPOS --> LOC[getOrCreateLocalidade\ngeocodificação reversa]
+    LOC --> INS[INSERT trilhas\naprovada = true]
+    TIPO -->|Pump track| PT[INSERT trilhas_pumptrack]
+    INS --> NEXT([Entra no app na hora;\nmodelo de solo quando alguém favoritar])
 ```
+
+Admins editam trilhas aprovadas em `/admin/trilhas` e importam do Strava em `/admin/importar-strava`
+(`/api/admin/strava-routes`, `/api/admin/strava-segment`). O Strava pessoal dos riders saiu.
 
 ---
 
-## 12. Fluxo de aprovação de trilha
+## 11. Fluxo de dados do frontend
 
 ```mermaid
 flowchart TD
-    RIDER([Rider autenticado\nem /trilhas/cadastrar]) --> FORM
-
-    FORM[Preenche formulário:\nnome, lat/lon, solo_type, exposicao\ntrail_type, bioma, altitude\ndesnivel, extensao, ref_url] --> GEO
-
-    GEO[extrairCoordenadas\nURL Google Maps → lat/lon\nFallback: input manual] --> INSERT
-
-    INSERT[INSERT trilhas_pendentes\nstatus = pendente\nuser_id = rider] --> PERFIL
-
-    PERFIL[/perfil exibe\ntrilha com badge pendente] --> ADMIN
-
-    ADMIN([Admin acessa /admin\nVê contador trilhas pendentes]) --> REVIEW
-
-    REVIEW[AdminPanel\nGrid 9 campos da trilha\nLink Google Maps satélite] --> DECIDE
-
-    DECIDE{Decisão?} -->|Aprovar| NOMINATIM
-    DECIDE -->|Rejeitar| REJECT
-
-    NOMINATIM[Nominatim geocoding\nlat/lon → cidade, estado\nISO3166-2-lvl4 para sigla UF] --> GEOOK
-
-    GEOOK{Geocoding OK?} -->|Sim| LOCAL_SAVE
-    GEOOK -->|Falha| LOCAL_MIN
-
-    LOCAL_SAVE[INSERT localidades\nestado, cidade, localidade\nOu lookup se já existe] --> TRILHA_INSERT
-
-    LOCAL_MIN[INSERT localidades mínima\nestado = trilha.regiao\ncidade = vazio\nGarante localidade_id não nulo] --> TRILHA_INSERT
-
-    TRILHA_INSERT[INSERT trilhas\naprovada = true\nlocalidade_id preenchido\nUPDATE trilhas_pendentes\nstatus = aprovada] --> VISIVEL
-
-    VISIVEL[Trilha aparece em /trilhas\nAgente processa na próxima execução] --> END_OK([OK])
-
-    REJECT[Modal: motivo obrigatório\nUPDATE trilhas_pendentes\nstatus = rejeitada\nmotivo_rejeicao] --> RIDER_NOTIF
-
-    RIDER_NOTIF[Rider vê motivo\nem /perfil] --> END_REJ([Rejeição notificada])
+    SB([Supabase]) --> SC[Server Components\ntrilhas + condicoes + previsao_blocos\nfavoritos, mantenedores, alertas_trilha]
+    SC --> CARD[CardTrilhaAgora / resumirTrilha\ncard único: Feed, /favoritas, /trilhas,\nmantenedor, popup do mapa, landing]
+    CARD --> DRIFT[recalcularSolo\nefAgora = acumulo_ef × 0.5^h/meia_vida\n+ chuva desde o report × chuva_penetracao]
+    CARD --> VER[selecionarVeredicto\npior entre 12h e 48h\nESPERAR/EVITAR > ALERTA > LIBERADO]
+    CARD --> CHUVA[useChuvaRecente\nOpen-Meteo do navegador → /api/clima\nchip ≥ 0,5 mm desde o report]
+    DRIFT & VER & CHUVA --> RENDER[Render]
+    RENDER --> INT{Interação}
+    INT -->|Favoritar| FAV[favoritos, limite de 10]
+    INT -->|Avaliar / check-in| OBS[observacoes_trilha\ncondição encontrada + status da trilha]
+    INT -->|Compartilhar| SHARE[/t/id no WhatsApp]
 ```
 
 ---
 
-## 13. Fluxo de dados do frontend
-
-```mermaid
-flowchart TD
-    SUPABASE([Supabase\nPostgreSQL]) --> SC
-
-    SC[Server Components\nNext.js App Router\ncreatServerClient\nAuth Server-Side Rendering] --> QUERY
-
-    QUERY[Queries no servidor:\ntrilhas com condicoes\nmantenedores JOIN\nlocalidades JOIN\nfavoritos do usuário] --> STATIC
-
-    STATIC[Dados estáticos entregues\nno HTML inicial\nCondicoes.acumulo_ef\nCondicoes.meia_vida_h\nCondicoes.gerado_em] --> CC
-
-    CC[Client Components\nCondicaoCard.tsx\nTrilhaCard.tsx] --> DRIFT
-
-    DRIFT[Drift de acumulo_ef:\nhorasSince = Date.now - gerado_em\nefAgora = acumulo_ef × 0.5^horasSince/mv\nExibição sempre com drift\nNunca o valor bruto do banco] --> BADGE
-
-    BADGE[Badges e cores:\nTopBarColor prioridade:\nEVITAR > ALERTA > LIBERADO\ncase-insensitive\nbadgeSolo: null para GRIP PERFEITO\nSolo seco só se SECO ou ef < 0.3mm] --> RENDER
-
-    RENDER[Renderização final\nno cliente] --> INT
-
-    INT{Interação do usuário?} -->|Favoritar| FAV
-    INT -->|Avaliar trilha| OBS
-    INT -->|Compartilhar| SHARE
-
-    FAV[supabase.from favoritos\nupsert ou delete\nEstado local otimista] --> RENDER
-
-    OBS[TrailObservations\nINSERT observacoes_trilha\ncondicao_encontrada obrigatório\nImmutável após publicação] --> RENDER
-
-    SHARE[Botão WhatsApp\nURL /t/id\nTexto pré-formatado] --> END([Compartilhado])
-```
-
----
-
-## 14. Fluxo de ativação Telegram
-
-```
-Rider em /perfil
-      │
-      ▼
-Vê: "Notificações por Telegram"
-Instrução: acesse o bot @mtb_forecaster_bot e envie /start
-      │
-      ▼
-Rider envia /start no Telegram
-      │
-      ▼
-POST /api/telegram/webhook
-  │
-  ├─ Recebe payload: {"message": {"chat": {"id": 123456789}, "text": "/start"}}
-  │
-  ├─ supabase.from('profiles')
-  │    .update({ telegram_chat_id: chat_id, telegram_ativo: true })
-  │    .eq('telegram_username', username)
-  │
-  └─ Responde: "Notificações ativas! Você receberá atualizações..."
-      │
-      ▼
-Próxima execução do agente:
-  _buscar_usuarios_telegram() → profile com telegram_ativo = true
-  Para cada trilha favorita do usuário:
-    monta mensagem Markdown com veredicto
-  Telegram Bot API → sendMessage(chat_id, texto)
-```
-
----
-
-## 15. Fluxo de upload de logo de mantenedor
+## 12. Fluxo de upload de logo de mantenedor
 
 ```
 Admin acessa cadastro/edição de mantenedor
@@ -615,7 +322,7 @@ LogoMantenedor component exibe com <img> nativo
 
 ---
 
-## 16. Fluxo de ativação de mantenedor em trilha
+## 13. Mantenedor nos cards
 
 ```
                     /trilhas?estado=SP
@@ -624,7 +331,7 @@ LogoMantenedor component exibe com <img> nativo
           ▼                                   ▼
   Trilha sem mantenedor_id           Trilha com mantenedor_id
           │                                   │
-  TrilhaCard normal                  TrilhaCard com LogoMantenedor
+  CardTrilhaAgora normal                  CardTrilhaAgora com LogoMantenedor
   sem pill/logo                      pill escuro #1e2018
                                      nome_primario + nome_secundario
                                      cores dinâmicas
@@ -639,6 +346,6 @@ LogoMantenedor component exibe com <img> nativo
                                   com link ↗ site_url
                                               │
                                               ▼
-                                  Grid de todas as TrilhaCards
+                                  GridTrilhasAgora com as trilhas
                                   do mantenedor com condição atual
 ```
