@@ -2,6 +2,8 @@
 // seleção de trilhas. O evento de Feed é responsabilidade do trigger de banco
 // (fn_feed_evento_selecao_membro) — aqui só o canal externo, que Postgres não
 // consegue disparar sozinho. Server-only (usa env vars).
+import { enviarEmail as enviarComReserva } from '@/lib/email'
+
 const APP_URL = 'https://www.mtbforecaster.com.br'
 
 type PerfilNotif = {
@@ -30,17 +32,13 @@ export async function notificarNovoMembroSelecao(perfil: PerfilNotif, selecao: S
 }
 
 async function enviarEmail(perfil: PerfilNotif, nome: string, selecao: SelecaoNotif, dataFmt: string, link: string) {
-  const resendKey = process.env.RESEND_API_KEY
-  if (!resendKey || !perfil.email) return
+  if (!perfil.email) return
   try {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${resendKey}` },
-      body: JSON.stringify({
-        from: 'MTB Forecaster <noreply@mtbforecaster.com.br>',
-        to: [perfil.email],
-        subject: `Você foi adicionado à seleção "${selecao.nome}"`,
-        html: `
+    // Resend com o Brevo de reserva no primeiro erro (lib/email.ts)
+    const res = await enviarComReserva({
+      to: [perfil.email],
+      subject: `Você foi adicionado à seleção "${selecao.nome}"`,
+      html: `
           <div style="font-family: -apple-system, sans-serif; max-width: 480px; margin: 0 auto; color: #1A1D18;">
             <img src="https://www.mtbforecaster.com.br/brand/horizontal-fundo-claro-1600.png" width="156" height="45" alt="MTB Forecaster" style="display:block;border:0;width:156px;height:45px;margin:0 0 20px">
             <h2 style="margin: 0 0 12px;">🚵 ${nome}, bora pedalar?</h2>
@@ -55,10 +53,9 @@ async function enviarEmail(perfil: PerfilNotif, nome: string, selecao: SelecaoNo
             </p>
           </div>
         `,
-      }),
     })
     if (!res.ok) {
-      console.error('[notificarSelecao] Resend respondeu', res.status, await res.text())
+      console.error('[notificarSelecao] e-mail não saiu', res.status, res.erro)
     }
   } catch (err) {
     console.error('[notificarSelecao] erro ao enviar e-mail:', err)

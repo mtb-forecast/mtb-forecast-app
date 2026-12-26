@@ -107,9 +107,33 @@ from mtb_api_logger import log_api as _log_api, gravar_uso_api as _gravar_uso_ap
 _SSL_CTX = ssl.create_default_context()
 
 
+# Disjuntor do Open-Meteo (26/12/2026). O limite gratuito do OM é por IP, e os runners do
+# GitHub dividem IP com outros usuários: na rodada de 26/12 12h, todas as chamadas deram 429
+# sem consumo nosso, e as novas tentativas por trilha levaram a rodada a 18 min (normal ~5).
+# Regra: nenhuma consulta ao OM é repetida (no primeiro erro entra a reserva) e o primeiro
+# 429 desliga o OM no resto da execução. Mesma ideia do _OWM_COTA_ESGOTADA.
+# Reservas: previsão → OWM (já é a principal); histórico de chuva/clima → WeatherAPI hora a
+# hora (_weatherapi_hist_horario) → última condição gravada; vento → WeatherAPI; nowcast → sem.
+_OM_INDISPONIVEL = False
+
+
+class OMIndisponivel(Exception):
+    """O Open-Meteo deu 429 nesta execução: as chamadas seguintes nem saem."""
+
+
 def _om_urlopen(url: str, timeout: int = 20):
-    """urlopen com SSL context explícito para api.open-meteo.com."""
-    return urllib.request.urlopen(url, timeout=timeout, context=_SSL_CTX)
+    """urlopen com SSL context explícito para api.open-meteo.com. 429 liga o disjuntor."""
+    global _OM_INDISPONIVEL
+    if _OM_INDISPONIVEL:
+        raise OMIndisponivel("Open-Meteo desligado nesta execução (429 anterior)")
+    try:
+        return urllib.request.urlopen(url, timeout=timeout, context=_SSL_CTX)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 429:
+            _OM_INDISPONIVEL = True
+            print("  [OM] HTTP 429 — limite do IP do runner; sem Open-Meteo no resto da execução "
+                  "(reservas: OWM na previsão, WeatherAPI no histórico e no vento)")
+        raise
 
 TRAILS = []
 
@@ -340,29 +364,88 @@ def _fetch_weatherapi_forecast_as_ow(trail: dict) -> dict | None:
         f"https://api.weatherapi.com/v1/forecast.json"
         f"?key={WEATHERAPI_KEY}&q={trail['lat']},{trail['lon']}&days=2&aqi=no"
     )
-    for attempt in range(3):
+    try:  # 1 tentativa: depois da WeatherAPI ainda vem o Windy
+        with urllib.request.urlopen(url, timeout=20) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        hourly = []
+        for day in data.get("forecast", {}).get("forecastday", []):
+            for h in day.get("hour", []):
+                hourly.append({
+                    "temp":       h.get("temp_c", 0.0),
+                    "rain":       {"1h": h.get("precip_mm", 0.0)},
+                    "wind_speed": round(h.get("wind_kph", 0.0) / 3.6, 2),
+                    "wind_gust":  round(h.get("gust_kph", 0.0) / 3.6, 2),
+                    "pop":        h.get("chance_of_rain", 0) / 100.0,
+                })
+        _log_api("weatherapi", "forecast", sucesso=1)
+        return {"hourly": hourly}
+    except Exception as exc:
+        _log_api("weatherapi", "forecast", sucesso=0, falhas=1)
+        print(f"  [WeatherAPI forecast] Falha para {trail['name']}: {exc}")
+        return None
+
+
+_CACHE_WA_HIST: dict = {}  # local_key → série horária da WeatherAPI (ou None se falhou)
+
+
+def _wa_horas_para_serie(dias: list, agora: datetime) -> dict:
+    """Horas do history.json da WeatherAPI → série no formato do histórico do OM
+    (horário BRT "AAAA-MM-DDTHH:00", de anteontem 00h até a hora corrente).
+    O horário vem do `time_epoch` (o `time` é no fuso do local). Vento em km/h, como o OM."""
+    agora_str = agora.strftime("%Y-%m-%dT%H:00")
+    inicio = (agora - timedelta(days=2)).strftime("%Y-%m-%dT00:00")
+    serie = {k: [] for k in ("times", "precip", "temp", "humidity", "clouds", "wind_speed", "gust", "dew_point")}
+    vistos = set()
+    for dia in dias:
+        for h in dia.get("hour") or []:
+            if h.get("time_epoch") is None:
+                continue
+            t = datetime.fromtimestamp(h["time_epoch"], BRT).strftime("%Y-%m-%dT%H:00")
+            if t < inicio or t > agora_str or t in vistos:
+                continue
+            vistos.add(t)
+            serie["times"].append(t)
+            serie["precip"].append(h.get("precip_mm"))
+            serie["temp"].append(h.get("temp_c"))
+            serie["humidity"].append(h.get("humidity"))
+            serie["clouds"].append(h.get("cloud"))
+            serie["wind_speed"].append(h.get("wind_kph"))
+            serie["gust"].append(h.get("gust_kph"))
+            serie["dew_point"].append(h.get("dewpoint_c"))
+    ordem = sorted(range(len(serie["times"])), key=lambda i: serie["times"][i])
+    return {k: [v[i] for i in ordem] for k, v in serie.items()}
+
+
+def _weatherapi_hist_horario(trail: dict) -> dict | None:
+    """Reserva do histórico do Open-Meteo (26/12/2026): chuva, temperatura, umidade, nuvens e
+    vento hora a hora pela WeatherAPI (history.json de anteontem, ontem e hoje). Uma consulta
+    por grupo de clima, guardada em cache; falha também fica no cache (não repete).
+    Limitação: as horas de hoje que ainda não passaram vêm da previsão e são cortadas aqui."""
+    lk = trail.get("local_key")
+    if lk and lk in _CACHE_WA_HIST:
+        return _CACHE_WA_HIST[lk]
+    resultado = None
+    if WEATHERAPI_KEY:
+        agora = datetime.now(BRT)
+        dias = []
         try:
-            with urllib.request.urlopen(url, timeout=20) as r:
-                data = json.loads(r.read().decode("utf-8"))
-            hourly = []
-            for day in data.get("forecast", {}).get("forecastday", []):
-                for h in day.get("hour", []):
-                    hourly.append({
-                        "temp":       h.get("temp_c", 0.0),
-                        "rain":       {"1h": h.get("precip_mm", 0.0)},
-                        "wind_speed": round(h.get("wind_kph", 0.0) / 3.6, 2),
-                        "wind_gust":  round(h.get("gust_kph", 0.0) / 3.6, 2),
-                        "pop":        h.get("chance_of_rain", 0) / 100.0,
-                    })
-            _log_api("weatherapi", "forecast", sucesso=1)
-            return {"hourly": hourly}
+            for delta in (2, 1, 0):
+                d = (agora - timedelta(days=delta)).strftime("%Y-%m-%d")
+                url = (f"https://api.weatherapi.com/v1/history.json"
+                       f"?key={WEATHERAPI_KEY}&q={trail['lat']},{trail['lon']}&dt={d}&aqi=no")
+                with urllib.request.urlopen(url, timeout=20) as r:
+                    dias += (json.loads(r.read().decode("utf-8")).get("forecast") or {}).get("forecastday") or []
+            resultado = _wa_horas_para_serie(dias, agora)
+            _log_api("weatherapi", "history_horario", sucesso=1)
         except Exception as exc:
-            if attempt == 2:
-                _log_api("weatherapi", "forecast", sucesso=0, falhas=1)
-                print(f"  [WeatherAPI forecast] Falha para {trail['name']}: {exc}")
-                return None
-            time.sleep(2 ** attempt)
-    return None
+            _log_api("weatherapi", "history_horario", sucesso=0, falhas=1)
+            print(f"  [WeatherAPI hist] Falha para {trail['name']}: {exc}")
+            resultado = None
+    else:
+        print("  [WeatherAPI hist] WEATHERAPI_KEY ausente — sem reserva hora a hora")
+    if lk:
+        _CACHE_WA_HIST[lk] = resultado
+    return resultado
 
 
 def _fetch_weatherapi_precip_dia(trail: dict, date_str: str) -> float:
@@ -498,32 +581,26 @@ _OWM_COTA_ESGOTADA = False
 def _owm_get(url: str, rotulo: str, _sleep=None) -> tuple[dict | None, int]:
     """GET no OpenWeather. Devolve (json ou None, requisições feitas).
 
-    429 → sem nova tentativa e liga _OWM_COTA_ESGOTADA (as chamadas seguintes nem saem).
-    Outros 4xx → sem nova tentativa. Timeout, rede e 5xx → até 3 tentativas.
+    Uma tentativa só (26/12/2026): no primeiro erro entra a reserva (Open-Meteo na previsão,
+    WeatherAPI na chuva diária), que traz o mesmo dado. 429 também liga _OWM_COTA_ESGOTADA
+    (as chamadas seguintes nem saem). `_sleep` ficou por compatibilidade.
     """
     global _OWM_COTA_ESGOTADA
     if _OWM_COTA_ESGOTADA:
         return None, 0
-    for tentativa in range(1, 4):
-        try:
-            with urllib.request.urlopen(url, timeout=20) as r:
-                return json.loads(r.read().decode("utf-8")), tentativa
-        except urllib.error.HTTPError as exc:
-            if exc.code == 429:
-                _OWM_COTA_ESGOTADA = True
-                print(f"  [OWM] HTTP 429 em {rotulo} — cota esgotada; sem OWM no resto da execução "
-                      "(previsão via Open-Meteo, chuva diária via WeatherAPI)")
-                return None, tentativa
-            if 400 <= exc.code < 500:
-                print(f"  [OWM] HTTP {exc.code} em {rotulo} — sem nova tentativa")
-                return None, tentativa
-            erro = exc
-        except Exception as exc:  # timeout, rede, JSON truncado
-            erro = exc
-        if tentativa < 3:
-            (_sleep or time.sleep)(2 ** (tentativa - 1))
-    print(f"  [OWM] {rotulo}: falhou após 3 tentativas ({erro})")
-    return None, 3
+    try:
+        with urllib.request.urlopen(url, timeout=20) as r:
+            return json.loads(r.read().decode("utf-8")), 1
+    except urllib.error.HTTPError as exc:
+        if exc.code == 429:
+            _OWM_COTA_ESGOTADA = True
+            print(f"  [OWM] HTTP 429 em {rotulo} — cota esgotada; sem OWM no resto da execução "
+                  "(previsão via Open-Meteo, chuva diária via WeatherAPI)")
+        else:
+            print(f"  [OWM] HTTP {exc.code} em {rotulo} — reserva assume")
+    except Exception as exc:  # timeout, rede, JSON truncado
+        print(f"  [OWM] {rotulo}: {exc} — reserva assume")
+    return None, 1
 
 
 def fetch_onecall(trail: dict) -> dict | None:
@@ -596,6 +673,17 @@ def fetch_onecall_historico(trail: dict) -> dict:
 
     lk    = trail.get("local_key")
     clima = _CACHE_OM_CLIMA_RAW.get(lk, {}) if lk else {}
+    if not clima.get("times"):
+        # Batch histórico do OM falhou: clima do histórico pela WeatherAPI (mesma consulta
+        # que serve de reserva para a chuva e o vento). Sem isso, 0 amostras e meia-vida sem
+        # os multiplicadores de clima (rodada de 26/12/2026 12h).
+        wa = _weatherapi_hist_horario(trail)
+        if wa and wa["times"]:
+            clima = {"times": wa["times"], "temp": wa["temp"], "humidity": wa["humidity"],
+                     "clouds": wa["clouds"], "wind_speed": wa["wind_speed"],
+                     "dew_point": wa["dew_point"], "weather_codes": [None] * len(wa["times"])}
+            if lk:
+                _CACHE_OM_CLIMA_RAW[lk] = clima
     times_cl      = clima.get("times", [])
     temps         = clima.get("temp", [])
     humidity      = clima.get("humidity", [])
@@ -766,53 +854,56 @@ def fetch_historico_chuva_om(trail: dict, meia_vida: float) -> dict:
         times, precips = _CACHE_OM_CHUVA_RAW[lk]
     else:
         data = None
-        for attempt in range(2):
-            try:
-                url = (
-                    "https://api.open-meteo.com/v1/forecast"
-                    f"?latitude={trail['lat']}&longitude={trail['lon']}"
-                    f"&past_hours={_om_past_hours_hist()}&forecast_hours=1"  # anteontem 00h → hora corrente (ver _OM_JANELA_HIST)
-                    "&hourly=precipitation"
-                    "&timezone=America%2FSao_Paulo"
-                )
-                with _om_urlopen(url) as r:
-                    data = json.loads(r.read())
-                break
-            except Exception as exc:
-                if attempt == 1:
-                    print(f"  [OM hist] Falha após 2 tentativas: {exc}")
-                    # Fallback: reusar registro anterior do Supabase com decaimento
-                    fallback = _buscar_ultima_condicao_supabase(trail)
-                    if fallback:
-                        ef_prev   = float(fallback.get("acumulo_ef")   or 0.0)
-                        b48_prev  = float(fallback.get("chuva_solo_48h")  or 0.0)
-                        uc_prev   = fallback.get("ultima_chuva_h")
-                        ref_str   = fallback.get("historico_atualizado_em") or fallback.get("gerado_em")
-                        horas_delta = 0.0
-                        if ref_str:
-                            try:
-                                ref_dt = datetime.fromisoformat(ref_str)
-                                if ref_dt.tzinfo is None:
-                                    ref_dt = ref_dt.replace(tzinfo=BRT)
-                                horas_delta = max(0.0, (datetime.now(BRT) - ref_dt).total_seconds() / 3600)
-                            except Exception:
-                                pass
-                        new_ef = round(ef_prev * (0.5 ** (horas_delta / meia_vida)), 2) if meia_vida > 0 else 0.0
-                        uc_adj = round(uc_prev + horas_delta, 1) if uc_prev is not None else None
-                        print(f"  [OM hist] ⚠️  fallback Supabase: ef {ef_prev:.1f}→{new_ef:.1f}mm (Δ{horas_delta:.0f}h) — veredicto conservador")
-                        # Mesmas chaves do retorno normal: processar_trilha lê chuva_solo_48h_mm
-                        # direto (sem elas, KeyError derrubava a trilha e a condição ficava velha).
-                        return {"chuva_solo_mm": b48_prev, "chuva_ceu_mm": b48_prev,
-                                "chuva_solo_48h_mm": b48_prev, "chuva_ceu_48h_mm": b48_prev,
-                                "efetivo": new_ef, "ultima_chuva_h": uc_adj}
-                    print(f"  [OM hist] ⚠️  sem fallback disponível — usando 0mm (veredicto pode ser otimista)")
-                    return {"chuva_solo_mm": 0.0, "chuva_ceu_mm": 0.0,
-                            "chuva_solo_48h_mm": 0.0, "chuva_ceu_48h_mm": 0.0,
-                            "efetivo": 0.0, "ultima_chuva_h": None}
-                print(f"  [OM hist] Tentativa {attempt+1} falhou: {exc} — retentando em 5s...")
-                time.sleep(5)
-        times   = data.get("hourly", {}).get("time", [])
-        precips = data.get("hourly", {}).get("precipitation", [])
+        times = precips = None
+        try:
+            url = (
+                "https://api.open-meteo.com/v1/forecast"
+                f"?latitude={trail['lat']}&longitude={trail['lon']}"
+                f"&past_hours={_om_past_hours_hist()}&forecast_hours=1"  # anteontem 00h → hora corrente (ver _OM_JANELA_HIST)
+                "&hourly=precipitation"
+                "&timezone=America%2FSao_Paulo"
+            )
+            with _om_urlopen(url) as r:
+                data = json.loads(r.read())
+        except Exception as exc:
+            # Sem nova tentativa: no primeiro erro entra a reserva (disjuntor do OM).
+            print(f"  [OM hist] Falha: {exc} — tentando WeatherAPI hora a hora")
+            wa = _weatherapi_hist_horario(trail)
+            if wa and wa["times"]:
+                times, precips = wa["times"], wa["precip"]
+                print(f"  [OM hist] reserva WeatherAPI: {len(times)} horas, {sum(p or 0 for p in precips):.1f}mm")
+            else:
+                # Última reserva: reusar registro anterior do Supabase com decaimento
+                fallback = _buscar_ultima_condicao_supabase(trail)
+                if fallback:
+                    ef_prev   = float(fallback.get("acumulo_ef")   or 0.0)
+                    b48_prev  = float(fallback.get("chuva_solo_48h")  or 0.0)
+                    uc_prev   = fallback.get("ultima_chuva_h")
+                    ref_str   = fallback.get("historico_atualizado_em") or fallback.get("gerado_em")
+                    horas_delta = 0.0
+                    if ref_str:
+                        try:
+                            ref_dt = datetime.fromisoformat(ref_str)
+                            if ref_dt.tzinfo is None:
+                                ref_dt = ref_dt.replace(tzinfo=BRT)
+                            horas_delta = max(0.0, (datetime.now(BRT) - ref_dt).total_seconds() / 3600)
+                        except Exception:
+                            pass
+                    new_ef = round(ef_prev * (0.5 ** (horas_delta / meia_vida)), 2) if meia_vida > 0 else 0.0
+                    uc_adj = round(uc_prev + horas_delta, 1) if uc_prev is not None else None
+                    print(f"  [OM hist] ⚠️  fallback Supabase: ef {ef_prev:.1f}→{new_ef:.1f}mm (Δ{horas_delta:.0f}h) — veredicto conservador")
+                    # Mesmas chaves do retorno normal: processar_trilha lê chuva_solo_48h_mm
+                    # direto (sem elas, KeyError derrubava a trilha e a condição ficava velha).
+                    return {"chuva_solo_mm": b48_prev, "chuva_ceu_mm": b48_prev,
+                            "chuva_solo_48h_mm": b48_prev, "chuva_ceu_48h_mm": b48_prev,
+                            "efetivo": new_ef, "ultima_chuva_h": uc_adj}
+                print(f"  [OM hist] ⚠️  sem fallback disponível — usando 0mm (veredicto pode ser otimista)")
+                return {"chuva_solo_mm": 0.0, "chuva_ceu_mm": 0.0,
+                        "chuva_solo_48h_mm": 0.0, "chuva_ceu_48h_mm": 0.0,
+                        "efetivo": 0.0, "ultima_chuva_h": None}
+        if data is not None:
+            times   = data.get("hourly", {}).get("time", [])
+            precips = data.get("hourly", {}).get("precipitation", [])
         if lk:
             _CACHE_OM_CHUVA_RAW[lk] = (times, precips)
 
@@ -1011,16 +1102,12 @@ def fetch_openmeteo(trail: dict) -> dict | None:
         "&forecast_days=4&timezone=America%2FSao_Paulo"
     )
     resultado = None
-    for attempt in range(3):
-        try:
-            with _om_urlopen(url) as r:
-                resultado = json.loads(r.read().decode("utf-8"))
-            break
-        except (urllib.error.URLError, OSError):
-            if attempt == 2:
-                resultado = None
-            else:
-                time.sleep(2 ** attempt)
+    try:  # sem nova tentativa: a previsão principal é o OWM (disjuntor do OM)
+        with _om_urlopen(url) as r:
+            resultado = json.loads(r.read().decode("utf-8"))
+    except Exception as exc:
+        print(f"  [OM forecast] Falha para {trail['name']}: {exc}")
+        resultado = None
     if lk and resultado is not None:
         _CACHE_OM_FORECAST[lk] = resultado
     return resultado
@@ -1178,17 +1265,8 @@ def fetch_vento_historico(trail: dict, ow_vento_max_kmh: float | None = None) ->
                 "&hourly=windspeed_10m,windgusts_10m"
                 "&timezone=America%2FSao_Paulo"
             )
-            data_om = None
-            for tentativa in range(2):
-                try:
-                    with _om_urlopen(url_om) as r:
-                        data_om = json.loads(r.read().decode("utf-8"))
-                    break
-                except Exception as exc_om:
-                    if tentativa == 1:
-                        raise
-                    print(f"  [OM vento] Tentativa {tentativa + 1} falhou: {exc_om} — aguardando 5s")
-                    time.sleep(5)
+            with _om_urlopen(url_om) as r:  # sem nova tentativa (disjuntor do OM)
+                data_om = json.loads(r.read().decode("utf-8"))
             times  = data_om.get("hourly", {}).get("time", [])
             speeds = data_om.get("hourly", {}).get("windspeed_10m", [])
             rajadas  = data_om.get("hourly", {}).get("windgusts_10m", [])
@@ -1199,8 +1277,16 @@ def fetch_vento_historico(trail: dict, ow_vento_max_kmh: float | None = None) ->
             om_vento_max  = max((speeds[i] for i in passados if speeds[i] is not None), default=None)
             om_rajada_max = max((rajadas[i]  for i in passados if i < len(rajadas) and rajadas[i] is not None), default=None)
     except Exception as exc:
-        print(f"  [OM vento] Falha após 2 tentativas: {exc} — tentando WeatherAPI")
-        om_vento_max, om_rajada_max = _fetch_vento_weatherapi(trail, agora)
+        print(f"  [OM vento] Falha: {exc} — tentando WeatherAPI")
+        wa = _weatherapi_hist_horario(trail)  # mesmo histórico da chuva (cache): sem chamada extra
+        if wa and wa["times"]:
+            vs = [v for v in wa["wind_speed"] if v is not None]
+            gs = [g for g in wa["gust"] if g is not None]
+            om_vento_max  = max(vs) if vs else None
+            om_rajada_max = max(gs) if gs else None
+            print(f"  [WeatherAPI] vento={om_vento_max} km/h rajada={om_rajada_max} km/h (histórico hora a hora)")
+        else:
+            om_vento_max, om_rajada_max = _fetch_vento_weatherapi(trail, agora)
 
 
     # Vento sustentado: média entre OW (timemachine, já coletado) e OM (archive)
@@ -3751,10 +3837,30 @@ def _extrair_texto_gemini(data: dict) -> str:
     return texto
 
 
+# Narrativa (26/12/2026): cada provider faz UMA tentativa; no primeiro erro entra o próximo
+# (DeepSeek → Claude → Gemini → Groq → texto local). Provider que falha 2 vezes seguidas sai
+# do resto da execução: fora do ar, cada uma das ~56 trilhas esperaria o timeout dele.
+_LLM_FALHAS_SEGUIDAS: dict = {}
+_LLM_LIMITE_FALHAS = 2
+
+
+def _llm_desligado(nome: str) -> bool:
+    return _LLM_FALHAS_SEGUIDAS.get(nome, 0) >= _LLM_LIMITE_FALHAS
+
+
+def _llm_resultado(nome: str, ok: bool) -> None:
+    if ok:
+        _LLM_FALHAS_SEGUIDAS[nome] = 0
+        return
+    _LLM_FALHAS_SEGUIDAS[nome] = _LLM_FALHAS_SEGUIDAS.get(nome, 0) + 1
+    if _LLM_FALHAS_SEGUIDAS[nome] == _LLM_LIMITE_FALHAS:
+        print(f"[Narrativa] {nome}: {_LLM_LIMITE_FALHAS} falhas seguidas — fora no resto da execução")
+
+
 def _narrativa_via_gemini(prompt: str, r: dict) -> tuple | None:
     """Gemini Flash fallback — retorna (texto, cor, bg) ou None se falhar."""
     global _GEMINI_LAST_CALL
-    if not GEMINI_KEY:
+    if not GEMINI_KEY or _llm_desligado("gemini"):
         return None
 
     # Throttle global: garante intervalo mínimo entre chamadas consecutivas
@@ -3777,28 +3883,26 @@ def _narrativa_via_gemini(prompt: str, r: dict) -> tuple | None:
     }).encode("utf-8")
     req = urllib.request.Request(url, data=payload,
                                   headers={"Content-Type": "application/json"})
-    for attempt in range(2):
-        try:
-            _GEMINI_LAST_CALL = time.time()
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                data = json.loads(resp.read())
-                texto = _extrair_texto_gemini(data)
-                meta = data.get("usageMetadata", {})
-                _log_api("gemini", "generateContent",
-                         tokens_in=meta.get("promptTokenCount", 0),
-                         # raciocínio é cobrado como saída
-                         tokens_out=(meta.get("candidatesTokenCount", 0) or 0)
-                                    + (meta.get("thoughtsTokenCount", 0) or 0),
-                         sucesso=1)
-                cor, bg = _narrativa_cor_bg(r)
-                print("[Gemini Narrativa] OK")
-                return texto, cor, bg
-        except Exception as exc:
-            print(f"[Gemini Narrativa] Erro (tentativa {attempt+1}): {exc}")
-            if attempt == 1:
-                _log_api("gemini", "generateContent", sucesso=0, falhas=1)
-            else:
-                time.sleep(4)  # backoff maior no retry após 429
+    try:  # 1 tentativa: no erro entra o próximo provider
+        _GEMINI_LAST_CALL = time.time()
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.loads(resp.read())
+            texto = _extrair_texto_gemini(data)
+            meta = data.get("usageMetadata", {})
+            _log_api("gemini", "generateContent",
+                     tokens_in=meta.get("promptTokenCount", 0),
+                     # raciocínio é cobrado como saída
+                     tokens_out=(meta.get("candidatesTokenCount", 0) or 0)
+                                + (meta.get("thoughtsTokenCount", 0) or 0),
+                     sucesso=1)
+            cor, bg = _narrativa_cor_bg(r)
+            print("[Gemini Narrativa] OK")
+            _llm_resultado("gemini", True)
+            return texto, cor, bg
+    except Exception as exc:
+        print(f"[Gemini Narrativa] Erro: {exc}")
+        _log_api("gemini", "generateContent", sucesso=0, falhas=1)
+        _llm_resultado("gemini", False)
     return None
 
 
@@ -3816,7 +3920,7 @@ def _extrair_texto_groq(data: dict) -> str:
 
 def _narrativa_via_groq(prompt: str, r: dict) -> tuple | None:
     """Groq (gpt-oss-120b) fallback — retorna (texto, cor, bg) ou None se falhar."""
-    if not GROQ_KEY:
+    if not GROQ_KEY or _llm_desligado("groq"):
         return None
     payload = json.dumps({
         "model": _GROQ_MODEL,
@@ -3835,31 +3939,29 @@ def _narrativa_via_groq(prompt: str, r: dict) -> tuple | None:
             "Authorization": f"Bearer {GROQ_KEY}",
         },
     )
-    for attempt in range(2):
-        try:
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                data = json.loads(resp.read())
-                texto = _extrair_texto_groq(data)
-                usage = data.get("usage", {})
-                _log_api("groq", "chat_completions",
-                         tokens_in=usage.get("prompt_tokens", 0),
-                         tokens_out=usage.get("completion_tokens", 0),
-                         sucesso=1)
-                cor, bg = _narrativa_cor_bg(r)
-                print("[Groq Narrativa] OK")
-                return texto, cor, bg
-        except Exception as exc:
-            print(f"[Groq Narrativa] Erro (tentativa {attempt+1}): {exc}")
-            if attempt == 1:
-                _log_api("groq", "chat_completions", sucesso=0, falhas=1)
-            else:
-                time.sleep(2)
+    try:  # 1 tentativa: no erro entra o texto local
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.loads(resp.read())
+            texto = _extrair_texto_groq(data)
+            usage = data.get("usage", {})
+            _log_api("groq", "chat_completions",
+                     tokens_in=usage.get("prompt_tokens", 0),
+                     tokens_out=usage.get("completion_tokens", 0),
+                     sucesso=1)
+            cor, bg = _narrativa_cor_bg(r)
+            print("[Groq Narrativa] OK")
+            _llm_resultado("groq", True)
+            return texto, cor, bg
+    except Exception as exc:
+        print(f"[Groq Narrativa] Erro: {exc}")
+        _log_api("groq", "chat_completions", sucesso=0, falhas=1)
+        _llm_resultado("groq", False)
     return None
 
 
 def _narrativa_via_deepseek(prompt: str, r: dict) -> tuple | None:
     """DeepSeek Flash (OpenAI-compatible) — retorna (texto, cor, bg) ou None se falhar."""
-    if not DEEPSEEK_KEY:
+    if not DEEPSEEK_KEY or _llm_desligado("deepseek"):
         return None
     payload = json.dumps({
         # deepseek-chat (nome legado, descontinuado em 24/07/2026) era o modo SEM raciocínio
@@ -3879,37 +3981,28 @@ def _narrativa_via_deepseek(prompt: str, r: dict) -> tuple | None:
             "Authorization": f"Bearer {DEEPSEEK_KEY}",
         },
     )
-    for attempt in range(2):
-        try:
-            with urllib.request.urlopen(req, timeout=25) as resp:
-                data = json.loads(resp.read())
-                texto = (data["choices"][0]["message"].get("content") or "").strip()
-                if not texto:
-                    raise ValueError("DeepSeek sem texto")   # cai no próximo provider
-                usage = data.get("usage", {})
-                _log_api("deepseek", "chat_completions",
-                         tokens_in=usage.get("prompt_tokens", 0),
-                         tokens_out=usage.get("completion_tokens", 0),
-                         sucesso=1)
-                cor, bg = _narrativa_cor_bg(r)
-                print("[DeepSeek Narrativa] OK")
-                return texto, cor, bg
-        except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")
-            print(f"[DeepSeek Narrativa] HTTP {exc.code} (tentativa {attempt+1}): {body}")
-            if exc.code in (400, 402):
-                _log_api("deepseek", "chat_completions", sucesso=0, falhas=1)
-                return None
-            if attempt == 1:
-                _log_api("deepseek", "chat_completions", sucesso=0, falhas=1)
-            else:
-                time.sleep(2)
-        except Exception as exc:
-            print(f"[DeepSeek Narrativa] Erro (tentativa {attempt+1}): {exc}")
-            if attempt == 1:
-                _log_api("deepseek", "chat_completions", sucesso=0, falhas=1)
-            else:
-                time.sleep(2)
+    try:  # 1 tentativa: no erro entra o Claude
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            data = json.loads(resp.read())
+            texto = (data["choices"][0]["message"].get("content") or "").strip()
+            if not texto:
+                raise ValueError("DeepSeek sem texto")   # cai no próximo provider
+            usage = data.get("usage", {})
+            _log_api("deepseek", "chat_completions",
+                     tokens_in=usage.get("prompt_tokens", 0),
+                     tokens_out=usage.get("completion_tokens", 0),
+                     sucesso=1)
+            cor, bg = _narrativa_cor_bg(r)
+            print("[DeepSeek Narrativa] OK")
+            _llm_resultado("deepseek", True)
+            return texto, cor, bg
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        print(f"[DeepSeek Narrativa] HTTP {exc.code}: {body}")
+    except Exception as exc:
+        print(f"[DeepSeek Narrativa] Erro: {exc}")
+    _log_api("deepseek", "chat_completions", sucesso=0, falhas=1)
+    _llm_resultado("deepseek", False)
     return None
 
 
@@ -4080,7 +4173,7 @@ def _narrativa_providers(r: dict) -> tuple:
     if ds:
         return ds
 
-    if not ANTHROPIC_KEY:
+    if not ANTHROPIC_KEY or _llm_desligado("anthropic"):
         return _fallback()
 
     payload = json.dumps({
@@ -4098,32 +4191,26 @@ def _narrativa_providers(r: dict) -> tuple:
             "anthropic-version": "2023-06-01",
         },
     )
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                data = json.loads(resp.read())
-                narrativa = data["content"][0]["text"].strip()
-                usage = data.get("usage", {})
-                _log_api("anthropic", "messages",
-                         tokens_in=usage.get("input_tokens", 0),
-                         tokens_out=usage.get("output_tokens", 0),
-                         sucesso=1)
-                cor, bg = _narrativa_cor_bg(r)
-                return narrativa, cor, bg
-        except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")
-            print(f"[Claude Narrativa] HTTP {exc.code}: {body}")
-            # 400 = crédito esgotado ou request inválido — não adianta retry
-            if exc.code == 400 or attempt == 2:
-                _log_api("anthropic", "messages", sucesso=0, falhas=1)
-                return _fallback()
-            time.sleep(2 ** attempt)
-        except Exception as exc:
-            print(f"[Claude Narrativa] Erro: {exc}")
-            if attempt == 2:
-                _log_api("anthropic", "messages", sucesso=0, falhas=1)
-                return _fallback()
-            time.sleep(2 ** attempt)
+    try:  # 1 tentativa: no erro entram Gemini, Groq e o texto local
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read())
+            narrativa = data["content"][0]["text"].strip()
+            usage = data.get("usage", {})
+            _log_api("anthropic", "messages",
+                     tokens_in=usage.get("input_tokens", 0),
+                     tokens_out=usage.get("output_tokens", 0),
+                     sucesso=1)
+            cor, bg = _narrativa_cor_bg(r)
+            _llm_resultado("anthropic", True)
+            return narrativa, cor, bg
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        print(f"[Claude Narrativa] HTTP {exc.code}: {body}")
+    except Exception as exc:
+        print(f"[Claude Narrativa] Erro: {exc}")
+    _log_api("anthropic", "messages", sucesso=0, falhas=1)
+    _llm_resultado("anthropic", False)
+    return _fallback()
 
 
 def _disparar_workflows_notificacao() -> None:
@@ -4201,17 +4288,8 @@ def prefetch_om_batch(trails: list) -> None:
         "&forecast_days=4&timezone=America%2FSao_Paulo"
     )
     try:
-        for attempt in range(2):
-            try:
-                with _om_urlopen(url_fc, timeout=30) as r:
-                    fc_items = _parse(json.loads(r.read()))
-                break
-            except Exception as exc:
-                if attempt == 1:
-                    raise
-                wait = 5
-                print(f"  [OM batch forecast] Tentativa {attempt+1} falhou: {exc} — aguardando {wait}s")
-                time.sleep(wait)
+        with _om_urlopen(url_fc, timeout=30) as r:  # sem nova tentativa (disjuntor do OM)
+            fc_items = _parse(json.loads(r.read()))
         for lk, item in zip(keys, fc_items):
             _CACHE_OM_FORECAST[lk] = item
         print(f"  [OM batch forecast] OK — {len(fc_items)} grupo(s) em cache")
@@ -4229,17 +4307,8 @@ def prefetch_om_batch(trails: list) -> None:
         "&timezone=America%2FSao_Paulo"
     )
     try:
-        for attempt in range(2):
-            try:
-                with _om_urlopen(url_hist, timeout=30) as r:
-                    hist_items = _parse(json.loads(r.read()))
-                break
-            except Exception as exc:
-                if attempt == 1:
-                    raise
-                wait = 5
-                print(f"  [OM batch histórico] Tentativa {attempt+1} falhou: {exc} — aguardando {wait}s")
-                time.sleep(wait)
+        with _om_urlopen(url_hist, timeout=30) as r:  # sem nova tentativa (disjuntor do OM)
+            hist_items = _parse(json.loads(r.read()))
         for lk, item in zip(keys, hist_items):
             h = item.get("hourly", {})
             times   = h.get("time", [])
@@ -4273,17 +4342,8 @@ def prefetch_om_batch(trails: list) -> None:
         "&timezone=America%2FSao_Paulo"
     )
     try:
-        for attempt in range(2):
-            try:
-                with _om_urlopen(url_nowcast, timeout=30) as r:
-                    nowcast_items = _parse(json.loads(r.read()))
-                break
-            except Exception as exc:
-                if attempt == 1:
-                    raise
-                wait = 5
-                print(f"  [OM batch nowcast] Tentativa {attempt+1} falhou: {exc} — aguardando {wait}s")
-                time.sleep(wait)
+        with _om_urlopen(url_nowcast, timeout=30) as r:  # sem nova tentativa (disjuntor do OM)
+            nowcast_items = _parse(json.loads(r.read()))
         for lk, item in zip(keys, nowcast_items):
             h = item.get("hourly", {})
             times_nc   = h.get("time", [])

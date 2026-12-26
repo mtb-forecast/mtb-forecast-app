@@ -90,14 +90,19 @@ class TestOwmGet(_Base):
         self.assertEqual(mf._owm_get("u", "x"), (None, 1))
         self.assertFalse(mf._OWM_COTA_ESGOTADA)
 
-    def test_5xx_e_timeout_repetem(self):
-        self._respostas(_http(502), TimeoutError("lento"), {"ok": 1})
-        self.assertEqual(mf._owm_get("u", "x"), ({"ok": 1}, 3))
-
-    def test_desiste_apos_3_tentativas(self):
-        self._respostas(_http(503), _http(503), _http(503))
-        self.assertEqual(mf._owm_get("u", "x"), (None, 3))
+    def test_5xx_nao_repete_reserva_assume(self):
+        # 26/12/2026: no primeiro erro entra a reserva (Open-Meteo / WeatherAPI)
+        self._respostas(_http(502), {"ok": 1})
+        self.assertEqual(mf._owm_get("u", "x"), (None, 1))
+        self.assertEqual(len(self.chamadas), 1)
         self.assertFalse(mf._OWM_COTA_ESGOTADA)
+
+    def test_timeout_nao_repete_nem_desliga(self):
+        self._respostas(TimeoutError("lento"), {"ok": 1})
+        self.assertEqual(mf._owm_get("u", "x"), (None, 1))
+        self.assertFalse(mf._OWM_COTA_ESGOTADA)
+        # a próxima trilha tenta de novo (timeout é passageiro)
+        self.assertEqual(mf._owm_get("u", "x"), ({"ok": 1}, 1))
 
 
 class TestFetchOnecall(_Base):

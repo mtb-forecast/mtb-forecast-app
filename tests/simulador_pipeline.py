@@ -42,7 +42,7 @@ TRILHA_ID = "00000000-0000-0000-0000-000000000sim"
 
 _CACHES_DADOS = ("_CACHE_OW_ONECALL", "_CACHE_OM_CLIMA_RAW", "_CACHE_OW_DAY_SUMMARY",
                  "_CACHE_OM_FORECAST", "_CACHE_OM_CHUVA_RAW", "_CACHE_OM_NOWCAST_RAW",
-                 "_CACHE_OM_VENTO_RAW")
+                 "_CACHE_OM_VENTO_RAW", "_CACHE_WA_HIST")
 
 
 class _Resp(io.BytesIO):
@@ -264,6 +264,7 @@ def simular(c: Cenario, *, gravar: bool = True) -> Resultado:
         st.enter_context(mock.patch.object(mf, "SUPABASE_URL", "https://sim.supabase.co"))
         st.enter_context(mock.patch.object(mf, "OPENWEATHER_KEY", "sim"))
         st.enter_context(mock.patch.object(mf, "_OWM_COTA_ESGOTADA", c.owm_fora))
+        st.enter_context(mock.patch.object(mf, "_OM_INDISPONIVEL", False))
         st.enter_context(contextlib.redirect_stdout(saida))
         trail = c.trail()
         try:

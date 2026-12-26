@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
-import { logApiUsage } from '@/lib/api-usage-log'
+import { enviarEmail } from '@/lib/email'
 
 export async function POST(request: Request) {
   try {
@@ -43,19 +43,11 @@ export async function POST(request: Request) {
     const nome = profile.apelido || profile.nome || 'ciclista'
 
     if (profile.email) {
-      const resendKey = process.env.RESEND_API_KEY
-      if (resendKey) {
-        const emailRes = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${resendKey}`,
-          },
-          body: JSON.stringify({
-            from: 'MTB Forecaster <noreply@mtbforecaster.com.br>',
-            to: [profile.email],
-            subject: `✅ Sua trilha "${trail_name}" foi aprovada!`,
-            html: `
+      // Resend com o Brevo de reserva no primeiro erro (lib/email.ts, que também registra o uso)
+      const r = await enviarEmail({
+        to: [profile.email],
+        subject: `✅ Sua trilha "${trail_name}" foi aprovada!`,
+        html: `
               <img src="https://www.mtbforecaster.com.br/brand/horizontal-fundo-claro-1600.png" width="156" height="45" alt="MTB Forecaster" style="display:block;border:0;width:156px;height:45px;margin:0 0 20px">
               <p>Olá, ${nome}!</p>
               <p>Sua trilha <strong>${trail_name}</strong> foi aprovada e já está disponível no MTB Forecaster.</p>
@@ -63,10 +55,8 @@ export async function POST(request: Request) {
               <br>
               <p>Abraços,<br>Equipe MTB Forecaster</p>
             `,
-          }),
-        })
-        await logApiUsage('resend', 'emails', { sucesso: emailRes.ok ? 1 : 0, falhas: emailRes.ok ? 0 : 1 })
-      }
+      })
+      if (!r.ok) console.error('[trilha-aprovada] e-mail não saiu', r.status, r.erro)
     }
 
     return NextResponse.json({ ok: true })

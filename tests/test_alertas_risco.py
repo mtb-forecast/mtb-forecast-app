@@ -205,52 +205,82 @@ class TestDesligado(unittest.TestCase):
             del os.environ["ALERTAS_RISCO_ENABLED"]
 
 
-class TestHttp429(unittest.TestCase):
-    """Open-Meteo dá 429 por IP no runner do GitHub: com espera_429, repete; sem, não."""
+class TestCalorFallback(unittest.TestCase):
+    """Open-Meteo dá 429 por IP no runner do GitHub: o calor vem da WeatherAPI na hora."""
 
-    def _rodar(self, respostas, **kw):
-        import io as _io
-        import urllib.error
+    def _wa(self, horas):
+        # horas: [(epoch, temp, sens, uv)]
+        return {"forecast": {"forecastday": [{"hour": [
+            {"time_epoch": e, "temp_c": t, "feelslike_c": f, "uv": u, "time": "x"} for e, t, f, u in horas]}]}}
+
+    def test_conversao_usa_epoch_em_brt(self):
+        # 2026-12-26 17:00 UTC = 14:00 BRT (o `time` local da WeatherAPI é ignorado)
+        e = int(datetime(2026, 12, 26, 17, tzinfo=timezone.utc).timestamp())
+        h = ar.weatherapi_para_hourly(self._wa([(e, 35.2, 39.1, 11)]))
+        self.assertEqual(h["time"], ["2026-12-26T14:00"])
+        self.assertEqual(h["temperature_2m"], [35.2])
+        self.assertEqual(h["apparent_temperature"], [39.1])
+        self.assertEqual(h["uv_index"], [11])
+
+    def test_alerta_da_weatherapi_marca_a_fonte(self):
+        agora = datetime(2026, 12, 26, 9, tzinfo=BRT_)
+        horas = [(int(datetime(2026, 12, 26, hh, tzinfo=BRT_).timestamp()), 33.0, 41.0 if hh == 14 else 28.0, 9)
+                 for hh in range(9, 21)]
+        a = ar.avaliar_calor(ar.weatherapi_para_hourly(self._wa(horas)), agora, "WeatherAPI")
+        self.assertEqual(a["nivel"], "extremo")
+        self.assertEqual(a["dados"]["fonte"], "WeatherAPI")
+        self.assertIn("sensação 41°C", a["chip"])
+
+    def test_om_ok_nao_chama_weatherapi(self):
         from unittest import mock
-        chamadas = []
+        with mock.patch.object(ar, "buscar_calor", return_value={(1, 2): {}}), \
+             mock.patch.object(ar, "buscar_calor_weatherapi") as wa:
+            clima, fonte, falhas = ar.buscar_calor_com_fallback([(1, 2)])
+        wa.assert_not_called()
+        self.assertEqual((fonte, falhas), ("Open-Meteo", []))
 
-        def falso(req, timeout=None):
-            chamadas.append(req.full_url)
-            r = respostas.pop(0)
-            if isinstance(r, int):
-                raise urllib.error.HTTPError(req.full_url, r, "x", {}, _io.BytesIO(b""))
-            cm = mock.MagicMock()
-            cm.__enter__.return_value.read.return_value = r
-            return cm
-
-        with mock.patch.object(ar.urllib.request, "urlopen", falso), mock.patch.object(ar.time, "sleep") as dormir:
-            try:
-                return ar._http("https://api.open-meteo.com/v1/forecast", **kw), chamadas, dormir
-            except urllib.error.HTTPError as e:
-                return e.code, chamadas, dormir
-
-    def test_429_com_espera_repete(self):
-        res, chamadas, dormir = self._rodar([429, b"ok"], espera_429=45)
-        self.assertEqual(res, b"ok")
-        self.assertEqual(len(chamadas), 2)
-        dormir.assert_called_with(45)
-
-    def test_429_persistente_desiste_na_terceira(self):
-        res, chamadas, _ = self._rodar([429, 429, 429], espera_429=45)
-        self.assertEqual(res, 429)
-        self.assertEqual(len(chamadas), 3)
-
-    def test_429_sem_espera_nao_repete(self):
-        res, chamadas, _ = self._rodar([429, b"ok"])
-        self.assertEqual(res, 429)
-        self.assertEqual(len(chamadas), 1)
-
-    def test_calor_usa_espera(self):
+    def test_om_429_vai_para_weatherapi_sem_falha(self):
         from unittest import mock
-        with mock.patch.object(ar, "_http", return_value=b'{"hourly": {}}') as http:
-            ar.buscar_calor([(-23.5, -46.6)])
-        self.assertEqual(http.call_args.kwargs.get("espera_429"), ar.OM_ESPERA_429)
+        with mock.patch.object(ar, "buscar_calor", side_effect=RuntimeError("HTTP Error 429")), \
+             mock.patch.object(ar, "buscar_calor_weatherapi", return_value={(1, 2): {"time": []}}):
+            clima, fonte, falhas = ar.buscar_calor_com_fallback([(1, 2)])
+        self.assertEqual(fonte, "WeatherAPI")
+        self.assertEqual(falhas, [])
+        self.assertIn((1, 2), clima)
 
+    def test_os_dois_falham_vira_falha(self):
+        from unittest import mock
+        with mock.patch.object(ar, "buscar_calor", side_effect=RuntimeError("429")), \
+             mock.patch.object(ar, "buscar_calor_weatherapi", side_effect=RuntimeError("401")):
+            clima, fonte, falhas = ar.buscar_calor_com_fallback([(1, 2)])
+        self.assertIsNone(clima)
+        self.assertEqual(len(falhas), 2)
+
+    def test_weatherapi_ponto_que_falha_fica_de_fora(self):
+        from unittest import mock
+        respostas = {"1,2": json_ok(), "3,4": RuntimeError("timeout")}
+
+        def falso(url, timeout=None):
+            r = respostas["1,2" if "q=1,2" in url else "3,4"]
+            if isinstance(r, Exception):
+                raise r
+            return r
+        with mock.patch.object(ar, "WEATHERAPI_KEY", "k"), mock.patch.object(ar, "_http", falso):
+            res = ar.buscar_calor_weatherapi([(1, 2), (3, 4)])
+        self.assertEqual(list(res), [(1, 2)])
+
+    def test_weatherapi_sem_chave_levanta(self):
+        from unittest import mock
+        with mock.patch.object(ar, "WEATHERAPI_KEY", ""):
+            with self.assertRaises(RuntimeError):
+                ar.buscar_calor_weatherapi([(1, 2)])
+
+
+def json_ok() -> bytes:
+    return b'{"forecast": {"forecastday": [{"hour": []}]}}'
+
+
+BRT_ = timezone(timedelta(hours=-3))
 
 if __name__ == "__main__":
     unittest.main()

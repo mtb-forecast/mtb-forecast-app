@@ -206,7 +206,7 @@ def _gerar_texto_composta_deepseek(prompt: str) -> str | None:
         "temperature": 0.7,
     }).encode("utf-8")
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {DEEPSEEK_KEY}"}
-    for attempt in range(2):
+    for attempt in range(1):  # 1 tentativa (26/12/2026): no primeiro erro entra o Claude
         try:
             data = _http_json(
                 "https://api.deepseek.com/chat/completions", headers,

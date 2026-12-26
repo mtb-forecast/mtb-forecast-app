@@ -27,6 +27,7 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SUPABASE_URL: https://eydlkvrjopffyqpdstzh.supabase.co
           OPENWEATHER_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
+          WEATHERAPI_KEY: ${{ secrets.WEATHERAPI_KEY }}   # reserva do Open-Meteo
         run: python mtb-forecast-only.py
 
       # Alertas de calor e de fogo (scripts/alertas_risco.py): roda também aqui porque fogo
@@ -37,6 +38,7 @@ jobs:
         env:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SUPABASE_URL: https://eydlkvrjopffyqpdstzh.supabase.co
+          WEATHERAPI_KEY: ${{ secrets.WEATHERAPI_KEY }}   # reserva do Open-Meteo no calor
         run: python scripts/alertas_risco.py
 
       # Stories de alerta no Instagram (scripts/post_instagram_alertas.py): fogo = 1 Story por

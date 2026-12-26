@@ -96,7 +96,7 @@ OWM responde HTTP 429. Consumo medido no `api_usage_log` em 24/12/2026:
   o 429 não é mais repetido e `chamadas` registra as requisições reais.
 - **Pipeline completo com cota esgotada (25/12/2026, `_owm_get` / `_OWM_COTA_ESGOTADA`)**: o 429
   não é repetido e desliga o OWM no resto da execução. A previsão vem do Open-Meteo e a chuva
-  diária do WeatherAPI. Outros 4xx não são repetidos; timeout e 5xx têm até 3 tentativas. Antes,
+  diária do WeatherAPI. Desde 26/12/2026 nenhum erro do OWM é repetido: no primeiro, entra a reserva. Antes,
   cada 429 era tentado 3 vezes com espera, e as rodadas de 24/12 13h10 UTC e 25/12 00h05 UTC
   levaram cerca de 15 min, contra ~5 min normais (144 consultas × 3). Testes em
   `tests/test_pipeline_owm_cota.py`.
@@ -366,8 +366,9 @@ era de hora em hora; o nome "Hourly" ficou) que só atualiza colunas de previsã
   formato `hourly` do OWM e reaproveita as mesmas funções de cálculo: vento e rajada de km/h para
   m/s, pop de 0–100 para 0–1, corte a partir da hora atual (horários do OM são BRT desde as 00h)
   e `precipitation`, nunca só `rain`. Um 429 não é repetido e desliga o OWM no resto da
-  execução; timeout e 5xx têm até 3 tentativas. O log mostra `[fonte] <grupo>: owm|om`. Grupo sem
-  OWM e sem OM → grava o resto e termina com exit 1.
+  execução. Desde 26/12/2026 nenhum erro é repetido e a WeatherAPI é a 3ª fonte (grupos sem OM).
+  O log mostra `[fonte] <grupo>: owm|om|weatherapi`. Grupo sem nenhuma das três → grava o resto e
+  termina com exit 1.
 - Testes: `python -m unittest discover -s tests -v` (sem rede e sem banco).
 
 ## Simulador de cenários do pipeline (25/12/2026)
@@ -747,11 +748,12 @@ o chip de chuva desde o report: não muda status, cor, ordem nem o modelo.
   de novo na próxima rodada, e o job fica vermelho. Desligar: interruptor
   `alertas_instagram` (desligar `alertas_risco` desliga os dois). Testes: `tests/test_post_instagram_alertas.py`.
 - Falha de fonte (INPE ou Open-Meteo): grava o que deu, não apaga os alertas da fonte que falhou
-  e termina com exit 1. O Open-Meteo dá 429 por IP no runner do GitHub (IP compartilhado, sem
-  consumo nosso: rodada de 26/12/2026 12h, tudo em 429 no pipeline e no passo de alertas). Por isso
-  o 429 do Open-Meteo é repetido 2 vezes com 45 s de espera (`OM_ESPERA_429`, `_http(espera_429=)`).
-  No pipeline completo o passo tem `continue-on-error`: a notícia climática só roda com o pipeline
-  verde e caiu por causa dele. No Hourly a falha continua deixando o job vermelho. O check diário de APIs tem a linha "INPE Queimadas (alertas de fogo)".
+  e termina com exit 1. Calor: Open-Meteo e, no primeiro erro dele, WeatherAPI
+  (`buscar_calor_com_fallback`; `dados.fonte` diz qual veio; o `feelslike_c` da WeatherAPI é o
+  índice de calor, os limiares são os mesmos). Ponto que a WeatherAPI não respondeu não apaga o
+  alerta dele. Só é falha se as duas caírem. No pipeline completo o passo tem `continue-on-error`:
+  a notícia climática só roda com o pipeline verde e caiu por causa dele em 26/12/2026. No Hourly
+  a falha continua deixando o job vermelho. O check diário de APIs tem a linha "INPE Queimadas (alertas de fogo)".
 - Testes: `tests/test_alertas_risco.py`.
 
 ## Interruptores de funcionalidades (`/admin/funcionalidades`, 26/12/2026)
@@ -776,6 +778,37 @@ prática não dava para desligar notícia, Reels nem trilhas compostas).
   números, `BotaoAdmin` no molde das abas do perfil). Os botões "Consumo de APIs" e "Corrigir
   localidades" saíram com as rotas `/api/admin/api-usage`, `/api/admin/api-limits` e
   `/api/admin/backfill-localidades`; `/api/admin/planos-stats` (sem uso) também. A tabela `api_limits` continua, lida pelo check de APIs.
+
+## Reservas de API: fallback no primeiro erro (26/12/2026)
+
+Regra do usuário: **toda consulta a API tem reserva e passa para ela no primeiro erro; não
+podemos ficar sem informação.** Nova tentativa só na última fonte da cadeia (onde não há reserva).
+Motivo: na rodada de 26/12/2026 12h o Open-Meteo deu 429 em tudo (limite por IP, runner do GitHub
+com IP compartilhado), o pipeline insistiu trilha por trilha (233 respostas 429, 18 min em vez de 5)
+e o histórico ficou sem chuva hora a hora e sem clima.
+
+| Dado | Cadeia |
+|---|---|
+| Previsão (pipeline) | OWM → Open-Meteo → WeatherAPI → Windy |
+| Histórico de chuva, clima e vento (pipeline) | OM batch → OM individual → WeatherAPI hora a hora (`_weatherapi_hist_horario`, 1 consulta por grupo, cacheada) → última condição gravada + secagem |
+| Chuva de hoje/ontem (detector de lag) | OWM day_summary → WeatherAPI history |
+| Previsão (Hourly) | OWM → OM batch → WeatherAPI por grupo (`weatherapi_para_om`, mesmo formato do batch do OM) |
+| Calor (alertas) | OM → WeatherAPI |
+| Narrativa | DeepSeek → Claude → Gemini → Groq → texto local |
+| Texto composta / notícias | DeepSeek → Claude (→ texto local na composta) |
+| E-mail | Resend → Brevo (`lib/email.ts`, usado por `/api/send-email` e pelas notificações de seleção e de trilha aprovada; só 400/422 não vão para o Brevo) |
+
+- **Disjuntores** (o primeiro sinal de "fora" desliga a fonte no resto da execução): OWM no 429
+  (`_OWM_COTA_ESGOTADA` / `OWMCotaEsgotada`), Open-Meteo no 429 (`_OM_INDISPONIVEL` em
+  `_om_urlopen`, levanta `OMIndisponivel`), IA com 2 falhas seguidas (`_LLM_FALHAS_SEGUIDAS`).
+- A WeatherAPI hora a hora corta as horas de hoje que ainda não passaram (o history.json de hoje
+  traz a previsão do resto do dia). Horário sempre pelo `time_epoch` (o `time` é no fuso do local).
+- O Hourly e o passo de alertas recebem `WEATHERAPI_KEY` no workflow.
+- Ainda sem reserva: Open-Meteo no navegador (`lib/chuvaRecente.ts`, `useClimaAoVivo`,
+  `previsaoEstendida`, `DiaDetalheModal`), INPE (fogo), Tavily (busca da notícia externa).
+  Instagram e Strava não têm alternativa.
+- Testes: `tests/test_pipeline_fallback_om.py`, `tests/test_forecast_only.py` (WeatherAPI),
+  `tests/test_alertas_risco.py` (calor), `tests/test_pipeline_owm_cota.py`.
 
 ## Verificar APIs (`check-apis.yml` → `scripts/check_apis.py`, 24/12/2026)
 

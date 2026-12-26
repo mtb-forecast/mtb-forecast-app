@@ -306,7 +306,7 @@ def _gerar_texto_deepseek(stats: dict) -> dict | None:
         "Authorization": f"Bearer {DEEPSEEK_KEY}",
     }
 
-    for attempt in range(2):
+    for attempt in range(1):  # 1 tentativa (26/12/2026): no primeiro erro entra o Claude
         try:
             r = requests.post("https://api.deepseek.com/chat/completions", json=payload, headers=headers, timeout=30)
             if not r.ok:
@@ -314,7 +314,6 @@ def _gerar_texto_deepseek(stats: dict) -> dict | None:
                 if r.status_code in (400, 402):
                     log_api("deepseek", "chat_completions", sucesso=0, falhas=1)
                     return None
-                time.sleep(2)
                 continue
             body = r.json()
             texto = body["choices"][0]["message"]["content"]
@@ -326,7 +325,6 @@ def _gerar_texto_deepseek(stats: dict) -> dict | None:
             return _extrair_json(texto)
         except Exception as exc:
             print(f"[DeepSeek Notícia Clima] Erro (tentativa {attempt+1}): {exc}")
-            time.sleep(2)
     log_api("deepseek", "chat_completions", sucesso=0, falhas=1)
     return None
 

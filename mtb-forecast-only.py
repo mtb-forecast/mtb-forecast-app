@@ -27,7 +27,11 @@ Fonte da previsão horária (métricas 12h, pico 48h, veredicto_12h, blocos 24h)
   · Open-Meteo (batch que já é baixado para o D+3) — nas demais horas, quando o
     OWM falha para um grupo, ou depois de um 429 (cota esgotada: o OWM não é mais
     consultado no resto da execução). Ver om_para_hourly_owm().
-  Se OWM e OM falham para algum grupo, grava o que deu certo e termina com exit 1.
+  · WeatherAPI (forecast.json, 3 dias, 1 chamada por grupo) — reserva do OM: grupos que
+    ficaram sem o batch do OM (26/12/2026). Convertida para o formato do batch do OM
+    (weatherapi_para_om), então D+1/D+2/D+3 e as métricas de 12h saem pelas mesmas funções.
+  Nenhuma consulta é repetida: no primeiro erro entra a fonte seguinte (26/12/2026).
+  Se as três falham para algum grupo, grava o que deu certo e termina com exit 1.
 
 APIs por execução (~187 trilhas, ~95 grupos em dez/2026):
   Open-Meteo forecast batch : 1 chamada (gratuita)
@@ -54,6 +58,7 @@ from datetime import datetime, timedelta, timezone
 SUPABASE_URL = os.getenv("SUPABASE_URL", "https://eydlkvrjopffyqpdstzh.supabase.co")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
 OWM_KEY      = os.getenv("OPENWEATHER_KEY", "")
+WEATHERAPI_KEY = os.getenv("WEATHERAPI_KEY", "")
 
 BRT = timezone(timedelta(hours=-3))
 
@@ -219,17 +224,11 @@ def fetch_om_forecast_batch(grupos: dict) -> dict:
         "&forecast_days=4&timezone=America%2FSao_Paulo"
     )
 
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(url, timeout=60) as r:
-                raw = json.loads(r.read())
-            break
-        except Exception as exc:
-            if attempt == 2:
-                print(f"  [OM batch] Falha permanente: {exc}")
-                return {}
-            time.sleep(5 * (attempt + 1))
-    else:
+    try:  # sem nova tentativa: no primeiro erro entra a WeatherAPI por grupo
+        with urllib.request.urlopen(url, timeout=60) as r:
+            raw = json.loads(r.read())
+    except Exception as exc:
+        print(f"  [OM batch] Falha: {exc} — WeatherAPI por grupo como reserva")
         return {}
 
     items = raw if isinstance(raw, list) else [raw]
@@ -248,6 +247,47 @@ def fetch_om_forecast_batch(grupos: dict) -> dict:
     return result
 
 
+# ── WeatherAPI (reserva do OM) ───────────────────────────────────────────────
+def weatherapi_para_om(corpo: dict) -> dict:
+    """forecast.json da WeatherAPI → mesmo formato do batch do OM (horário BRT sem offset,
+    vento e rajada em km/h, pop 0–100), para om_para_hourly_owm e compute_fds_om servirem
+    sem mudança. O horário vem do `time_epoch` (o `time` é no fuso do local)."""
+    r = {k: [] for k in ("times", "precips", "winds", "rajadas", "pops", "temps")}
+    for dia in (corpo.get("forecast") or {}).get("forecastday") or []:
+        for h in dia.get("hour") or []:
+            if h.get("time_epoch") is None:
+                continue
+            r["times"].append(datetime.fromtimestamp(h["time_epoch"], BRT).strftime("%Y-%m-%dT%H:%M"))
+            r["precips"].append(h.get("precip_mm"))
+            r["winds"].append(h.get("wind_kph"))
+            r["rajadas"].append(h.get("gust_kph"))
+            r["pops"].append(h.get("chance_of_rain"))
+            r["temps"].append(h.get("temp_c"))
+    return r
+
+
+def fetch_weatherapi_grupos(grupos: dict, faltando: list) -> dict:
+    """Previsão da WeatherAPI para os grupos sem OM. 1 chamada por grupo, sem nova tentativa.
+    Devolve local_key → dados no formato do batch do OM (só os que responderam)."""
+    if not WEATHERAPI_KEY or not faltando:
+        if faltando:
+            print("  [WeatherAPI] WEATHERAPI_KEY ausente — sem reserva para o OM")
+        return {}
+    res, erro = {}, None
+    for lk in faltando:
+        g = grupos[lk]
+        url = ("https://api.weatherapi.com/v1/forecast.json"
+               f"?key={WEATHERAPI_KEY}&q={g['lat']},{g['lon']}&days=3&aqi=no&alerts=no")
+        try:
+            with urllib.request.urlopen(url, timeout=20) as r:
+                res[lk] = weatherapi_para_om(json.loads(r.read()))
+        except Exception as exc:  # a chave nunca vai para o log (só o tipo/status)
+            erro = getattr(exc, "code", None) or type(exc).__name__
+    print(f"  [WeatherAPI] reserva do OM: {len(res)} de {len(faltando)} grupo(s)"
+          + (f" (falha: {erro})" if erro else ""))
+    return res
+
+
 # ── OWM One Call 3.0 por grupo ───────────────────────────────────────────────
 class OWMCotaEsgotada(Exception):
     """HTTP 429 do OWM: não repetir e parar de consultar no resto da execução."""
@@ -264,35 +304,28 @@ def owm_hora_permitida(agora: datetime) -> bool:
 def fetch_owm_onecall(lat: float, lon: float, _sleep=time.sleep) -> tuple[dict | None, int]:
     """Retorna (dados ou None, nº de requisições HTTP feitas).
 
-    - 429 → levanta OWMCotaEsgotada sem repetir (cada repetição gasta cota);
-    - outros 4xx (401 chave inválida, 403…) → None sem repetir;
-    - timeout, erro de rede e 5xx → até 3 tentativas com espera.
-    A chave nunca aparece em mensagem de erro (só o status/motivo).
+    Uma tentativa só (26/12/2026): no primeiro erro o grupo usa o Open-Meteo / WeatherAPI.
+    - 429 → levanta OWMCotaEsgotada (para de consultar no resto da execução);
+    - qualquer outro erro → None.
+    A chave nunca aparece em mensagem de erro (só o status/motivo). `_sleep` ficou por
+    compatibilidade.
     """
     url = (
         "https://api.openweathermap.org/data/3.0/onecall"
         f"?lat={lat}&lon={lon}&appid={OWM_KEY}&units=metric&lang=pt_br"
         "&exclude=minutely,daily,alerts"
     )
-    tentativas = 0
-    for attempt in range(3):
-        tentativas += 1
-        try:
-            with urllib.request.urlopen(url, timeout=20) as r:
-                return json.loads(r.read()), tentativas
-        except urllib.error.HTTPError as exc:
-            if exc.code == 429:
-                raise OWMCotaEsgotada(tentativas) from None
-            if exc.code < 500:
-                print(f"  [OWM] HTTP {exc.code} — sem nova tentativa")
-                return None, tentativas
-            motivo = f"HTTP {exc.code}"
-        except (urllib.error.URLError, OSError, ValueError) as exc:
-            motivo = type(exc).__name__
-        if attempt < 2:
-            _sleep(2 ** attempt)
-    print(f"  [OWM] falhou após {tentativas} tentativas ({motivo})")
-    return None, tentativas
+    try:
+        with urllib.request.urlopen(url, timeout=20) as r:
+            return json.loads(r.read()), 1
+    except urllib.error.HTTPError as exc:
+        if exc.code == 429:
+            raise OWMCotaEsgotada(1) from None
+        motivo = f"HTTP {exc.code}"
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        motivo = type(exc).__name__
+    print(f"  [OWM] falhou ({motivo}) — reserva assume")
+    return None, 1
 
 
 # ── Open-Meteo → formato horário do OWM ──────────────────────────────────────
@@ -489,11 +522,12 @@ def compute_fds_om(om_data: dict, agora: datetime) -> dict:
 # ── Escolha de fonte por grupo ───────────────────────────────────────────────
 def escolher_fontes(grupos: dict, om_cache: dict, agora: datetime,
                     usar_owm: bool, fetch_owm=None, log_api=None,
-                    pausa: float = 0.1) -> tuple[dict, dict, bool]:
-    """Para cada grupo: OWM (se usar_owm e a cota não acabou) → OM → nenhuma.
+                    pausa: float = 0.1, grupos_weatherapi=frozenset()) -> tuple[dict, dict, bool]:
+    """Para cada grupo: OWM (se usar_owm e a cota não acabou) → OM (ou WeatherAPI, que
+    entra no om_cache dos grupos sem OM) → nenhuma.
 
     Retorna (hourly por grupo, fonte por grupo, cota_esgotada).
-    fonte ∈ {"owm", "om", None}; None = nenhuma das duas serviu (exit 1 no main).
+    fonte ∈ {"owm", "om", "weatherapi", None}; None = nenhuma serviu (exit 1 no main).
     """
     fetch_owm = fetch_owm or fetch_owm_onecall
     log_api = log_api or (lambda *a, **k: None)
@@ -527,7 +561,7 @@ def escolher_fontes(grupos: dict, om_cache: dict, agora: datetime,
         if not fonte:
             conv = om_para_hourly_owm(om_cache.get(lk), agora)
             if len(conv) >= _OM_MIN_HORAS:
-                hourly, fonte = conv, "om"
+                hourly, fonte = conv, ("weatherapi" if lk in grupos_weatherapi else "om")
 
         hourly_por_grupo[lk] = hourly
         fonte_por_grupo[lk] = fonte
@@ -571,16 +605,25 @@ def main() -> int:
             sucesso=1 if om_cache else 0,
             falhas=0 if om_cache else 1)
 
-    # 4. Fonte da previsão horária por grupo: OWM (horas permitidas) → OM
+    # 3b. Grupos sem OM (batch falhou ou veio incompleto): WeatherAPI no mesmo formato
+    faltando = [lk for lk in grupos if not (om_cache.get(lk) or {}).get("times")]
+    wa_cache = fetch_weatherapi_grupos(grupos, faltando)
+    if faltando:
+        log_api("weatherapi", "forecast_only_reserva", chamadas=len(faltando),
+                sucesso=len(wa_cache), falhas=len(faltando) - len(wa_cache))
+    om_cache = {**om_cache, **wa_cache}
+
+    # 4. Fonte da previsão horária por grupo: OWM (horas permitidas) → OM/WeatherAPI
     hourly_por_grupo, fonte_por_grupo, cota_esgotada = escolher_fontes(
-        grupos, om_cache, agora, usar_owm, log_api=log_api)
+        grupos, om_cache, agora, usar_owm, log_api=log_api, grupos_weatherapi=frozenset(wa_cache))
 
     for lk, fonte in fonte_por_grupo.items():
-        print(f"  [fonte] {lk}: {fonte or 'NENHUMA (OWM e OM falharam)'}")
+        print(f"  [fonte] {lk}: {fonte or 'NENHUMA (OWM, OM e WeatherAPI falharam)'}")
     n_owm = sum(1 for f in fonte_por_grupo.values() if f == "owm")
     n_om  = sum(1 for f in fonte_por_grupo.values() if f == "om")
+    n_wa  = sum(1 for f in fonte_por_grupo.values() if f == "weatherapi")
     sem_fonte = [lk for lk, f in fonte_por_grupo.items() if not f]
-    print(f"[Forecast-only] Fontes: OWM={n_owm} · Open-Meteo={n_om} · "
+    print(f"[Forecast-only] Fontes: OWM={n_owm} · Open-Meteo={n_om} · WeatherAPI={n_wa} · "
           f"nenhuma={len(sem_fonte)} (de {len(grupos)} grupos)"
           + (" · OWM com cota esgotada (429)" if cota_esgotada else ""))
 

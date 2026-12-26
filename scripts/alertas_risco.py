@@ -12,9 +12,10 @@ aparece em todo lugar (campos `chip`, `titulo` e `texto`).
 Desligar: /admin/funcionalidades (alertas_risco). Os alertas já gravados somem sozinhos
 quando passa o `valido_ate`.
 
-Fontes (sem chave):
-- Calor: Open-Meteo, sensação térmica e temperatura por hora de hoje, amanhã e depois,
-  das 6h às 20h (quando se pedala). Uma chamada em lote para todos os pontos.
+Fontes:
+- Calor: Open-Meteo (sem chave), sensação térmica e temperatura por hora de hoje, amanhã e
+  depois, das 6h às 20h (quando se pedala). Uma chamada em lote para todos os pontos. Se o
+  Open-Meteo falhar (429 por IP no runner), WeatherAPI (`WEATHERAPI_KEY`), 1 chamada por ponto.
 - Fogo: focos de satélite do INPE Queimadas (CSV diário do Brasil, atualizado ao longo do
   dia com ~1h30 de atraso). A API do Sisfogo/Ibama (gov.br) NÃO serve: só publica
   ocorrências finalizadas, dias depois do fogo apagado.
@@ -236,8 +237,10 @@ def avaliar_incendio(lat: float, lon: float, grupos: list, agora: datetime) -> d
     }
 
 
-# ── Calor (Open-Meteo) ────────────────────────────────────────────────────────
-OM_ESPERA_429 = 45  # segundos antes de repetir um 429 do Open-Meteo (até 2 vezes)
+# ── Calor (Open-Meteo; WeatherAPI de fallback) ──────────────────────────────
+# O Open-Meteo dá 429 por IP no runner do GitHub (IP compartilhado, sem consumo nosso:
+# rodada de 26/12/2026 12h). No primeiro erro dele o calor vem da WeatherAPI, sem esperar.
+WEATHERAPI_KEY = os.environ.get("WEATHERAPI_KEY", "")
 
 def _arred(v):
     """Arredonda como o texto e o gráfico mostram (meio para cima, não o round do Python)."""
@@ -285,7 +288,7 @@ def _janela_fresca(horas: list) -> str:
     return "Não tem horário fresco entre 6h e 20h: se for, vá devagar e pare na sombra."
 
 
-def avaliar_calor(hourly: dict, agora: datetime) -> dict | None:
+def avaliar_calor(hourly: dict, agora: datetime, fonte: str = "Open-Meteo") -> dict | None:
     """Alerta de calor para um ponto, a partir do `hourly` do Open-Meteo (horários em BRT
     sem fuso). Olha só das 6h às 20h e, hoje, só das próximas horas."""
     times = hourly.get("time") or []
@@ -369,19 +372,15 @@ def avaliar_calor(hourly: dict, agora: datetime) -> dict | None:
             "temp_max": t_max,
             "uv_max": round(uv_max) if uv_max is not None else None,
             "horas": [{"h": h["h"], "sens": _arred(h["sens"])} for h in horas],
-            "fonte": "Open-Meteo",
+            "fonte": fonte,
         },
     }
 
 
 # ── Rede ──────────────────────────────────────────────────────────────────────
 
-def _http(url: str, metodo: str = "GET", corpo=None, headers=None, timeout: int = 40, tentativas: int = 3,
-          espera_429: float = 0) -> bytes:
-    """Até 3 tentativas para timeout e 5xx; 4xx não é repetido.
-    Com `espera_429`, o 429 também é repetido depois dessa espera (segundos). Serve ao
-    Open-Meteo, cujo limite gratuito é por IP: os runners do GitHub dividem IP com outros
-    usuários e às vezes recebem 429 sem consumo nosso (26/12/2026, rodada das 12h)."""
+def _http(url: str, metodo: str = "GET", corpo=None, headers=None, timeout: int = 40, tentativas: int = 3) -> bytes:
+    """Até 3 tentativas para timeout e 5xx; 4xx (inclusive 429) não é repetido."""
     dados = json.dumps(corpo).encode() if corpo is not None else None
     ultimo = None
     for i in range(tentativas):
@@ -390,11 +389,6 @@ def _http(url: str, metodo: str = "GET", corpo=None, headers=None, timeout: int 
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
-            if e.code == 429 and espera_429 and i < tentativas - 1:
-                print(f"[Alertas] 429 em {urllib.parse.urlsplit(url).netloc}: nova tentativa em {espera_429:.0f}s")
-                time.sleep(espera_429)
-                ultimo = e
-                continue
             if e.code < 500:
                 raise
             ultimo = e
@@ -458,12 +452,63 @@ def buscar_calor(pontos: list) -> dict:
     """pontos = [(lat, lon)] arredondados → {(lat, lon): hourly}."""
     res = {}
     for lote in _em_lotes(pontos, OM_LOTE):
-        corpo = json.loads(_http(url_open_meteo([p[0] for p in lote], [p[1] for p in lote]),
-                                 espera_429=OM_ESPERA_429))
+        corpo = json.loads(_http(url_open_meteo([p[0] for p in lote], [p[1] for p in lote])))
         itens = corpo if isinstance(corpo, list) else [corpo]  # 1 coordenada → objeto
         for p, item in zip(lote, itens):
             res[p] = item.get("hourly") or {}
     return res
+
+
+def weatherapi_para_hourly(corpo: dict) -> dict:
+    """forecast.json da WeatherAPI → mesmo formato do `hourly` do Open-Meteo (horário BRT
+    sem fuso), para `avaliar_calor` não mudar. O horário vem do `time_epoch`: o `time` da
+    WeatherAPI é no fuso do local, e trilha fora de Brasília sairia deslocada.
+    `feelslike_c` é o índice de calor (temperatura + umidade); o `apparent_temperature` do
+    Open-Meteo também conta vento e sol. Os limiares são os mesmos; `dados.fonte` diz qual veio."""
+    h = {"time": [], "temperature_2m": [], "apparent_temperature": [], "uv_index": []}
+    for dia in (corpo.get("forecast") or {}).get("forecastday") or []:
+        for hora in dia.get("hour") or []:
+            if hora.get("time_epoch") is None:
+                continue
+            dt = datetime.fromtimestamp(hora["time_epoch"], BRT)
+            h["time"].append(dt.strftime("%Y-%m-%dT%H:%M"))
+            h["temperature_2m"].append(hora.get("temp_c"))
+            h["apparent_temperature"].append(hora.get("feelslike_c"))
+            h["uv_index"].append(hora.get("uv"))
+    return h
+
+
+def buscar_calor_weatherapi(pontos: list) -> dict:
+    """1 chamada por ponto (a WeatherAPI não aceita várias coordenadas). Ponto que falha fica
+    de fora: o alerta dele não é apagado nesta rodada. Se todos falharem, levanta."""
+    if not WEATHERAPI_KEY:
+        raise RuntimeError("WEATHERAPI_KEY ausente")
+    res, ultimo = {}, None
+    for lat, lon in pontos:
+        url = ("https://api.weatherapi.com/v1/forecast.json"
+               f"?key={WEATHERAPI_KEY}&q={lat},{lon}&days={DIAS_CALOR}&aqi=no&alerts=no")
+        try:
+            res[(lat, lon)] = weatherapi_para_hourly(json.loads(_http(url, timeout=20)))
+        except Exception as exc:
+            ultimo = exc
+    if not res:
+        raise RuntimeError(f"nenhum ponto respondeu ({ultimo})")
+    if ultimo:
+        print(f"[Alertas] WeatherAPI: {len(pontos) - len(res)} ponto(s) sem resposta ({ultimo})")
+    return res
+
+
+def buscar_calor_com_fallback(pontos: list) -> tuple[dict, str, list]:
+    """(clima por ponto, fonte, falhas). Open-Meteo primeiro; no primeiro erro, WeatherAPI.
+    Fallback que funcionou não é falha: só vira aviso no log."""
+    try:
+        return buscar_calor(pontos), "Open-Meteo", []
+    except Exception as exc_om:
+        print(f"[Alertas] Open-Meteo falhou ({exc_om}): calor pela WeatherAPI")
+        try:
+            return buscar_calor_weatherapi(pontos), "WeatherAPI", []
+        except Exception as exc_wa:
+            return None, "", [f"Open-Meteo: {exc_om}", f"WeatherAPI: {exc_wa}"]
 
 
 # ── Gravação ──────────────────────────────────────────────────────────────────
@@ -509,13 +554,12 @@ def main() -> int:
 
     # Calor
     chave = {t["id"]: (round(float(t["lat"]), 2), round(float(t["lon"]), 2)) for t in trilhas}
-    clima = None
-    try:
-        clima = buscar_calor(sorted(set(chave.values())))
-        print(f"[Alertas] Open-Meteo: {len(clima)} ponto(s)")
-    except Exception as exc:
-        falhas.append(f"Open-Meteo: {exc}")
-        print(f"[Alertas] [ERRO] Open-Meteo: {exc}")
+    clima, fonte_calor, falhas_calor = buscar_calor_com_fallback(sorted(set(chave.values())))
+    if clima is not None:
+        print(f"[Alertas] {fonte_calor}: {len(clima)} ponto(s)")
+    for f in falhas_calor:
+        print(f"[Alertas] [ERRO] {f}")
+    falhas += falhas_calor
 
     novos, sem_alerta = [], {"calor": [], "incendio": []}
     for t in trilhas:
@@ -523,9 +567,11 @@ def main() -> int:
         if grupos is not None:
             a = avaliar_incendio(lat, lon, grupos, agora)
             (novos.append({**a, "trilha_id": t["id"], "nome": t["name"]}) if a else sem_alerta["incendio"].append(t["id"]))
-        if clima is not None:
-            hourly = clima.get(chave[t["id"]])
-            a = avaliar_calor(hourly, agora) if hourly else None
+        # Ponto sem resposta (WeatherAPI falhou só nele) não conta como "sem alerta":
+        # apagaria o alerta que ele tinha.
+        if clima is not None and chave[t["id"]] in clima:
+            hourly = clima[chave[t["id"]]]
+            a = avaliar_calor(hourly, agora, fonte_calor) if hourly else None
             (novos.append({**a, "trilha_id": t["id"], "nome": t["name"]}) if a else sem_alerta["calor"].append(t["id"]))
 
     if "--dry-run" in sys.argv:
