@@ -3,7 +3,7 @@
 > Diagramas Mermaid e ASCII dos fluxos operacionais do MTB Forecaster.
 > **Revisado em 26/12/2026**: agenda pelo cron-job.org, cadeia de reservas de API, janela do histórico
 > de anteontem 00h até agora, nowcast com concordância, narrativa por último, e-mail via Resend/Brevo,
-> alertas de calor e fogo, navegação Feed · Trilhas · Mapa · Perfil. Saíram: `/dashboard`, Telegram,
+> alertas de calor e fogo, clima das trilhas sem favorito, navegação Feed · Trilhas · Mapa · Perfil. Saíram: `/dashboard`, Telegram,
 > Strava pessoal (`condicoes_strava`) e a aprovação de trilha.
 
 ---
@@ -25,6 +25,7 @@
 │  mtb-forecast.py      pipeline completo · 06h todo dia + 12h sex–dom       │
 │  mtb-forecast-only.py Hourly · a cada 4h · só previsão + piora 12h         │
 │  scripts/alertas_risco.py  calor e fogo (no fim dos dois)                  │
+│  scripts/clima_sem_favorito.py  clima das trilhas sem favorito (idem)      │
 │  mtb_email_html.py    report por e-mail após o pipeline                    │
 │  scripts/post_*.py    Instagram (Stories, Feed, Reels) e notícias          │
 │  scripts/check_apis.py  saúde das APIs, 06h, e-mail de status aos admins   │
@@ -69,7 +70,8 @@ flowchart TD
     PUMPS[Pump tracks\nsó previsão → condicoes_pumptrack] --> EMAIL
     EMAIL[mtb-forecast.py dispara mtb-email.yml] --> COMP
     COMP[passo: agregar_trilhas_compostas.py\npior caso dos trechos] --> ALERT
-    ALERT[passo: alertas_risco.py\ncontinue-on-error no pipeline] --> END([Fim → workflow_run:\ninstagram-post + noticia-clima])
+    ALERT[passo: alertas_risco.py\ncontinue-on-error no pipeline] --> CLIMA
+    CLIMA[passo: clima_sem_favorito.py\ncontinue-on-error, ver fluxo 9b] --> END([Fim → workflow_run:\ninstagram-post + noticia-clima])
 ```
 
 ---
@@ -252,6 +254,25 @@ O mesmo `chip`/`titulo`/`texto` aparece no card, no mapa, na página da trilha, 
 
 ---
 
+## 9b. Clima das trilhas sem favorito
+
+```mermaid
+flowchart TD
+    START([Fim do pipeline e de cada Hourly]) --> FF{ff.ligado clima_sem_favorito?}
+    FF -->|Não| END0([sai])
+    FF -->|Sim| GR[Trilhas sem favorito\nagrupadas por local_key]
+    GR --> REF{Trilha monitorada no grupo\ncom report de hoje?}
+    REF -->|Sim| COPIA[Copia o report dela\nchuva do céu: dados_json.chuva_ceu_48h\n+ chuva do Open-Meteo depois do report]
+    REF -->|Não| API[Open-Meteo batch\nanteontem 00h → +24h\nreserva: WeatherAPI]
+    COPIA & API --> GRAVA[PATCH condicoes\nsó onde aderencia_status = SEM FAVORITO\nnunca toca solo nem veredicto]
+    GRAVA --> APP([App: tom azul, rótulo Previsão climática\nhero e cartões só de clima na página])
+```
+
+A previsão horária (`previsao_blocos`, D+1 a D+3) dessas trilhas vem do Hourly, que roda para todas. Ao ser
+favoritada, a trilha entra no pipeline completo na rodada seguinte.
+
+---
+
 ## 10. Cadastro de trilha (sem aprovação)
 
 ```mermaid
@@ -275,7 +296,7 @@ Admins editam trilhas aprovadas em `/admin/trilhas` e importam do Strava em `/ad
 ```mermaid
 flowchart TD
     SB([Supabase]) --> SC[Server Components\ntrilhas + condicoes + previsao_blocos\nfavoritos, mantenedores, alertas_trilha]
-    SC --> CARD[CardTrilhaAgora / resumirTrilha\ncard único: Feed, /favoritas, /trilhas,\nmantenedor, popup do mapa, landing]
+    SC --> CARD[CardTrilhaAgora / resumirTrilha\ncard único: Feed, /favoritas, /trilhas,\nmantenedor, popup do mapa, landing\nsem favorito = azul, Previsão climática]
     CARD --> DRIFT[recalcularSolo\nefAgora = acumulo_ef × 0.5^h/meia_vida\n+ chuva desde o report × chuva_penetracao]
     CARD --> VER[selecionarVeredicto\npior entre 12h e 48h\nESPERAR/EVITAR > ALERTA > LIBERADO]
     CARD --> CHUVA[useChuvaRecente\nOpen-Meteo do navegador → /api/clima\nchip ≥ 0,5 mm desde o report]

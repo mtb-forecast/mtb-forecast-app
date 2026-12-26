@@ -12,7 +12,8 @@ Composta por dois sistemas integrados:
 - **Agente Python**: roda no GitHub Actions, disparado pelo **cron-job.org**. O pipeline completo roda às
   06h todo dia e às 12h de sexta a domingo (BRT); o Hourly roda a cada 4h e só atualiza a previsão. Cada
   consulta de API tem reserva acionada no primeiro erro. O modelo de solo usa 16 tabelas de configuração no
-  Supabase. Pump tracks recebem só previsão.
+  Supabase e roda só nas trilhas favoritadas. As outras recebem só o clima (histórico e previsão), com o
+  rótulo "Previsão climática" em azul claro. Pump tracks recebem só previsão.
 
 > Detalhes do modelo: [docs/formulas-modelo.md](docs/formulas-modelo.md) · veredicto:
 > [docs/veredicto.md](docs/veredicto.md) · fluxos: [docs/fluxos.md](docs/fluxos.md) · tabelas:
@@ -63,6 +64,7 @@ Composta por dois sistemas integrados:
 │  mtb-forecast.py       pipeline completo (06h diário · 12h sex–dom)        │
 │  mtb-forecast-only.py  Hourly (a cada 4h): previsão + piora do 12h         │
 │  alertas_risco.py      calor e fogo nas trilhas monitoradas                │
+│  clima_sem_favorito.py clima das trilhas sem favorito                      │
 │  mtb_email_html.py     report por e-mail                                   │
 │  scripts/post_*.py     Instagram (Stories, Feed, Reels) e notícias         │
 │  check_apis.py         saúde das APIs + e-mail de status aos admins        │
@@ -107,11 +109,11 @@ estáticos. Qualquer outra rota sem sessão vai para `/login`.
 | `/feed` | Início: carrossel "Suas trilhas agora" (favoritas) + feed social (seguidas, check-ins, alertas, notícias) |
 | `/favoritas` | Grid das trilhas monitoradas (limite de 10) |
 | `/trilhas` | Catálogo por estado (abre no estado do perfil), resumo por cor, chips de filtro, pump tracks |
-| `/trilhas/[id]` | Hero com veredicto e solo, condição agora, luz do dia, próximas 24h, próximos 3 dias, trechos, mapa, dica de setup, avaliações |
+| `/trilhas/[id]` | Hero com veredicto e solo, condição agora, luz do dia, próximas 24h, próximos 3 dias, trechos, mapa, dica de setup, avaliações. Sem favorito: hero "Previsão climática" (última chuva, chuva de ontem e hoje, chuva prevista, temperatura), clima e convite para favoritar |
 | `/trilhas/cadastrar` | Cadastro por import de GPX (trilha) ou formulário (pump track); entra publicada |
 | `/trilhas/editar/[id]`, `/editar-aprovada/[id]`, `/editar-pumptrack/[id]` | Edição |
 | `/t/[id]` | Página pública da trilha (links do WhatsApp e da landing), condição borrada sob convite para criar conta |
-| `/mapa` | Leaflet com pinos coloridos pelo veredicto, pump tracks em roxo, popup no padrão do card |
+| `/mapa` | Leaflet com pinos coloridos pelo veredicto, azul claro nas trilhas sem favorito ("Previsão climática"), pump tracks em roxo, popup no padrão do card |
 | `/pump-track/[id]` | Previsão, fotos e avaliações do pump track |
 | `/mantenedores/[id]` | Página pública do mantenedor/bike park com as trilhas dele |
 | `/perfil`, `/perfil/[id]`, `/perfil/minhas-trilhas` | Conta (report por e-mail), equipamento, plano, integrações; perfil público; trilhas cadastradas |
@@ -181,7 +183,7 @@ Regras que valem para toda a tela:
    → `ajustar_por_observacoes` → `finalizar_narrativa` (texto gerado por último) → `gravar_supabase`
    (`condicoes`, `previsao_blocos`, `condicoes_log`).
 5. Pump tracks (só previsão), disparo do `mtb-email.yml`, registro em `pipeline_runs` e `api_usage_log`.
-6. Passos seguintes do workflow: `agregar_trilhas_compostas.py` e `alertas_risco.py`.
+6. Passos seguintes do workflow: `agregar_trilhas_compostas.py`, `alertas_risco.py` e `clima_sem_favorito.py`.
 
 Ao terminar, `instagram-post.yml` (Story de condição + mapa) e `noticia-clima.yml` rodam por `workflow_run`.
 
@@ -194,10 +196,11 @@ calibração de produção (`tests/fixtures/calibracao_modelo_25dez2026.json`). 
 ## Agente Python — Hourly
 
 `mtb-forecast-only.py`, a cada 4h (00/04/08/12/16/20h BRT). Atualiza só as colunas de previsão
-(`previsao_blocos`, `fds_d*`, métricas de 12h) e **só piora** o `veredicto_12h` (nunca rebaixa a gravidade, nunca
-grava em trilha sem favorito). Fonte por grupo: OWM (só nas horas de `OWM_HORAS_BRT`) → Open-Meteo batch →
-WeatherAPI. O log mostra `[fonte] <grupo>: owm|om|weatherapi`. Unidades iguais às do pipeline: vento em m/s,
-rajada em km/h. No fim roda `alertas_risco.py` e `post_instagram_alertas.py`.
+(`previsao_blocos`, `fds_d*`, métricas de 12h) de **todas** as trilhas, com ou sem favorito, e **só piora** o
+`veredicto_12h` (nunca rebaixa a gravidade, nunca grava em trilha sem favorito). Fonte por grupo: OWM (só nas
+horas de `OWM_HORAS_BRT` e só nos grupos com trilha favoritada) → Open-Meteo batch → WeatherAPI. O log mostra
+`[fonte] <grupo>: owm|om|weatherapi`. Unidades iguais às do pipeline: vento em m/s, rajada em km/h. No fim roda
+`clima_sem_favorito.py`, `alertas_risco.py` e `post_instagram_alertas.py`.
 
 ---
 
@@ -211,6 +214,7 @@ Regra: **toda consulta tem reserva e passa para ela no primeiro erro.** Nova ten
 | Histórico de chuva, clima e vento | Open-Meteo batch → Open-Meteo individual → WeatherAPI hora a hora → última condição + secagem |
 | Chuva de hoje/ontem (detector de lag) | OpenWeather `day_summary` → WeatherAPI history |
 | Previsão (Hourly) | OpenWeather → Open-Meteo batch → WeatherAPI |
+| Clima das trilhas sem favorito | report da trilha monitorada da mesma região (+ chuva do Open-Meteo depois dele) · fora da região: Open-Meteo batch → WeatherAPI |
 | Calor (alertas) | Open-Meteo → WeatherAPI |
 | Fogo (alertas) | INPE Queimadas → NASA FIRMS |
 | Narrativa | DeepSeek → Claude → Gemini → Groq → texto local |
@@ -223,8 +227,9 @@ Regra: **toda consulta tem reserva e passa para ela no primeiro erro.** Nova ten
 **Disjuntores:** 429 do OpenWeather ou do Open-Meteo desliga a fonte no resto da execução; a IA sai depois de
 2 falhas seguidas. Instagram e Strava não têm alternativa.
 
-**Cota do OpenWeather:** 1.000 chamadas/dia UTC. Pipeline ≈ 124 por rodada, Hourly ≈ 95 por rodada nas horas
-com OWM; total ≈ 694/dia (seg–qui) e ≈ 818/dia (sex–dom).
+**Cota do OpenWeather:** 1.000 chamadas/dia UTC. Pipeline ≈ 124 por rodada; Hourly ≈ 54 por rodada nas horas
+com OWM (só grupos com favorita), ≈ 325/dia. Total ≈ 450/dia (seg–qui) e ≈ 570/dia (sex–dom). Se a leitura dos
+favoritos falhar, o Hourly consulta todos os grupos (≈ 694/818).
 
 ---
 
@@ -262,11 +267,20 @@ Features novas ficam fora do pipeline principal: script, tabela e interruptor pr
 | Trilhas compostas por trechos (`trilhas_compostas`, `texto_composta`) | `scripts/agregar_trilhas_compostas.py` |
 | Notícia climática interna e externa (+ Instagram) | `scripts/post_noticia_clima.py`, `scripts/post_noticia_externa.py` |
 | Reels de clima extremo | `scripts/post_reels_clima_extremo.py` |
+| Clima das trilhas sem favorito (`clima_sem_favorito`) | `scripts/clima_sem_favorito.py` |
 | Story de condição, Story do mapa, Dica do dia | `scripts/post_instagram.py`, `post_instagram_mapa.py`, `post_instagram_dica.py` |
 
 Os **alertas de risco** cobrem só as trilhas monitoradas: fogo por focos de satélite (≤ 5 km perto, 5–15 km na
 região) e calor (sensação ≥ 40°C ou máxima ≥ 37°C extremo; ≥ 37°C / ≥ 34°C forte). São só aviso: não mudam
 status, cor nem ordem. O mesmo texto aparece no card, no mapa, na página, no feed, no e-mail e no Story.
+
+As **trilhas sem favorito** não passam pelo modelo de solo (`aderencia_status = 'SEM FAVORITO'`), mas mostram o
+clima: última chuva, chuva de ontem e hoje, temperatura e previsão (24h e próximos 3 dias). Se uma trilha
+monitorada da mesma região (`local_key`) tem report de hoje, o script copia o report dela (a chuva do céu,
+`dados_json.chuva_ceu_48h`, nunca a que passou pela mata dela) e soma a chuva que caiu depois. Fora disso, usa o
+Open-Meteo, com reserva na WeatherAPI. Não usa crédito pago. No app elas aparecem em azul claro com o rótulo
+"Previsão climática" (tom `azul` do `CardTrilhaAgora`), também no Story do mapa. Detalhes, solo e veredicto só
+depois de favoritar: a trilha entra no pipeline na rodada seguinte.
 
 ---
 
@@ -306,8 +320,8 @@ estiver errado.
 
 | Workflow | Quando | O que faz |
 |---|---|---|
-| `mtb-forecast-workflow.yml` | 06h diário + 12h sex–dom (cron-job.org) | Pipeline completo, compostas, alertas |
-| `mtb-forecast-hourly.yml` | a cada 4h (cron-job.org) | Previsão, alertas e Stories de alerta |
+| `mtb-forecast-workflow.yml` | 06h diário + 12h sex–dom (cron-job.org) | Pipeline completo, compostas, alertas, clima sem favorito |
+| `mtb-forecast-hourly.yml` | a cada 4h (cron-job.org) | Previsão, clima sem favorito, alertas e Stories de alerta |
 | `mtb-forecast-parcial.yml` | manual | Rodada parcial |
 | `mtb-email.yml` | disparado pelo pipeline | Report por e-mail |
 | `instagram-post.yml` | `workflow_run` do pipeline (ou manual, `so_mapa`/região) | Story de condição + mapa |
@@ -501,6 +515,7 @@ serve aos testes; `requirements-lock.txt` fixa as versões no CI.
 - Landing com vitrine de trilhas reais; `/t/[id]` público para o WhatsApp.
 - Chuva desde o report nos cards; tempo ao vivo com reserva `/api/clima` (WeatherAPI).
 - Seleções compartilhadas, feed social com seguidores, equipamento + dicas de setup.
+- Trilhas sem favorito com clima (histórico e previsão) em azul claro, rótulo "Previsão climática", no app e no Story do mapa.
 
 **Modelo e dados**
 - Janela do histórico de anteontem 00h até agora (antes perdia a chuva de hoje).
@@ -513,6 +528,7 @@ serve aos testes; `requirements-lock.txt` fixa as versões no CI.
 **Operação**
 - Disparo pelo cron-job.org; Hourly a cada 4h; agenda 06h diário + 12h sex–dom.
 - Alertas de calor e fogo (INPE → NASA FIRMS) em todos os canais.
+- OWM do Hourly só nos grupos com favorita (≈ 325/dia em vez de ≈ 570).
 - Interruptores em `/admin/funcionalidades`; check diário das APIs com e-mail de status.
 - E-mail Resend → Brevo; report por e-mail ligado por padrão, com opt-out.
 - Instagram: templates novos, 8 fundos alternados, Story do mapa, token de Página.
