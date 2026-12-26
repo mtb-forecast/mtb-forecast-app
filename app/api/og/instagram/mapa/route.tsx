@@ -70,7 +70,7 @@ function dentro(bbox: Regiao['bbox'], lat: number, lon: number) {
 }
 
 const ROXO = { cor: '#a78bfa', rgb: '167,139,250' }
-const ORDEM_DESENHO: Record<TomCard, number> = { cinza: 0, verde: 1, amarelo: 2, vermelho: 3 }
+const ORDEM_DESENHO: Record<TomCard, number> = { cinza: 0, azul: 0, verde: 1, amarelo: 2, vermelho: 3 }
 
 export async function GET(req: NextRequest) {
   try {

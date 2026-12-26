@@ -40,8 +40,8 @@ export default function ClimaSemMonitoramento({ condicao, lat, lon }: {
         }}>
           <span style={{ display: 'inline-flex', color: '#B45309', marginTop: 2 }}><IconStar size={14} /></span>
           <span>
-            Chuva e solo seco não são a mesma coisa. Favorite a trilha (estrela no topo) para ela entrar no
-            report: na próxima rodada sai a análise do solo, o veredicto e o aviso por e-mail.
+            Para ver os detalhes do solo, a previsão e o histórico detalhado, esta trilha precisa ser
+            favoritada (estrela no topo). Ela entra no report na próxima rodada, com o veredicto e o aviso por e-mail.
           </span>
         </div>
       </section>

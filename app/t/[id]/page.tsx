@@ -120,7 +120,8 @@ async function TrilhaPreviewContent({ id }: { id: string }) {
   const trilha = t as any
   const cond = condicoesArray(conds)[0] ?? null
   const card = resumirTrilha(trilha, cond ? { ...cond, previsao_24h: blocos ?? null } : null, status[id])
-  const monitorada = card.tom !== 'cinza'
+  // Sem favorito (azul, só previsão do tempo) ou sem dados (cinza) não tem veredicto
+  const monitorada = card.tom !== 'cinza' && card.tom !== 'azul'
   const mantenedor = Array.isArray(trilha.mantenedor) ? trilha.mantenedor[0] : trilha.mantenedor
   const isQuadrilatero = trilha.solo_type === 'ferro' || trilha.solo_type === 'misto_mg'
   const mapsUrl = `https://www.google.com/maps?q=${trilha.lat},${trilha.lon}`

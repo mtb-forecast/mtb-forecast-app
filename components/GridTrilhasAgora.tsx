@@ -6,7 +6,6 @@ import { CardTrilhaAgora, CardTrilhaEstilos, resumirTrilha, ordenarCards } from 
 import type { TrilhaComCondicao } from '@/lib/types'
 import { useChuvaRecente } from '@/components/useChuvaRecente'
 import { useAlertasRisco } from '@/components/useAlertasRisco'
-import { DICA_SEM_MONITORAMENTO } from '@/lib/climaSemFavorito'
 
 // Grid de CardTrilhaAgora (o card do carrossel do Feed) com a estrela de favoritar no
 // canto. Usado em /favoritas, /trilhas e /mantenedores/[id].
@@ -46,8 +45,6 @@ export default function GridTrilhasAgora({ trilhas, favoritos, onToggleFavorito,
                 card={c} semSeta={!!onToggleFavorito} style={{ flex: 1, minWidth: 0 }}
                 chuvaRecente={chuvaRecente[c.id]}
                 alertas={alertas[c.id]}
-                // Sem favorito o pipeline não roda o modelo de solo da trilha
-                dicaSemDados={onToggleFavorito && !fav ? DICA_SEM_MONITORAMENTO : undefined}
               />
               {onToggleFavorito && (
                 <button

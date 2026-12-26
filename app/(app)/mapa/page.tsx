@@ -9,7 +9,7 @@ import { condicoesArray } from '@/lib/display'
 import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
 import { buscarChuvaRecente, formatarChuvaRecente, CHUVA_RECENTE_MIN_MM, type PontoChuva } from '@/lib/chuvaRecente'
 import { buscarAlertasRisco, ESTILO_ALERTA, type AlertaRisco } from '@/lib/alertasRisco'
-import { DICA_SEM_MONITORAMENTO } from '@/lib/climaSemFavorito'
+import { ROTULO_SO_CLIMA } from '@/lib/climaSemFavorito'
 import {
   resumirTrilha, CardTrilhaEstilos, COR, TEXTO_TOM, FUNDO_TOM, BRILHO, type Tom, type SoloChave,
 } from '@/components/CardTrilhaAgora'
@@ -249,7 +249,9 @@ export default function MapaPage() {
       const condicao = condicoesArray(trilha.condicoes)[0]
       const hasFavorito = trilhasComFavorito.has(trilha.id)
       const inactive = !hasFavorito || !condicao
-      const card = resumirTrilha(trilha, inactive ? null : condicao, statusMap[trilha.id])
+      const card0 = resumirTrilha(trilha, inactive ? null : condicao, statusMap[trilha.id])
+      // Sem favorito: só previsão do tempo (azul), como nos cards. Trilha fechada continua vermelha.
+      const card = !hasFavorito && card0.tom === 'cinza' ? { ...card0, tom: 'azul' as Tom, status: ROTULO_SO_CLIMA } : card0
       const tom: Tom = card.tom
       const cor = COR[tom]
 
@@ -284,9 +286,8 @@ export default function MapaPage() {
         return cardPopup({
           href: `/trilhas/${trilha.id}`,
           cor, textoCor: TEXTO_TOM[tom], halo: FUNDO_TOM[tom], brilho: BRILHO[tom],
-          status: inactive && card.status === 'Aguardando dados' ? 'Sem monitoramento' : card.status,
+          status: card.status,
           nome: card.nome, local: card.local, chips,
-          dica: inactive ? DICA_SEM_MONITORAMENTO : undefined,
           cta: 'Ver trilha',
         })
       }
@@ -451,7 +452,7 @@ export default function MapaPage() {
           { tom: 'verde',    label: 'Liberado' },
           { tom: 'amarelo',  label: 'Com alerta' },
           { tom: 'vermelho', label: 'Melhor esperar' },
-          { tom: 'cinza',    label: 'Sem monitoramento' },
+          { tom: 'azul',     label: ROTULO_SO_CLIMA },
         ] as { tom: Tom; label: string }[]).map(({ tom, label }) => (
           <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
             <span style={{ width: 8, height: 8, borderRadius: '50%', background: COR[tom], boxShadow: `0 0 0 3px ${FUNDO_TOM[tom]}`, flexShrink: 0 }} />

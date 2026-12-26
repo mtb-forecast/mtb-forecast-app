@@ -1,7 +1,8 @@
 'use client'
 
 import type { Condicao } from '@/lib/types'
-import { lerClima } from '@/lib/climaSemFavorito'
+import { lerClima, ROTULO_SO_CLIMA } from '@/lib/climaSemFavorito'
+import { COR } from '@/components/CardTrilhaAgora'
 
 // Hero de /trilhas/[id] para trilha SEM monitoramento (sem favorito): só clima, sem solo
 // nem veredicto. Mesmo visual dos tiles do VeredictoHero. Client porque a última chuva
@@ -53,18 +54,18 @@ export default function ClimaHero({ condicao }: { condicao: Condicao }) {
     <div style={{ marginTop: 22 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <span style={{
-          width: 12, height: 12, borderRadius: '50%', background: '#9AA093', flexShrink: 0,
-          boxShadow: '0 0 0 5px rgba(154,160,147,.2)',
+          width: 12, height: 12, borderRadius: '50%', background: COR.azul, flexShrink: 0,
+          boxShadow: '0 0 0 5px rgba(124,179,232,.22)',
         }} />
         <span style={{
           fontFamily: 'var(--font-barlow-condensed)', fontWeight: 700, fontSize: 'clamp(28px, 6vw, 38px)',
-          textTransform: 'uppercase', letterSpacing: '.5px', lineHeight: 1, color: '#C4C8BE',
+          textTransform: 'uppercase', letterSpacing: '.5px', lineHeight: 1, color: '#A9CDF0',
         }}>
-          Só clima
+          {ROTULO_SO_CLIMA}
         </span>
       </div>
       <div style={{ fontFamily: 'var(--font-dm-sans)', fontSize: 13, color: 'rgba(209,213,219,.75)', marginTop: 8 }}>
-        Ninguém monitora esta trilha ainda. Favorite para ver o solo e o veredicto.
+        Tempo no local da trilha. Favorite para ver o solo, a previsão e o histórico detalhados.
       </div>
 
       <div className="vh-tiles" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, marginTop: 16 }}>

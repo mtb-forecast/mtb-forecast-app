@@ -804,10 +804,15 @@ calculou; as outras, uma API gratuita. Ao ser favoritada, a trilha entra no pipe
 - **Custo**: nenhum crédito pago (OWM fora; o Hourly até economiza ~250 consultas/dia). O Open-Meteo
   tem limite por IP no runner do GitHub, por isso o script roda depois do pipeline, em passo próprio.
 - **App**: `lib/climaSemFavorito.ts` (`semMonitoramento`, `lerClima`). Em `/trilhas/[id]`, trilha sem
-  favorito mostra `ClimaHero` (Só clima: última chuva, chuva de ontem e hoje, chuva prevista,
+  favorito mostra `ClimaHero` (Previsão climática: última chuva, chuva de ontem e hoje, chuva prevista,
   temperatura) e `ClimaSemMonitoramento` (de onde vem o clima, convite para favoritar, luz do dia,
   próximas 24h, `ProximosDias soClima` sem veredicto) no lugar do `VeredictoHero`/`CondicaoCard`; sem
-  dica de setup. `classificarVeredicto` rotula "Favorite esta trilha…" como "Sem monitoramento".
+  dica de setup. `classificarVeredicto` rotula "Favorite esta trilha…" como **"Previsão climática"**
+  (`ROTULO_SO_CLIMA`) no tom **`azul`** (azul claro #7CB3E8, 26/12/2026, pedido do usuário). O tom `cinza` ficou só
+  para "Aguardando dados". Vale para cards, pino, popup e legenda do `/mapa` (trilha sem favorito e não fechada)
+  e para o hero da página. O convite para favoritar ("detalhes do solo, previsão e histórico detalhado") fica só
+  dentro da página da trilha, não no card. Vitrine da landing e `/t/[id]` tratam `azul` como não monitorada.
+  O mapa do Instagram continua com essas trilhas em cinza.
 - Desligar: interruptor `clima_sem_favorito` (migration `20261227100000_funcionalidade_clima_sem_favorito.sql`).
   `--dry-run` calcula sem gravar. Testes: `tests/test_clima_sem_favorito.py` e `tests/test_forecast_only.py`.
 

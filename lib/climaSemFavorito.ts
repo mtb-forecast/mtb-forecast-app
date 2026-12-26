@@ -8,8 +8,10 @@ import type { Condicao } from '@/lib/types'
 
 export const STATUS_SEM_FAVORITO = 'SEM FAVORITO'
 
-// Texto dos cards e do popup do /mapa em trilha sem monitoramento (26/12/2026, pedido do usuário)
-export const DICA_SEM_MONITORAMENTO = 'Previsão climática disponível. Favorite para obter mais detalhes.'
+// Rótulo da trilha sem monitoramento nos cards, no popup e na legenda do /mapa e no hero da
+// página (tom 'azul' do CardTrilhaAgora; 26/12/2026, pedido do usuário). O convite para
+// favoritar fica dentro da página da trilha, não no card.
+export const ROTULO_SO_CLIMA = 'Previsão climática'
 
 export function semMonitoramento(c: Pick<Condicao, 'aderencia_status'> | null | undefined): boolean {
   return (c?.aderencia_status ?? '').trim() === STATUS_SEM_FAVORITO
