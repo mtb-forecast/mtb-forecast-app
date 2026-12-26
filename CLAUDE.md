@@ -758,7 +758,7 @@ o chip de chuva desde o report: não muda status, cor, ordem nem o modelo.
   ≥ 37°C ou máxima ≥ 34°C (era 35°C até 26/12/2026, quando disparou em 33 de 56 trilhas). Vale o
   pior dia (empate: o mais próximo). O texto sugere a janela com sensação < 30°C. O chip diz qual
   número é: "Calor forte · sensação 37°C" quando a sensação disparou, "Calor extremo · máxima 38°C"
-  quando só a temperatura do ar disparou; "amanhã"/dia da semana no fim, "hoje" fica implícito.
+  quando só a temperatura do ar disparou. O número é o que deu o nível: máxima de 37°C com sensação de 38°C é "Calor extremo · máxima 37°C" (a sensação sozinha seria forte); "amanhã"/dia da semana no fim, "hoje" fica implícito.
 - **Relato do rider "Incêndio Florestal"** (`status_trilha = 'incendio'`, 26/12/2026) é outra coisa: é
   o que o rider viu na avaliação, expira em 7 dias como os outros status e aparece como aviso no card
   (antes de "sem manutenção"/"árvore caída") e no e-mail. Não deixa a trilha vermelha como "fechada".

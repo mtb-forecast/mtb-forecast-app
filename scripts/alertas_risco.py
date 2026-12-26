@@ -370,10 +370,12 @@ def avaliar_calor(hourly: dict, agora: datetime, fonte: str = "Open-Meteo") -> d
     curto, frase = _rotulos_dia(melhor["data"], hoje)
     uv_max = max((h["uv"] for h in horas if h["uv"] is not None), default=None)
 
-    # O número do chip diz o que é: sensação quando ela disparou o alerta, senão a máxima do ar
-    # (o Story mostra a máxima do dia ao lado, e "36°C" solto parecia temperatura do ar).
-    # "hoje" fica implícito para caber no card.
-    if s_max is not None and s_max >= CALOR_FORTE_SENS:
+    # O número do chip diz o que é e é o que deu o nível: sensação quando ela sozinha chega ao
+    # nível do alerta, senão a máxima do ar (o Story mostra a máxima do dia ao lado, e "36°C"
+    # solto parecia temperatura do ar). Antes, máxima de 37°C (extremo) com sensação de 38°C
+    # (forte) virava "Calor extremo · sensação 38°C". "hoje" fica implícito para caber no card.
+    limiar_sens = CALOR_EXTREMO_SENS if nivel == "extremo" else CALOR_FORTE_SENS
+    if s_max is not None and s_max >= limiar_sens:
         medida = f"sensação {s_max}°C"
     else:
         medida = f"máxima {t_max}°C"
