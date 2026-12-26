@@ -62,10 +62,11 @@ export const TOM_RGB: Record<Tom, string> = {
 
 // ── Temas de fundo (26/12/2026) ─────────────────────────────────────────────
 // Os posts alternam o fundo para o perfil não parecer o mesmo post repetido:
-// verde-floresta (o escuro de sempre), bege, off-white e lilás claro. Só o fundo
+// verde-floresta e noite (escuros), bege, off-white, lilás, sálvia, névoa e argila
+// (claros; os 4 últimos entraram em 26/12/2026 à tarde). Só o fundo
 // muda: nos claros o texto fica escuro e as cores de destaque ganham o tom
 // forte (as mesmas famílias de cor), para nenhuma informação perder contraste.
-export type NomeTema = 'floresta' | 'bege' | 'offwhite' | 'lilas'
+export type NomeTema = 'floresta' | 'bege' | 'offwhite' | 'lilas' | 'salvia' | 'nevoa' | 'argila' | 'noite'
 export interface Tema {
   nome: NomeTema
   claro: boolean
@@ -101,8 +102,13 @@ export const TEMAS: Record<NomeTema, Tema> = {
   bege: montarTema('bege', true, '#f1e9d8', '241,233,216', '#e5d7bb', '#2b2416', '43,36,22', 'rgba(255,251,242,0.80)', '#fbf6ea'),
   offwhite: montarTema('offwhite', true, '#f7f6f1', '247,246,241', '#e9e7dd', '#1c2117', '28,33,23', 'rgba(255,255,255,0.84)', '#ffffff'),
   lilas: montarTema('lilas', true, '#ece7f8', '236,231,248', '#dcd2f1', '#221b36', '34,27,54', 'rgba(255,255,255,0.74)', '#f8f6fd'),
+  salvia: montarTema('salvia', true, '#e3ebdd', '227,235,221', '#d2dfca', '#1b2616', '27,38,22', 'rgba(255,255,255,0.76)', '#f6f9f3'),
+  nevoa: montarTema('nevoa', true, '#e2ecf3', '226,236,243', '#cfdfea', '#16212b', '22,33,43', 'rgba(255,255,255,0.76)', '#f5f9fc'),
+  argila: montarTema('argila', true, '#f6e3d6', '246,227,214', '#ecd0bd', '#2e1c12', '46,28,18', 'rgba(255,250,246,0.80)', '#fdf6f1'),
+  noite: montarTema('noite', false, '#0f1724', '15,23,36', '#1b2a44', '#f4f6fb', '244,246,251', 'rgba(15,23,36,0.74)', '#111a29'),
 }
-const ORDEM_TEMAS: NomeTema[] = ['floresta', 'bege', 'offwhite', 'lilas']
+// Escuros intercalados com claros: posts vizinhos nunca saem em tons parecidos.
+const ORDEM_TEMAS: NomeTema[] = ['floresta', 'bege', 'nevoa', 'argila', 'noite', 'offwhite', 'salvia', 'lilas']
 
 // Posição de cada tipo de post na rodada: posts do mesmo dia caem em fundos diferentes.
 export const TIPO_POST = { dica: 0, noticiaExterna: 1, trilha: 2, panorama: 3, fogo: 1, calor: 2 } as const
@@ -113,7 +119,7 @@ function hashTexto(s: string): number {
   return h
 }
 
-// Tema do post. `?tema=bege` força (prévia e testes). Sem ele, gira pelo dia e pelo
+// Tema do post. `?tema=bege` (ou outro nome de TEMAS) força (prévia e testes). Sem ele, gira pelo dia e pelo
 // bloco de 6h (horário BRT) e desloca pelo tipo do post: no mesmo dia, dica, notícia,
 // trilha e panorama saem em fundos diferentes, e no dia seguinte tudo anda uma cor.
 // `chave` (ex.: id da trilha) separa vários posts do mesmo tipo na mesma rodada.
@@ -218,7 +224,7 @@ export function dataBRT(iso: string | null | undefined, comHora = false): string
 
 // Marca: logo oficial horizontal (public/brand/, sem recolorir), embutido como data URI
 // porque o Satori não busca arquivo local por caminho. Fundo claro usa o mono-preto,
-// o verde-floresta usa o mono-branco.
+// os escuros (verde-floresta e noite) usam o mono-branco.
 const _logoCache: Record<string, string | null> = {}
 function logoDataUri(arquivo: string): string | null {
   if (!(arquivo in _logoCache)) {
