@@ -2,9 +2,7 @@ import { ImageResponse } from 'next/og'
 import { type NextRequest } from 'next/server'
 import { selecionarVeredicto } from '@/lib/veredicto'
 import {
-  carregarFontes, F_TITULO, F_TEXTO, AREIA, AREIA_70, AREIA_45, LINHA,
-  TOM_COR, TOM_RGB, type Tom, FundoTopo, Marca, Rodape, cortar, primeirasFrases,
-  tamanhoPorComprimento, dataBRT, sbGet, nomeSemLocal,
+  carregarFontes, F_TITULO, F_TEXTO, TOM_COR, TOM_RGB, type Tom, FundoTopo, Marca, Rodape, cortar, primeirasFrases, tamanhoPorComprimento, dataBRT, sbGet, nomeSemLocal, escolherTema, acento, TIPO_POST,
 } from '../_comum/og'
 
 export const dynamic = 'force-dynamic'
@@ -69,7 +67,7 @@ function polylineToSvgPath(coords: [number, number][], w: number, h: number, pad
 }
 
 type NivelAlertaRisco = 'forte' | 'extremo' | 'regiao' | 'perto'
-// RGB por nível, legível sobre o fundo escuro do Story (mesma família de cor do chip do app)
+// RGB por nível (tom claro; `acento` troca pelo tom forte nos fundos claros) (mesma família de cor do chip do app)
 const COR_RISCO: Record<NivelAlertaRisco, string> = {
   perto: '248,113,113', regiao: '214,211,209', extremo: '251,146,60', forte: '251,191,36',
 }
@@ -125,8 +123,8 @@ export async function GET(req: NextRequest) {
     const fechada = !!relatos[0]?.status_trilha?.includes('fechada')
     const base = classificar(selecionarVeredicto(cond.veredicto, cond.veredicto_12h))
     const { tom, label } = fechada ? { tom: 'vermelho' as Tom, label: 'FECHADA' } : base
-    const cor = TOM_COR[tom]
-    const rgb = TOM_RGB[tom]
+    const t = escolherTema(new URL(req.url).searchParams, TIPO_POST.trilha)
+    const { cor, rgb } = acento(TOM_COR[tom], TOM_RGB[tom], t)
 
     const loc = Array.isArray(trilha.localidades) ? trilha.localidades[0] : trilha.localidades
     const local = loc?.cidade ? `${loc.cidade}${loc.estado ? ` · ${loc.estado}` : ''}` : (trilha.regiao ?? '')
@@ -153,7 +151,7 @@ export async function GET(req: NextRequest) {
     return new ImageResponse(
       (
         <div style={{ width: L, height: A, display: 'flex', position: 'relative', fontFamily: F_TEXTO }}>
-          <FundoTopo largura={L} altura={A} cor={cor} rgb={rgb} brilhoX="92%" brilhoY="8%" opacTopo={0.9} />
+          <FundoTopo tema={t} largura={L} altura={A} cor={cor} rgb={rgb} brilhoX="92%" brilhoY="8%" opacTopo={0.9} />
 
           {/* Traçado da trilha, grande e discreto, atrás do conteúdo */}
           {svgPath ? (
@@ -171,10 +169,10 @@ export async function GET(req: NextRequest) {
           }}>
             {/* Topo */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Marca cor={cor} />
+              <Marca tema={t} cor={cor} />
               <div style={{
-                display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 26, color: AREIA_70,
-                padding: '8px 18px', borderRadius: 999, border: `1.5px solid ${LINHA}`,
+                display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 26, color: t.texto70,
+                padding: '8px 18px', borderRadius: 999, border: `1.5px solid ${t.linha}`,
               }}>
                 {dataBRT(cond.gerado_em, true)}
               </div>
@@ -187,12 +185,12 @@ export async function GET(req: NextRequest) {
               </div>
               <div style={{
                 display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: tamNome, lineHeight: 0.98,
-                color: AREIA, textTransform: 'uppercase', marginTop: 18, letterSpacing: -1,
+                color: t.texto, textTransform: 'uppercase', marginTop: 18, letterSpacing: -1,
               }}>
                 {nome}
               </div>
               {local ? (
-                <div style={{ display: 'flex', fontSize: 32, fontWeight: 500, color: AREIA_70, marginTop: 20 }}>{local}</div>
+                <div style={{ display: 'flex', fontSize: 32, fontWeight: 500, color: t.texto70, marginTop: 20 }}>{local}</div>
               ) : null}
             </div>
 
@@ -201,19 +199,19 @@ export async function GET(req: NextRequest) {
             {/* Status */}
             <div style={{
               display: 'flex', flexDirection: 'column', borderRadius: 40, padding: '40px 44px',
-              backgroundColor: '#10150d',
-              backgroundImage: `linear-gradient(160deg, rgba(${rgb},0.24) 0%, rgba(${rgb},0.04) 65%)`,
+              backgroundColor: t.cartaoSolido,
+              backgroundImage: `linear-gradient(160deg, rgba(${rgb},${t.claro ? 0.12 : 0.24}) 0%, rgba(${rgb},0.04) 65%)`,
               border: `2px solid rgba(${rgb},0.45)`,
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
                   <div style={{ display: 'flex', width: 26, height: 26, borderRadius: 999, background: cor, boxShadow: `0 0 0 10px rgba(${rgb},0.22)` }} />
-                  <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 24, letterSpacing: 3, color: AREIA_70 }}>STATUS AGORA</div>
+                  <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 24, letterSpacing: 3, color: t.texto70 }}>STATUS AGORA</div>
                 </div>
                 {solo && !fechada ? (
                   <div style={{
-                    display: 'flex', fontSize: 26, fontWeight: 800, color: AREIA, padding: '10px 22px',
-                    borderRadius: 999, background: 'rgba(244,247,240,0.10)',
+                    display: 'flex', fontSize: 26, fontWeight: 800, color: t.texto, padding: '10px 22px',
+                    borderRadius: 999, background: t.realce,
                   }}>
                     {solo}
                   </div>
@@ -227,8 +225,8 @@ export async function GET(req: NextRequest) {
               </div>
               {analise ? (
                 <div style={{
-                  display: 'flex', fontSize: 31, fontWeight: 500, lineHeight: 1.4, color: AREIA,
-                  marginTop: 26, paddingTop: 26, borderTop: `1.5px solid ${LINHA}`,
+                  display: 'flex', fontSize: 31, fontWeight: 500, lineHeight: 1.4, color: t.texto,
+                  marginTop: 26, paddingTop: 26, borderTop: `1.5px solid ${t.linha}`,
                 }}>
                   {analise}
                 </div>
@@ -239,7 +237,7 @@ export async function GET(req: NextRequest) {
             {riscos.length > 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 20 }}>
                 {riscos.map(r => {
-                  const c = COR_RISCO[r.nivel]
+                  const c = acento('', COR_RISCO[r.nivel], t).rgb
                   return (
                     <div key={r.tipo} style={{
                       display: 'flex', alignItems: 'center', gap: 16, padding: '20px 28px', borderRadius: 26,
@@ -248,7 +246,7 @@ export async function GET(req: NextRequest) {
                       <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 22, letterSpacing: 2, color: `rgb(${c})` }}>
                         {r.tipo === 'incendio' ? 'FOGO' : 'CALOR'}
                       </div>
-                      <div style={{ display: 'flex', fontSize: 34, fontWeight: 700, color: AREIA }}>{cortar(r.chip, 40)}</div>
+                      <div style={{ display: 'flex', fontSize: 34, fontWeight: 700, color: t.texto }}>{cortar(r.chip, 40)}</div>
                     </div>
                   )
                 })}
@@ -260,20 +258,20 @@ export async function GET(req: NextRequest) {
               {metricas.map(m => (
                 <div key={m.rotulo} style={{
                   display: 'flex', flexDirection: 'column', flex: 1, padding: '24px 22px', borderRadius: 26,
-                  background: 'rgba(244,247,240,0.06)', border: `1.5px solid ${LINHA}`,
+                  background: t.realceFraco, border: `1.5px solid ${t.linha}`,
                 }}>
                   <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6 }}>
-                    <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: 64, lineHeight: 1, color: AREIA }}>{m.valor}</div>
+                    <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: 64, lineHeight: 1, color: t.texto }}>{m.valor}</div>
                     {m.unidade && m.valor !== '–' ? (
-                      <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 700, fontSize: 30, color: AREIA_70, marginBottom: 4 }}>{m.unidade}</div>
+                      <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 700, fontSize: 30, color: t.texto70, marginBottom: 4 }}>{m.unidade}</div>
                     ) : null}
                   </div>
-                  <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 18, letterSpacing: 1, color: AREIA_45, marginTop: 10 }}>{m.rotulo}</div>
+                  <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 18, letterSpacing: 1, color: t.texto45, marginTop: 10 }}>{m.rotulo}</div>
                 </div>
               ))}
             </div>
 
-            <Rodape chamada="Análise completa no app →" cor={cor} />
+            <Rodape tema={t} chamada="Análise completa no app →" cor={cor} />
           </div>
         </div>
       ),

@@ -1,8 +1,7 @@
 import { ImageResponse } from 'next/og'
 import { type NextRequest } from 'next/server'
 import {
-  carregarFontes, F_TITULO, F_TEXTO, AREIA, AREIA_70, AREIA_45, LINHA,
-  FundoTopo, Marca, Selo, Rodape, cortar, tamanhoPorComprimento,
+  carregarFontes, F_TITULO, F_TEXTO, FundoTopo, Marca, Selo, Rodape, cortar, tamanhoPorComprimento, escolherTema, acento, TIPO_POST,
 } from '../_comum/og'
 
 export const dynamic = 'force-dynamic'
@@ -10,7 +9,8 @@ export const dynamic = 'force-dynamic'
 // Dica do dia — post de FEED (scripts/post_instagram_dica.py), conteúdo em instagram_dicas.
 // 1080×1350 (4:5): o grid do perfil mostra miniaturas 3:4, que cortavam as laterais
 // do antigo quadrado. Margem lateral de 96px fica fora do corte (~34px de cada lado).
-// Cada dica ganha uma cor de destaque (pelo id) para o grid não virar um bloco só.
+// Cada dica ganha uma cor de destaque (pelo id) e o fundo alterna entre os temas
+// (escolherTema) para o grid não virar um bloco só.
 
 const L = 1080
 const A = 1350
@@ -54,7 +54,9 @@ export async function GET(req: NextRequest) {
     if (!dica) ({ dica, total } = await fetchDica(1))
     if (!dica) throw new Error('Nenhuma dica encontrada no banco')
 
-    const { cor, rgb } = DESTAQUES[(dica.id - 1) % DESTAQUES.length]
+    const t = escolherTema(new URL(req.url).searchParams, TIPO_POST.dica)
+    const d = DESTAQUES[(dica.id - 1) % DESTAQUES.length]
+    const { cor, rgb } = acento(d.cor, d.rgb, t)
     const numero = String(dica.id).padStart(2, '0')
     const titulo = cortar(dica.titulo, 52)
     const tamTitulo = tamanhoPorComprimento(titulo, [[16, 132], [24, 116], [34, 100], [44, 88]], 78)
@@ -64,12 +66,12 @@ export async function GET(req: NextRequest) {
     return new ImageResponse(
       (
         <div style={{ width: L, height: A, display: 'flex', position: 'relative', fontFamily: F_TEXTO }}>
-          <FundoTopo largura={L} altura={A} cor={cor} rgb={rgb} brilhoX="96%" brilhoY="4%" opacTopo={0.8} />
+          <FundoTopo tema={t} largura={L} altura={A} cor={cor} rgb={rgb} brilhoX="96%" brilhoY="4%" opacTopo={0.8} />
 
           {/* Número gigante da dica, ao fundo */}
           <div style={{
             position: 'absolute', top: 40, right: 70, display: 'flex',
-            fontFamily: F_TITULO, fontWeight: 800, fontSize: 340, lineHeight: 1, color: `rgba(${rgb},0.13)`,
+            fontFamily: F_TITULO, fontWeight: 800, fontSize: 340, lineHeight: 1, color: `rgba(${rgb},${t.claro ? 0.10 : 0.13})`,
           }}>
             {numero}
           </div>
@@ -79,8 +81,8 @@ export async function GET(req: NextRequest) {
             padding: '76px 96px 64px 96px',
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Marca cor={cor} tamanho={24} />
-              <div style={{ display: 'flex', fontWeight: 800, fontSize: 22, letterSpacing: 3, color: AREIA_45 }}>
+              <Marca tema={t} cor={cor} tamanho={24} />
+              <div style={{ display: 'flex', fontWeight: 800, fontSize: 22, letterSpacing: 3, color: t.texto45 }}>
                 DICA {numero}/{String(total).padStart(2, '0')}
               </div>
             </div>
@@ -91,11 +93,11 @@ export async function GET(req: NextRequest) {
 
             <div style={{
               display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: tamTitulo, lineHeight: 0.98,
-              color: AREIA, textTransform: 'uppercase', marginTop: 26, letterSpacing: -1,
+              color: t.texto, textTransform: 'uppercase', marginTop: 26, letterSpacing: -1,
             }}>
               {titulo}
             </div>
-            <div style={{ display: 'flex', fontSize: 34, fontWeight: 500, lineHeight: 1.35, color: AREIA_70, marginTop: 20 }}>
+            <div style={{ display: 'flex', fontSize: 34, fontWeight: 500, lineHeight: 1.35, color: t.texto70, marginTop: 20 }}>
               {cortar(dica.subtitulo, 90)}
             </div>
 
@@ -105,7 +107,7 @@ export async function GET(req: NextRequest) {
               {itens.map((item, i) => (
                 <div key={i} style={{
                   display: 'flex', alignItems: 'center', gap: 24, padding: '20px 26px', borderRadius: 26,
-                  backgroundColor: 'rgba(14,19,11,0.72)', border: `1.5px solid ${LINHA}`,
+                  backgroundColor: t.cartao, border: `1.5px solid ${t.linha}`,
                 }}>
                   <div style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'center', width: 64, height: 64, flexShrink: 0,
@@ -113,7 +115,7 @@ export async function GET(req: NextRequest) {
                   }}>
                     {item.emoji}
                   </div>
-                  <div style={{ display: 'flex', flex: 1, fontSize: tamItem, fontWeight: 500, lineHeight: 1.3, color: AREIA }}>
+                  <div style={{ display: 'flex', flex: 1, fontSize: tamItem, fontWeight: 500, lineHeight: 1.3, color: t.texto }}>
                     {cortar(item.texto, 96)}
                   </div>
                 </div>
@@ -121,14 +123,14 @@ export async function GET(req: NextRequest) {
             </div>
 
             {dica.rodape ? (
-              <div style={{ display: 'flex', fontSize: 22, fontWeight: 500, lineHeight: 1.35, color: AREIA_45, marginTop: 22 }}>
+              <div style={{ display: 'flex', fontSize: 22, fontWeight: 500, lineHeight: 1.35, color: t.texto45, marginTop: 22 }}>
                 {cortar(dica.rodape, 120)}
               </div>
             ) : null}
 
             <div style={{ display: 'flex', marginTop: 26 }}>
               <div style={{ display: 'flex', flex: 1, flexDirection: 'column' }}>
-                <Rodape chamada="Salve pra consultar depois" cor={cor} />
+                <Rodape tema={t} chamada="Salve pra consultar depois" cor={cor} />
               </div>
             </div>
           </div>
