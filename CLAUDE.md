@@ -307,8 +307,13 @@ carregam via `next/dynamic` (não aparecem no primeiro paint).
   região e calor forte no fim), não numa seção própria. Ordem da página:
   hero → condição → trechos → mapa (`components/MapaTrilhaSecao.tsx`: Leaflet via `next/dynamic`;
   trilha sem polyline/perfil vira cartão compacto "Sem traçado ainda" com mapa sob demanda) →
-  dica de setup (`components/condicao/DicaSetupBanner.tsx`, só com bike cadastrada) → avaliações (`TrailObservations` é o próprio cartão; formulário recolhido atrás de "Avaliar a
+  dica de setup (`components/condicao/DicaSetupBanner.tsx`; sem bike cadastrada, convite
+  para cadastrar em `/perfil?aba=equipamento`) → avaliações (`TrailObservations` é o próprio cartão; formulário recolhido atrás de "Avaliar a
   trilha") → fontes. Estatística de mapa sem valor não aparece (nada de "Desnível —").
+- **Condição encontrada pelo rider** (avaliação, check-in e feed): rótulos em `lib/condicaoEncontrada.ts`,
+  iguais aos do card (`SOLO_CURTO`): Solo seco · Grip perfeito · Solo úmido · Escorregadio · Lama / barro
+  (26/12/2026; antes eram "Boa Aderência"/"Baixa Aderência", outra língua que a do card). Os slugs
+  (seco/grip/boa/baixa/lama) não mudam. A régua de solo usa os mesmos nomes.
 - `isAlertaVeredicto` usa `.toUpperCase().includes('ALERTA')` (não match exato)
 - O antigo `badgeSolo` era calculado mas nunca renderizado — removido na divisão. Se um
   badge de solo voltar, "Solo seco" só quando `aderencia_status === 'SECO'` ou acúmulo

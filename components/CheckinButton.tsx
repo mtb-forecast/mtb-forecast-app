@@ -6,16 +6,11 @@ import { IconClipboardCheck, IconX, IconChevronRight, IconMapPin } from '@tabler
 import { supabase, getClientUser } from '@/lib/supabase'
 import { formatLocalidade } from '@/lib/geocoding'
 import { STATUS_TRILHA_OPTIONS, STATUS_TRILHA_MAX_SELECAO } from '@/lib/statusTrilha'
+import { CONDICOES_ENCONTRADAS } from '@/lib/condicaoEncontrada'
 
 const HIDDEN_ON = ['/', '/login', '/cadastro']
 
-const CONDICOES: { value: string; label: string; bg: string; color: string }[] = [
-  { value: 'seco',  label: 'Seco',            bg: '#e0f2fe', color: '#0369a1' },
-  { value: 'grip',  label: 'Grip Perfeito',   bg: '#dcfce7', color: '#166534' },
-  { value: 'boa',   label: 'Boa Aderência',   bg: '#d1fae5', color: '#065f46' },
-  { value: 'baixa', label: 'Baixa Aderência', bg: '#fef9c3', color: '#854d0e' },
-  { value: 'lama',  label: 'Lama / Barro',    bg: '#fee2e2', color: '#991b1b' },
-]
+const CONDICOES = CONDICOES_ENCONTRADAS
 
 type TrilhaFavorita = {
   id: string

@@ -333,8 +333,8 @@ export default async function TrilhaDetalhe({
           trechos={segmentos.map(s => ({ id: s.id, name: s.name, polyline: s.polyline, lat: s.lat, lon: s.lon }))}
         />
 
-        {/* ── Dica de setup da bike para o solo de agora ──────────────── */}
-        {!previsaoRole && c && bicicletaAtiva && <DicaSetupBanner condicao={c} bicicleta={bicicletaAtiva} />}
+        {/* ── Dica de setup da bike (sem bike: convite para cadastrar) ── */}
+        {!previsaoRole && c && <DicaSetupBanner condicao={c} bicicleta={bicicletaAtiva ?? null} />}
 
         {/* ── Avaliações dos riders (o cartão é o próprio componente) ──── */}
         <TrailObservations

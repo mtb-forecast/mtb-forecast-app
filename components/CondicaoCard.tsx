@@ -56,14 +56,14 @@ function CondicaoCard({ condicao, lat, lon, exposicao }: Props) {
     hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo',
   })
 
-  const labelGrip = zone >= 100 ? 'Solo Seco ✓'
-    : zone >= 80  ? 'Grip Perfeito ✓'
+  const labelGrip = zone >= 100 ? 'Solo seco ✓'
+    : zone >= 80  ? 'Grip perfeito ✓'
     : zone >= 62  ? 'Solo úmido'
     : zone === 0  ? 'Sem aderência'
-    : zone <= 15  ? (horasParaGrip > 0 ? fmtH(horasParaGrip) : 'Baixa aderência')
+    : zone <= 15  ? (horasParaGrip > 0 ? fmtH(horasParaGrip) : 'Escorregadio')
     : temChuvaFutura && horasParaGrip > 0 ? fmtHAposChuva(horasParaGrip)
     : horasParaGrip > 0 ? fmtH(horasParaGrip)
-    : zone >= 45  ? 'Boa Aderência ✓'
+    : zone >= 45  ? 'Solo úmido'
     : 'Monitorar chuva'
 
   // veredictoComAlerta (lib/veredicto.ts): mesma fonte usada por CardTrilhaAgora,

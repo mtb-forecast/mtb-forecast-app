@@ -2,15 +2,9 @@ import Link from 'next/link'
 import { IconBolt, IconStar, IconStarFilled, IconUserPlus, IconArrowRight, IconAlertTriangle, IconWorld, IconNews, IconBulb, IconCalendarEvent, IconFlame, IconTemperature } from '@tabler/icons-react'
 import type { FeedItem, FeedPerfilMini } from '@/lib/types'
 import { statusTrilhaLabel } from '@/lib/statusTrilha'
+import { condicaoEncontradaLabel } from '@/lib/condicaoEncontrada'
 import { ESTILO_ALERTA, tituloEventoAlerta, nivelEventoAlerta } from '@/lib/alertasRisco'
 
-const CONDICOES: Record<string, { label: string; bg: string; color: string }> = {
-  seco:  { label: 'Seco',            bg: '#e0f2fe', color: '#0369a1' },
-  grip:  { label: 'Grip Perfeito',   bg: '#dcfce7', color: '#166534' },
-  boa:   { label: 'Boa Aderência',   bg: '#d1fae5', color: '#065f46' },
-  baixa: { label: 'Baixa Aderência', bg: '#fef9c3', color: '#854d0e' },
-  lama:  { label: 'Lama / Barro',    bg: '#fee2e2', color: '#991b1b' },
-}
 
 function formatDateTime(dateStr: string): string {
   const date = new Date(dateStr)
@@ -475,7 +469,7 @@ export default function FeedEventCard({ item, viewerId }: { item: FeedItem; view
   }
 
   const nome = item.profiles?.apelido || item.profiles?.nome || item.profiles?.email?.split('@')[0] || 'Rider'
-  const condicao = item.condicao_encontrada ? CONDICOES[item.condicao_encontrada] : null
+  const condicao = condicaoEncontradaLabel(item.condicao_encontrada)
 
   return (
     <div style={cardStyle}>
