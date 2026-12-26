@@ -14,7 +14,8 @@ export const dynamic = 'force-dynamic'
 // (uma região sorteada por rodada).   /api/og/instagram/mapa?regiao=sp-leste[&tema=bege]
 // Cor de cada ponto = a mesma do pino do /mapa (resumirTrilha, de components/CardTrilhaAgora):
 // pior veredicto entre 12h e 48h, escalado pelos alertas visíveis; relato "fechada" vence;
-// trilha sem favorito (não monitorada) fica cinza. Pump tracks em roxo.
+// trilha sem favorito (só previsão do tempo) fica azul, como no app ("Previsão climática");
+// cinza só para monitorada ainda sem report. Pump tracks em roxo.
 // Contorno dos estados: malha do IBGE em public/geo/ufs-br.json (qualidade intermediária).
 // Zonas seguras do Stories: ~200px no topo e ~230px na base ficam sob a UI do Instagram.
 
@@ -70,6 +71,9 @@ function dentro(bbox: Regiao['bbox'], lat: number, lon: number) {
 }
 
 const ROXO = { cor: '#a78bfa', rgb: '167,139,250' }
+// Azul da trilha sem favorito: o azul claro do app (#7CB3E8) some sobre os fundos claros, que são
+// os únicos do mapa; este é um pouco mais forte. Ponto menor que o das monitoradas (assunto do post).
+const AZUL = { claro: '#5b9bd5', escuro: '#7cb3e8' }
 const ORDEM_DESENHO: Record<TomCard, number> = { cinza: 0, azul: 0, verde: 1, amarelo: 2, vermelho: 3 }
 
 export async function GET(req: NextRequest) {
@@ -127,7 +131,9 @@ export async function GET(req: NextRequest) {
           statusPorTrilha.get(tr.id),
         )
         const [x, y] = proj(tr.lat, tr.lon)
-        return { x, y, tom: card.tom as Tom }
+        // Sem favorito e não fechada: só previsão do tempo (mesma regra do pino do /mapa)
+        const tom: TomCard = !monitoradas.has(tr.id) && card.tom === 'cinza' ? 'azul' : card.tom
+        return { x, y, tom }
       })
       .sort((a, b) => ORDEM_DESENHO[a.tom] - ORDEM_DESENHO[b.tom])
 
@@ -135,7 +141,10 @@ export async function GET(req: NextRequest) {
       .filter(p => p.latitude != null && p.longitude != null && dentro(regiao.bbox, p.latitude, p.longitude))
       .map(p => proj(p.latitude as number, p.longitude as number))
 
-    const conta = (tom: Tom) => pontos.filter(p => p.tom === tom).length
+    const conta = (tom: TomCard) => pontos.filter(p => p.tom === tom).length
+    const azul = t.claro ? AZUL.claro : AZUL.escuro
+    const corPonto = (tom: TomCard) =>
+      tom === 'azul' ? azul : tom === 'cinza' ? `rgba(${t.textoRgb},0.30)` : cor(tom).cor
     const placar = [
       { tom: 'verde' as Tom, n: conta('verde'), rotulo: 'LIBERADAS' },
       { tom: 'amarelo' as Tom, n: conta('amarelo'), rotulo: 'COM ALERTA' },
@@ -196,8 +205,8 @@ export async function GET(req: NextRequest) {
                   <circle key={`p${i}`} cx={x} cy={y} r={9} fill={roxo.cor} stroke={t.claro ? '#ffffff' : t.fundo} strokeWidth="3" />
                 ))}
                 {pontos.map((p, i) => (
-                  <circle key={i} cx={p.x} cy={p.y} r={p.tom === 'cinza' ? 9 : 13}
-                    fill={p.tom === 'cinza' ? `rgba(${t.textoRgb},0.30)` : cor(p.tom).cor}
+                  <circle key={i} cx={p.x} cy={p.y} r={p.tom === 'cinza' || p.tom === 'azul' ? 9 : 13}
+                    fill={corPonto(p.tom)}
                     stroke={t.claro ? '#ffffff' : t.fundo} strokeWidth="3.5" />
                 ))}
               </svg>
@@ -230,9 +239,15 @@ export async function GET(req: NextRequest) {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 26, marginTop: 18, marginBottom: 26 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ display: 'flex', width: 16, height: 16, borderRadius: 999, background: `rgba(${t.textoRgb},0.30)` }} />
-                <div style={{ display: 'flex', fontSize: 22, fontWeight: 500, color: t.texto70 }}>{`${conta('cinza')} sem monitoramento`}</div>
+                <div style={{ display: 'flex', width: 16, height: 16, borderRadius: 999, background: azul }} />
+                <div style={{ display: 'flex', fontSize: 22, fontWeight: 500, color: t.texto70 }}>{`${conta('azul')} com previsão climática`}</div>
               </div>
+              {conta('cinza') ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ display: 'flex', width: 16, height: 16, borderRadius: 999, background: `rgba(${t.textoRgb},0.30)` }} />
+                  <div style={{ display: 'flex', fontSize: 22, fontWeight: 500, color: t.texto70 }}>{`${conta('cinza')} aguardando dados`}</div>
+                </div>
+              ) : null}
               {pumpPontos.length ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <div style={{ display: 'flex', width: 16, height: 16, borderRadius: 999, background: roxo.cor }} />
