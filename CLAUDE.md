@@ -570,7 +570,8 @@ manualmente no app do Instagram.
   pipeline). Regiões em `public/geo/regioes-mapa.json` (nome, bbox, cidades de referência), lidas pela rota e
   pelo script: mudar só ali. O script sorteia uma região entre as que têm trilha monitorada. Contorno dos
   estados pela malha do IBGE em `public/geo/ufs-br.json`. Cor de cada ponto via `resumirTrilha` (a mesma do
-  pino do `/mapa`, com `previsao_blocos`): sem favorito = cinza, pump track = roxo. Interruptor
+  pino do `/mapa`, com `previsao_blocos`): sem favorito = cinza, pump track = roxo. **Só fundos claros**
+  (pedido do usuário, 26/12/2026): `escolherTema(..., soClaros=true)` gira entre os 6 claros. Interruptor
   `instagram_mapa` (ou `INSTAGRAM_MAPA_ENABLED=false`); `REGIAO=bh` força. Testes em
   `tests/test_post_instagram_mapa.py`. Fora das regiões hoje: Capitólio, Gov. Valadares e Simão Pereira (MG),
   Vitória/Serra (ES) e Viamão (RS), todas sem trilha monitorada.

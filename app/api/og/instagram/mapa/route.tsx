@@ -110,7 +110,7 @@ export async function GET(req: NextRequest) {
     const statusPorTrilha = new Map<string, string[]>()
     for (const r of relatos) if (!statusPorTrilha.has(r.trilha_id)) statusPorTrilha.set(r.trilha_id, r.status_trilha ?? [])
 
-    const t: Tema = escolherTema(params, TIPO_POST.mapa, chave)
+    const t: Tema = escolherTema(params, TIPO_POST.mapa, chave, true)
     const cor = (tom: Tom) => acento(TOM_COR[tom], TOM_RGB[tom], t)
     const roxo = t.claro ? { cor: '#6d28d9', rgb: '109,40,217' } : ROXO
     const proj = projetor(regiao.bbox)
