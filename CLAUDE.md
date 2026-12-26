@@ -560,6 +560,10 @@ manualmente no app do Instagram.
   anda uma cor. `?tema=<nome>` força o tema (prévia). O Reels com foto de
   fundo (`bgPrompt`) fica sempre no escuro, porque o texto claro depende do véu. Cor nova num
   template: usar `t.texto`/`t.texto70`/`t.cartao`… do tema, nunca `AREIA` fixo.
+- **Sem cache nas imagens (26/12/2026)**: toda rota de `/api/og/instagram/*` responde com
+  `headers: SEM_CACHE` (`no-store`). O padrão do `ImageResponse` é `immutable, max-age=1 ano`, e a CDN
+  da Vercel guardava a URL até o próximo deploy (`X-Vercel-Cache: HIT`): a mesma trilha sorteada de
+  novo saía com o status antigo, e a mesma dica repetia o fundo. Rota nova de imagem usa o mesmo.
 - **Story da trilha** não usa mais foto: o bucket `instagram-bg` tinha 1 das 35 fotos sorteadas e
   quase todo post saía preto. Cor = veredicto exibido (pior entre 12h e 48h, `selecionarVeredicto`;
   relato "fechada" dos últimos 7 dias vence). Números: última chuva, chuva prevista 24h (soma de
