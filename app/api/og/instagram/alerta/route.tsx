@@ -1,7 +1,7 @@
 import { ImageResponse } from 'next/og'
 import { type NextRequest } from 'next/server'
 import {
-  carregarFontes, F_TITULO, F_TEXTO, FundoTopo, Marca, Selo, Rodape, cortar, primeirasFrases, tamanhoPorComprimento, dataBRT, sbGet, nomeSemLocal, escolherTema, acento, TIPO_POST, type Tema,
+  carregarFontes, F_TITULO, F_TEXTO, FundoTopo, Marca, Selo, Rodape, cortar, primeirasFrases, tamanhoPorComprimento, dataBRT, sbGet, nomeSemLocal, escolherTema, acento, TIPO_POST, type Tema, SEM_CACHE,
 } from '../_comum/og'
 
 export const dynamic = 'force-dynamic'
@@ -132,7 +132,7 @@ async function storyFogo(trilhaId: string, params: URLSearchParams) {
         </div>
       </div>
     ),
-    { width: L, height: A, fonts: carregarFontes() }
+    { width: L, height: A, fonts: carregarFontes(), headers: SEM_CACHE }
   )
 }
 
@@ -224,7 +224,7 @@ async function storyCalor(ids: string[], params: URLSearchParams) {
         </div>
       </div>
     ),
-    { width: L, height: A, fonts: carregarFontes() }
+    { width: L, height: A, fonts: carregarFontes(), headers: SEM_CACHE }
   )
 }
 

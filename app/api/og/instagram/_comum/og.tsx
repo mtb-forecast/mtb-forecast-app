@@ -154,6 +154,12 @@ export function acento(cor: string, rgb: string, tema: Tema): { cor: string; rgb
   return a ? { cor: a[2], rgb: a[3] } : { cor, rgb }
 }
 
+// ── Cache ────────────────────────────────────────────────────────────────────
+// O ImageResponse sai com "immutable, max-age=1 ano", e a CDN da Vercel guardava cada URL
+// até o próximo deploy: a mesma trilha sorteada de novo ia para o Instagram com o status
+// antigo, e a mesma dica repetia o fundo. Imagem de post é sempre gerada na hora.
+export const SEM_CACHE = { 'Cache-Control': 'no-store, max-age=0' }
+
 // ── Curvas de nível ──────────────────────────────────────────────────────────
 // public/textures/topo-mint.svg (1080×1080) com o traço trocado pela cor pedida.
 let _topoCache: string | null | undefined
