@@ -1,0 +1,41 @@
+{
+  "_doc": "Regiões do Story 'Mapa das trilhas'. Lido pela rota /api/og/instagram/mapa e por scripts/post_instagram_mapa.py. bbox = [oeste, sul, leste, norte]; cidades = [nome, lat, lon] (só as de referência, longe umas das outras para os rótulos não se sobreporem).",
+  "regioes": {
+    "sp-leste": {
+      "nome": "Grande SP e interior",
+      "subtitulo": "Capital, Campinas, Jundiaí, Sorocaba e Vale do Paraíba",
+      "bbox": [-48.25, -24.15, -44.35, -21.75],
+      "cidades": [["São Paulo", -23.55, -46.63], ["Campinas", -22.91, -47.06], ["Jundiaí", -23.19, -46.88],
+                  ["Sorocaba", -23.50, -47.46], ["S. J. dos Campos", -23.18, -45.89], ["Santos", -23.96, -46.33],
+                  ["Campos do Jordão", -22.74, -45.59]]
+    },
+    "mantiqueira": {
+      "nome": "Sul de Minas e Mantiqueira",
+      "subtitulo": "Poços de Caldas, Extrema, Camanducaia e Campos do Jordão",
+      "bbox": [-47.05, -23.25, -44.95, -21.55],
+      "cidades": [["Poços de Caldas", -21.79, -46.56], ["Pouso Alegre", -22.23, -45.94], ["Extrema", -22.85, -46.32],
+                  ["Campos do Jordão", -22.74, -45.59], ["Atibaia", -23.12, -46.55]]
+    },
+    "bh": {
+      "nome": "Grande BH e Quadrilátero",
+      "subtitulo": "Nova Lima, Itabirito, Ouro Preto e Serra do Cipó",
+      "bbox": [-44.75, -20.70, -43.10, -19.00],
+      "cidades": [["Belo Horizonte", -19.92, -43.94], ["Itabirito", -20.25, -43.80], ["Ouro Preto", -20.39, -43.50],
+                  ["Sete Lagoas", -19.47, -44.25], ["Serra do Cipó", -19.35, -43.62]]
+    },
+    "rio-serra": {
+      "nome": "Rio e Serra Fluminense",
+      "subtitulo": "Rio de Janeiro, Niterói, Petrópolis e Nova Friburgo",
+      "bbox": [-43.85, -23.15, -42.20, -22.05],
+      "cidades": [["Rio de Janeiro", -22.91, -43.20], ["Petrópolis", -22.51, -43.18], ["Teresópolis", -22.41, -42.97],
+                  ["Nova Friburgo", -22.28, -42.53]]
+    },
+    "sc-pr": {
+      "nome": "Litoral de SC e Curitiba",
+      "subtitulo": "Florianópolis, Balneário Camboriú, Joinville e Curitiba",
+      "bbox": [-50.00, -28.15, -47.95, -25.00],
+      "cidades": [["Curitiba", -25.43, -49.27], ["Joinville", -26.30, -48.85], ["Balneário Camboriú", -26.99, -48.63],
+                  ["Florianópolis", -27.59, -48.55]]
+    }
+  }
+}

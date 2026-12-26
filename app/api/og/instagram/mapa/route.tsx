@@ -4,18 +4,18 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { resumirTrilha, type Tom as TomCard } from '@/components/CardTrilhaAgora'
 import {
-  carregarFontes, F_TITULO, F_TEXTO, TOM_COR, TOM_RGB, type Tom, type Tema,
+  carregarFontes, tamanhoPorComprimento, F_TITULO, F_TEXTO, TOM_COR, TOM_RGB, type Tom, type Tema,
   FundoTopo, Marca, Selo, Rodape, dataBRT, sbGet, escolherTema, acento, TIPO_POST, SEM_CACHE,
 } from '../_comum/og'
 
 export const dynamic = 'force-dynamic'
 
-// Mapa das trilhas de uma região (Stories 1080×1920). PRÉVIA: ainda não há script que poste.
-//   /api/og/instagram/mapa?regiao=sp-leste[&tema=bege]
+// Mapa das trilhas de uma região (Stories 1080×1920), postado por scripts/post_instagram_mapa.py
+// (uma região sorteada por rodada).   /api/og/instagram/mapa?regiao=sp-leste[&tema=bege]
 // Cor de cada ponto = a mesma do pino do /mapa (resumirTrilha, de components/CardTrilhaAgora):
 // pior veredicto entre 12h e 48h, escalado pelos alertas visíveis; relato "fechada" vence;
 // trilha sem favorito (não monitorada) fica cinza. Pump tracks em roxo.
-// Contorno dos estados: malha do IBGE em public/geo/ufs-br.json (qualidade mínima).
+// Contorno dos estados: malha do IBGE em public/geo/ufs-br.json (qualidade intermediária).
 // Zonas seguras do Stories: ~200px no topo e ~230px na base ficam sob a UI do Instagram.
 
 const L = 1080
@@ -31,17 +31,12 @@ type Regiao = {
   cidades: [string, number, number][] // nome, lat, lon
 }
 
-const REGIOES: Record<string, Regiao> = {
-  'sp-leste': {
-    nome: 'Grande SP e interior',
-    subtitulo: 'Capital, Campinas, Jundiaí, Sorocaba e Vale do Paraíba',
-    bbox: [-48.25, -24.15, -44.35, -21.75],
-    cidades: [
-      ['São Paulo', -23.55, -46.63], ['Campinas', -22.91, -47.06], ['Jundiaí', -23.19, -46.88],
-      ['Sorocaba', -23.50, -47.46], ['S. J. dos Campos', -23.18, -45.89], ['Santos', -23.96, -46.33],
-      ['Campos do Jordão', -22.74, -45.59],
-    ],
-  },
+// Regiões em public/geo/regioes-mapa.json: o script de post (scripts/post_instagram_mapa.py) sorteia
+// a partir da mesma lista.
+let _regioes: Record<string, Regiao> | null = null
+function regioes(): Record<string, Regiao> {
+  if (!_regioes) _regioes = JSON.parse(readFileSync(join(process.cwd(), 'public', 'geo', 'regioes-mapa.json'), 'utf8')).regioes
+  return _regioes as Record<string, Regiao>
 }
 
 type Cond = {
@@ -81,8 +76,8 @@ export async function GET(req: NextRequest) {
   try {
     const params = new URL(req.url).searchParams
     const chave = params.get('regiao') ?? 'sp-leste'
-    const regiao = REGIOES[chave]
-    if (!regiao) return new Response(`regiao must be one of: ${Object.keys(REGIOES).join(', ')}`, { status: 400 })
+    const regiao = regioes()[chave]
+    if (!regiao) return new Response(`regiao must be one of: ${Object.keys(regioes()).join(', ')}`, { status: 400 })
     const [o, s, l, n] = regiao.bbox
 
     const seteDias = encodeURIComponent(new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString())
@@ -177,10 +172,10 @@ export async function GET(req: NextRequest) {
             <div style={{ display: 'flex', marginTop: 48 }}>
               <Selo texto="MAPA DAS TRILHAS" cor={destaque.cor} rgb={destaque.rgb} />
             </div>
-            <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: 92, lineHeight: 0.98, color: t.texto, textTransform: 'uppercase', marginTop: 22, letterSpacing: -1 }}>
+            <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: tamanhoPorComprimento(regiao.nome, [[20, 92], [24, 80], [28, 72]], 64), lineHeight: 0.98, color: t.texto, textTransform: 'uppercase', marginTop: 22, letterSpacing: -1 }}>
               {regiao.nome}
             </div>
-            <div style={{ display: 'flex', fontSize: 28, fontWeight: 500, color: t.texto70, marginTop: 14 }}>
+            <div style={{ display: 'flex', fontSize: tamanhoPorComprimento(regiao.subtitulo, [[56, 28]], 24), fontWeight: 500, color: t.texto70, marginTop: 14 }}>
               {regiao.subtitulo}
             </div>
 

@@ -47,3 +47,9 @@ jobs:
 
       - name: Postar Stories com condições da trilha
         run: python scripts/post_instagram.py
+
+      # Story "Mapa das trilhas" de uma região sorteada. Roda mesmo se o Story de condição falhar
+      # (são posts independentes); falha aqui deixa o job vermelho.
+      - name: Postar Story do mapa de uma região
+        if: ${{ !cancelled() }}
+        run: python scripts/post_instagram_mapa.py
