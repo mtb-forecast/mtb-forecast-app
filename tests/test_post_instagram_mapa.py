@@ -20,6 +20,11 @@ class TestRegioes(unittest.TestCase):
             for nome, lat, lon in r["cidades"]:
                 self.assertTrue(pm.dentro(r["bbox"], lat, lon), f"{chave}: {nome} fora do quadro")
 
+    def test_no_maximo_6_regioes(self):
+        # A rota do mapa desloca o fundo pela posição da região entre os 6 temas claros: com mais de 6,
+        # duas regiões voltariam a sair na mesma cor no mesmo bloco de 6h.
+        self.assertLessEqual(len(pm.carregar_regioes()), 6)
+
     def test_so_regiao_com_trilha_monitorada_e_elegivel(self):
         regioes = {
             "a": {"bbox": [-48, -24, -45, -22]},

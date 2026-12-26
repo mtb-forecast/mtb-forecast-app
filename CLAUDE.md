@@ -574,7 +574,8 @@ manualmente no app do Instagram.
   pelo script: mudar só ali. O script sorteia uma região entre as que têm trilha monitorada. Contorno dos
   estados pela malha do IBGE em `public/geo/ufs-br.json`. Cor de cada ponto via `resumirTrilha` (a mesma do
   pino do `/mapa`, com `previsao_blocos`): sem favorito = azul ("com previsão climática"), pump track = roxo. **Só fundos claros**
-  (pedido do usuário, 26/12/2026): `escolherTema(..., soClaros=true)` gira entre os 6 claros. Interruptor
+  (pedido do usuário, 26/12/2026): `escolherTema(..., soClaros=true)` gira entre os 6 claros, deslocado pela posição da região
+  no `regioes-mapa.json` (no mesmo bloco de 6h, regiões diferentes saem em cores diferentes; até 6 regiões). Interruptor
   `instagram_mapa` (ou `INSTAGRAM_MAPA_ENABLED=false`); `REGIAO=bh` força. Testes em
   `tests/test_post_instagram_mapa.py`. Fora das regiões hoje: Capitólio, Gov. Valadares e Simão Pereira (MG),
   Vitória/Serra (ES) e Viamão (RS), todas sem trilha monitorada.
