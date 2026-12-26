@@ -70,7 +70,7 @@ import sys
 import tempfile
 import time
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -114,10 +114,18 @@ def _sb_headers() -> dict:
     return {"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"}
 
 
-def buscar_noticia_pendente() -> dict | None:
+# Só notícia recente vira Reels. Sem isso, num dia em que a notícia é barrada (sem conteúdo ou
+# "sem alerta", nada gravado), o Reels pegava a do dia anterior que ainda não tinha virado Reels.
+JANELA_NOTICIA_H = 24
+
+
+def buscar_noticia_pendente(agora: datetime | None = None) -> dict | None:
+    agora = agora or datetime.now(timezone.utc)
+    desde = (agora - timedelta(hours=JANELA_NOTICIA_H)).strftime("%Y-%m-%dT%H:%M:%SZ")
     r = requests.get(
         f"{SUPABASE_URL}/rest/v1/noticias_externas"
         "?select=id,frase_destaque,bullets,fontes,reels_postado_em"
+        f"&created_at=gte.{desde}"
         "&order=id.desc&limit=1",
         headers=_sb_headers(),
         timeout=10,
@@ -126,6 +134,7 @@ def buscar_noticia_pendente() -> dict | None:
         raise RuntimeError(f"Erro ao buscar noticia_externa: {r.status_code} {r.text}")
     rows = r.json()
     if not rows:
+        print(f"[Reels Clima Extremo] Nenhuma notícia nas últimas {JANELA_NOTICIA_H}h — nada a postar")
         return None
     noticia = rows[0]
     if noticia.get("reels_postado_em"):

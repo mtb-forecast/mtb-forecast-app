@@ -163,5 +163,17 @@ class ComChave(unittest.TestCase):
         self.assertTrue(get.call_args.args[0].startswith(reels.POLLINATIONS_API))
 
 
+class NoticiaRecente(unittest.TestCase):
+    def test_busca_so_das_ultimas_24h(self):
+        from datetime import datetime, timezone
+        r = _resp(200)
+        r.json = mock.Mock(return_value=[])
+        with mock.patch.object(reels.requests, "get", return_value=r) as get, \
+             mock.patch("sys.stdout", io.StringIO()):
+            res = reels.buscar_noticia_pendente(datetime(2026, 12, 27, 10, 20, tzinfo=timezone.utc))
+        self.assertIsNone(res)
+        self.assertIn("created_at=gte.2026-12-26T10:20:00Z", get.call_args.args[0])
+
+
 if __name__ == "__main__":
     unittest.main()
