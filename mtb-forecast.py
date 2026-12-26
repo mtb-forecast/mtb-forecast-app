@@ -686,8 +686,12 @@ def fetch_onecall_historico(trail: dict) -> dict:
     weather_garoa  = weather_codes + weather_hoje
     precip_garoa   = (_CACHE_OM_CHUVA_RAW.get(lk, ([], []))[1] if lk and lk in _CACHE_OM_CHUVA_RAW else []) + precip_hoje
 
+    if times_hoje:
+        origem_hoje = f"{len(times_hoje)}h completadas pela previsão — histórico parou em {times_cl[-1][11:16] if times_cl else '—'}"
+    else:
+        origem_hoje = f"histórico até {agora_str[11:16]}"
     print(f"  [OM hist clima] {trail['name']}: {len(amostras_temp)} amostras horárias "
-          f"({len(amostras_temp_dia)} diurnas 8h-18h, inclui hoje via forecast) temp/vento/nuvens/umidade/dewpoint")
+          f"({len(amostras_temp_dia)} diurnas 8h-18h, {origem_hoje}) temp/vento/nuvens/umidade/dewpoint")
 
     # Diurna tem prioridade (reflete o sol que realmente bate na trilha); cai pra
     # média das 48h cheias só se não houver nenhuma amostra diurna na janela.
