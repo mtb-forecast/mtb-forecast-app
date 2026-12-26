@@ -616,6 +616,13 @@ faz o workflow do GitHub Actions terminar verde sem nada ter sido postado, e o p
 é percebido dias depois (foi exatamente o que aconteceu com notícia clima/externa antes
 desse fix — só o Story de condição de trilha estava postando).
 
+### Input booleano nas rodadas automáticas (fix 26/12/2026)
+Em `schedule` e `workflow_run` os `inputs` vêm vazios, e na expressão do Actions vazio == false é
+verdadeiro. `${{ inputs.instagram == false && '0' || '1' }}` dava '0' em toda rodada automática:
+notícia climática, notícia externa e Reels **nunca postaram sozinhos** desde que foram criados
+(jul e set/2026; o workflow ficava verde com "pulando post no Instagram"). Comparação com `false` deve
+vir com `github.event_name == 'workflow_dispatch' &&` antes. `tests/test_workflows_inputs.py` barra o padrão.
+
 ### Parsing de resposta do Claude com `web_search` (fix 16/08/2026, commit `d2aa268`)
 `post_noticia_externa.py` usa a tool `web_search` do Claude; a resposta pode conter um
 bloco de texto final **vazio** (truncamento por `max_tokens` baixo). Nunca assumir que o
