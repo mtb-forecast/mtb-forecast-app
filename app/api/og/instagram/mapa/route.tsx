@@ -114,7 +114,10 @@ export async function GET(req: NextRequest) {
     const statusPorTrilha = new Map<string, string[]>()
     for (const r of relatos) if (!statusPorTrilha.has(r.trilha_id)) statusPorTrilha.set(r.trilha_id, r.status_trilha ?? [])
 
-    const t: Tema = escolherTema(params, TIPO_POST.mapa, chave, true)
+    // Cada região anda uma casa à frente da anterior (ordem do regioes-mapa.json): no mesmo bloco de 6h,
+    // regiões diferentes nunca saem na mesma cor (com o hash do nome, saíam em pares iguais).
+    const indice = Object.keys(regioes()).indexOf(chave)
+    const t: Tema = escolherTema(params, TIPO_POST.mapa + indice, '', true)
     const cor = (tom: Tom) => acento(TOM_COR[tom], TOM_RGB[tom], t)
     const roxo = t.claro ? { cor: '#6d28d9', rgb: '109,40,217' } : ROXO
     const proj = projetor(regiao.bbox)
