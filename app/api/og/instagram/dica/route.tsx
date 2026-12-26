@@ -1,7 +1,7 @@
 import { ImageResponse } from 'next/og'
 import { type NextRequest } from 'next/server'
 import {
-  carregarFontes, F_TITULO, F_TEXTO, FundoTopo, Marca, Selo, Rodape, cortar, tamanhoPorComprimento, escolherTema, acento, TIPO_POST,
+  carregarFontes, F_TITULO, F_TEXTO, FundoTopo, Marca, Selo, Rodape, cortar, tamanhoPorComprimento, escolherTema, acento, TIPO_POST, SEM_CACHE,
 } from '../_comum/og'
 
 export const dynamic = 'force-dynamic'
@@ -141,7 +141,7 @@ export async function GET(req: NextRequest) {
           </div>
         </div>
       ),
-      { width: L, height: A, fonts: carregarFontes() }
+      { width: L, height: A, fonts: carregarFontes(), headers: SEM_CACHE }
     )
   } catch (err) {
     const msg = err instanceof Error ? err.message + '\n' + err.stack : String(err)
