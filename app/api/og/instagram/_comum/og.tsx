@@ -60,6 +60,94 @@ export const TOM_RGB: Record<Tom, string> = {
   verde: '74,222,128', amarelo: '251,191,36', vermelho: '248,113,113', cinza: '196,200,190',
 }
 
+// ── Temas de fundo (26/12/2026) ─────────────────────────────────────────────
+// Os posts alternam o fundo para o perfil não parecer o mesmo post repetido:
+// verde-floresta (o escuro de sempre), bege, off-white e lilás claro. Só o fundo
+// muda: nos claros o texto fica escuro e as cores de destaque ganham o tom
+// forte (as mesmas famílias de cor), para nenhuma informação perder contraste.
+export type NomeTema = 'floresta' | 'bege' | 'offwhite' | 'lilas'
+export interface Tema {
+  nome: NomeTema
+  claro: boolean
+  fundo: string        // cor de base
+  fundoRgb: string
+  fundo2: string       // ponta do degradê
+  texto: string
+  textoRgb: string
+  texto70: string
+  texto45: string
+  linha: string
+  cartao: string       // cartão translúcido sobre as curvas (listas)
+  cartaoSolido: string // caixa de status
+  realce: string       // pílula dentro de cartão
+  realceFraco: string  // caixinhas de números
+}
+
+function montarTema(nome: NomeTema, claro: boolean, fundo: string, fundoRgb: string, fundo2: string,
+  texto: string, textoRgb: string, cartao: string, cartaoSolido: string): Tema {
+  return {
+    nome, claro, fundo, fundoRgb, fundo2, texto, textoRgb,
+    texto70: `rgba(${textoRgb},${claro ? 0.78 : 0.74})`,
+    texto45: `rgba(${textoRgb},${claro ? 0.58 : 0.46})`,
+    linha: `rgba(${textoRgb},${claro ? 0.16 : 0.12})`,
+    cartao, cartaoSolido,
+    realce: `rgba(${textoRgb},${claro ? 0.08 : 0.10})`,
+    realceFraco: claro ? 'rgba(255,255,255,0.62)' : 'rgba(244,247,240,0.06)',
+  }
+}
+
+export const TEMAS: Record<NomeTema, Tema> = {
+  floresta: montarTema('floresta', false, FUNDO, '14,19,11', FLORESTA, AREIA, '244,247,240', 'rgba(14,19,11,0.74)', '#10150d'),
+  bege: montarTema('bege', true, '#f1e9d8', '241,233,216', '#e5d7bb', '#2b2416', '43,36,22', 'rgba(255,251,242,0.80)', '#fbf6ea'),
+  offwhite: montarTema('offwhite', true, '#f7f6f1', '247,246,241', '#e9e7dd', '#1c2117', '28,33,23', 'rgba(255,255,255,0.84)', '#ffffff'),
+  lilas: montarTema('lilas', true, '#ece7f8', '236,231,248', '#dcd2f1', '#221b36', '34,27,54', 'rgba(255,255,255,0.74)', '#f8f6fd'),
+}
+const ORDEM_TEMAS: NomeTema[] = ['floresta', 'bege', 'offwhite', 'lilas']
+
+// Posição de cada tipo de post na rodada: posts do mesmo dia caem em fundos diferentes.
+export const TIPO_POST = { dica: 0, noticiaExterna: 1, trilha: 2, panorama: 3, fogo: 1, calor: 2 } as const
+
+function hashTexto(s: string): number {
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
+  return h
+}
+
+// Tema do post. `?tema=bege` força (prévia e testes). Sem ele, gira pelo dia e pelo
+// bloco de 6h (horário BRT) e desloca pelo tipo do post: no mesmo dia, dica, notícia,
+// trilha e panorama saem em fundos diferentes, e no dia seguinte tudo anda uma cor.
+// `chave` (ex.: id da trilha) separa vários posts do mesmo tipo na mesma rodada.
+export function escolherTema(params: URLSearchParams, tipo: number, chave = ''): Tema {
+  const pedido = params.get('tema') as NomeTema | null
+  if (pedido && pedido in TEMAS) return TEMAS[pedido]
+  const brt = new Date(Date.now() - 3 * 3600 * 1000)
+  const dia = Math.floor(brt.getTime() / 86400000)
+  const bloco = Math.floor(brt.getUTCHours() / 6)
+  const i = (dia + bloco + tipo + (chave ? hashTexto(chave) : 0)) % ORDEM_TEMAS.length
+  return TEMAS[ORDEM_TEMAS[i]]
+}
+
+// Cor de destaque no tema: nos fundos claros, o tom claro vira o tom forte da mesma cor.
+const ACENTOS: [string, string, string, string][] = [
+  // claro (hex, rgb) → forte (hex, rgb)
+  ['#4ade80', '74,222,128', '#15803d', '21,128,61'],
+  ['#86efac', '134,239,172', '#15803d', '21,128,61'],
+  ['#fbbf24', '251,191,36', '#b45309', '180,83,9'],
+  ['#f87171', '248,113,113', '#b91c1c', '185,28,28'],
+  ['#fca5a5', '252,165,165', '#be123c', '190,18,60'],
+  ['#fb923c', '251,146,60', '#c2410c', '194,65,12'],
+  ['#7dd3fc', '125,211,252', '#0369a1', '3,105,161'],
+  ['#bef264', '190,242,100', '#4d7c0f', '77,124,15'],
+  ['#c4b5fd', '196,181,253', '#6d28d9', '109,40,217'],
+  ['#c4c8be', '196,200,190', '#57534e', '87,83,78'],
+  ['#e7e5e4', '214,211,209', '#57534e', '87,83,78'],
+]
+export function acento(cor: string, rgb: string, tema: Tema): { cor: string; rgb: string } {
+  if (!tema.claro) return { cor, rgb }
+  const a = ACENTOS.find(x => x[0] === cor.toLowerCase() || x[1] === rgb)
+  return a ? { cor: a[2], rgb: a[3] } : { cor, rgb }
+}
+
 // ── Curvas de nível ──────────────────────────────────────────────────────────
 // public/textures/topo-mint.svg (1080×1080) com o traço trocado pela cor pedida.
 let _topoCache: string | null | undefined
@@ -129,11 +217,11 @@ export function dataBRT(iso: string | null | undefined, comHora = false): string
 // ── Componentes ──────────────────────────────────────────────────────────────
 
 // Marca: ponto de cor + "MTB FORECASTER"
-export function Marca({ cor = MINT, tamanho = 26 }: { cor?: string; tamanho?: number }) {
+export function Marca({ cor = MINT, tamanho = 26, tema = TEMAS.floresta }: { cor?: string; tamanho?: number; tema?: Tema }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
       <div style={{ display: 'flex', width: tamanho * 0.55, height: tamanho * 0.55, borderRadius: 999, background: cor }} />
-      <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: tamanho, letterSpacing: 4, color: AREIA }}>
+      <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: tamanho, letterSpacing: 4, color: tema.texto }}>
         MTB FORECASTER
       </div>
     </div>
@@ -153,19 +241,24 @@ export function Selo({ texto, cor = MINT, rgb = '134,239,172' }: { texto: string
   )
 }
 
-// Fundo escuro com brilho radial da cor de destaque e curvas de nível coloridas.
+// Fundo do tema com brilho radial da cor de destaque e curvas de nível coloridas.
+// Com `imagem` (foto do Reels), fica sempre escuro: o texto claro precisa do véu.
 export function FundoTopo({
-  largura, altura, cor, rgb, brilhoX = '100%', brilhoY = '0%', opacTopo = 1.6, imagem,
+  largura, altura, cor, rgb, brilhoX = '100%', brilhoY = '0%', opacTopo = 1.6, imagem, tema = TEMAS.floresta,
 }: {
   largura: number; altura: number; cor: string; rgb: string
-  brilhoX?: string; brilhoY?: string; opacTopo?: number; imagem?: string | null
+  brilhoX?: string; brilhoY?: string; opacTopo?: number; imagem?: string | null; tema?: Tema
 }) {
-  const topo = topoDataUri(cor, opacTopo)
+  const t = imagem ? TEMAS.floresta : tema
+  // Nos fundos claros as curvas e o brilho ficam mais leves: decoração, não competição com o texto
+  const topo = topoDataUri(cor, t.claro ? opacTopo * 0.5 : opacTopo)
+  const brilho = t.claro ? [0.18, 0.06] : [0.30, 0.10]
+  const veu = t.claro ? [0.6, 0.85] : [0.55, 0.8]
   // A textura é quadrada: em formato vertical, uma cópia só, ampliada até cobrir
   // a altura e centralizada (empilhar cópias deixava emenda visível).
   const lado = Math.max(largura, altura)
   return (
-    <div style={{ position: 'absolute', top: 0, left: 0, width: largura, height: altura, display: 'flex', background: FUNDO }}>
+    <div style={{ position: 'absolute', top: 0, left: 0, width: largura, height: altura, display: 'flex', background: t.fundo }}>
       {imagem ? (
         <img alt="" src={imagem} width={largura} height={altura} style={{ position: 'absolute', top: 0, left: 0, objectFit: 'cover' }} />
       ) : null}
@@ -173,7 +266,7 @@ export function FundoTopo({
         position: 'absolute', top: 0, left: 0, width: largura, height: altura, display: 'flex',
         background: imagem
           ? 'linear-gradient(180deg, rgba(9,12,7,0.62) 0%, rgba(9,12,7,0.38) 30%, rgba(9,12,7,0.72) 62%, rgba(9,12,7,0.94) 100%)'
-          : `radial-gradient(circle at ${brilhoX} ${brilhoY}, rgba(${rgb},0.30) 0%, rgba(${rgb},0.10) 34%, rgba(14,19,11,0) 62%), linear-gradient(165deg, ${FLORESTA} 0%, ${FUNDO} 58%)`,
+          : `radial-gradient(circle at ${brilhoX} ${brilhoY}, rgba(${rgb},${brilho[0]}) 0%, rgba(${rgb},${brilho[1]}) 34%, rgba(${t.fundoRgb},0) 62%), linear-gradient(165deg, ${t.fundo2} 0%, ${t.fundo} 58%)`,
       }} />
       {topo ? (
         <img alt="" src={topo} width={lado} height={lado}
@@ -182,17 +275,17 @@ export function FundoTopo({
       {/* Véu na base: as curvas somem onde fica o texto denso */}
       <div style={{
         position: 'absolute', top: 0, left: 0, width: largura, height: altura, display: 'flex',
-        background: 'linear-gradient(180deg, rgba(14,19,11,0) 0%, rgba(14,19,11,0) 45%, rgba(14,19,11,0.55) 80%, rgba(14,19,11,0.8) 100%)',
+        background: `linear-gradient(180deg, rgba(${t.fundoRgb},0) 0%, rgba(${t.fundoRgb},0) 45%, rgba(${t.fundoRgb},${veu[0]}) 80%, rgba(${t.fundoRgb},${veu[1]}) 100%)`,
       }} />
     </div>
   )
 }
 
 // Rodapé com o site e uma chamada
-export function Rodape({ chamada, cor = MINT }: { chamada?: string; cor?: string }) {
+export function Rodape({ chamada, cor = MINT, tema = TEMAS.floresta }: { chamada?: string; cor?: string; tema?: Tema }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: `1.5px solid ${LINHA}`, paddingTop: 26 }}>
-      <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 26, color: AREIA_70 }}>mtbforecaster.com.br</div>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: `1.5px solid ${tema.linha}`, paddingTop: 26 }}>
+      <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 26, color: tema.texto70 }}>mtbforecaster.com.br</div>
       {chamada ? (
         <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 24, color: cor, letterSpacing: 1 }}>{chamada}</div>
       ) : null}

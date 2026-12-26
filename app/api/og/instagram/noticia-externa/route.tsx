@@ -1,8 +1,7 @@
 import { ImageResponse } from 'next/og'
 import { type NextRequest } from 'next/server'
 import {
-  carregarFontes, F_TITULO, F_TEXTO, AREIA, AREIA_70, AREIA_45, LINHA,
-  FundoTopo, Marca, Selo, Rodape, cortar, tamanhoPorComprimento, dataBRT,
+  carregarFontes, F_TITULO, F_TEXTO, FundoTopo, Marca, Selo, Rodape, cortar, tamanhoPorComprimento, dataBRT, escolherTema, acento, TIPO_POST, TEMAS,
 } from '../_comum/og'
 
 export const dynamic = 'force-dynamic'
@@ -101,23 +100,24 @@ export async function GET(req: NextRequest) {
     const limiteTexto = bullets.length >= 4 ? 125 : 150
 
     // Âmbar = aviso de tempo severo (mesma cor de "com alerta" no app)
-    const COR = '#fbbf24'
-    const RGB = '251,191,36'
+    // Com foto de fundo (Reels) o tema é sempre o escuro: o texto claro depende do véu
+    const t = bgDataUri ? TEMAS.floresta : escolherTema(searchParams, TIPO_POST.noticiaExterna)
+    const { cor: COR, rgb: RGB } = acento('#fbbf24', '251,191,36', t)
 
     return new ImageResponse(
       (
         <div style={{ width: 1080, height: 1920, display: 'flex', position: 'relative', fontFamily: F_TEXTO }}>
-          <FundoTopo largura={1080} altura={1920} cor={COR} rgb={RGB} brilhoX="12%" brilhoY="6%" opacTopo={0.7} imagem={bgDataUri} />
+          <FundoTopo tema={t} largura={1080} altura={1920} cor={COR} rgb={RGB} brilhoX="12%" brilhoY="6%" opacTopo={0.7} imagem={bgDataUri} />
 
           <div style={{
             position: 'absolute', top: 0, left: 0, width: 1080, height: 1920, display: 'flex', flexDirection: 'column',
             padding: '200px 84px 230px 84px',
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Marca cor={COR} />
+              <Marca tema={t} cor={COR} />
               <div style={{
-                display: 'flex', fontWeight: 800, fontSize: 26, color: AREIA_70,
-                padding: '8px 18px', borderRadius: 999, border: `1.5px solid ${LINHA}`,
+                display: 'flex', fontWeight: 800, fontSize: 26, color: t.texto70,
+                padding: '8px 18px', borderRadius: 999, border: `1.5px solid ${t.linha}`,
               }}>
                 {dataBRT(noticia.created_at)}
               </div>
@@ -128,7 +128,7 @@ export async function GET(req: NextRequest) {
             </div>
 
             <div style={{
-              display: 'flex', fontWeight: 800, fontSize: tamManchete, lineHeight: 1.14, color: AREIA,
+              display: 'flex', fontWeight: 800, fontSize: tamManchete, lineHeight: 1.14, color: t.texto,
               marginTop: 26, letterSpacing: -1,
             }}>
               {manchete}
@@ -140,7 +140,7 @@ export async function GET(req: NextRequest) {
               {bullets.map((b, i) => (
                 <div key={i} style={{
                   display: 'flex', gap: 24, padding: '26px 28px', borderRadius: 28,
-                  backgroundColor: 'rgba(14,19,11,0.78)', border: `1.5px solid ${LINHA}`,
+                  backgroundColor: t.claro ? t.cartao : 'rgba(14,19,11,0.78)', border: `1.5px solid ${t.linha}`,
                 }}>
                   <div style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'center', width: 62, height: 62, flexShrink: 0,
@@ -150,10 +150,10 @@ export async function GET(req: NextRequest) {
                     {i + 1}
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', flex: 1, gap: 8 }}>
-                    <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: 40, lineHeight: 1, color: AREIA, textTransform: 'uppercase' }}>
+                    <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: 40, lineHeight: 1, color: t.texto, textTransform: 'uppercase' }}>
                       {cortar(b.regiao, 30)}
                     </div>
-                    <div style={{ display: 'flex', fontSize: 28, fontWeight: 500, lineHeight: 1.35, color: AREIA_70 }}>
+                    <div style={{ display: 'flex', fontSize: 28, fontWeight: 500, lineHeight: 1.35, color: t.texto70 }}>
                       {cortar(b.texto, limiteTexto)}
                     </div>
                   </div>
@@ -163,11 +163,11 @@ export async function GET(req: NextRequest) {
 
             {fontes.length ? (
               <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 24, marginBottom: 28 }}>
-                <div style={{ display: 'flex', fontWeight: 800, fontSize: 18, letterSpacing: 2, color: AREIA_45, marginRight: 4 }}>FONTES</div>
+                <div style={{ display: 'flex', fontWeight: 800, fontSize: 18, letterSpacing: 2, color: t.texto45, marginRight: 4 }}>FONTES</div>
                 {fontes.map(h => (
                   <div key={h} style={{
-                    display: 'flex', fontSize: 20, fontWeight: 500, color: AREIA_70, padding: '6px 16px',
-                    borderRadius: 999, border: `1.5px solid ${LINHA}`,
+                    display: 'flex', fontSize: 20, fontWeight: 500, color: t.texto70, padding: '6px 16px',
+                    borderRadius: 999, border: `1.5px solid ${t.linha}`,
                   }}>
                     {h}
                   </div>
@@ -175,7 +175,7 @@ export async function GET(req: NextRequest) {
               </div>
             ) : <div style={{ display: 'flex', height: 28 }} />}
 
-            <Rodape chamada="Sua trilha no app →" cor={COR} />
+            <Rodape tema={t} chamada="Sua trilha no app →" cor={COR} />
           </div>
         </div>
       ),
