@@ -9,6 +9,7 @@ import VeredictoHero from '@/components/condicao/VeredictoHero'
 import { IconRoute, IconArrowsUpDown, IconLayersSubtract, IconCalendarEvent } from '@tabler/icons-react'
 import TrailObservations from '@/components/TrailObservations'
 import CondicaoCard from '@/components/CondicaoCard'
+import DicaSetupBanner from '@/components/condicao/DicaSetupBanner'
 import { LogoMantenedor } from '@/components/LogoMantenedor'
 import TrilhaAcoes from './TrilhaAcoes'
 import FavoritosTrigger from './FavoritosTrigger'
@@ -313,7 +314,7 @@ export default async function TrilhaDetalhe({
         ) : (
           /* ── Card: Condição do Solo ──────────────────────────────────── */
           <div style={{ marginBottom: 12 }}>
-            <CondicaoCard condicao={c} lat={trilha.lat} lon={trilha.lon} exposicao={trilha.exposicao} bicicletaAtiva={bicicletaAtiva} />
+            <CondicaoCard condicao={c} lat={trilha.lat} lon={trilha.lon} exposicao={trilha.exposicao} />
           </div>
         )}
 
@@ -331,6 +332,9 @@ export default async function TrilhaDetalhe({
           lon={trilha.lon}
           trechos={segmentos.map(s => ({ id: s.id, name: s.name, polyline: s.polyline, lat: s.lat, lon: s.lon }))}
         />
+
+        {/* ── Dica de setup da bike para o solo de agora ──────────────── */}
+        {!previsaoRole && c && bicicletaAtiva && <DicaSetupBanner condicao={c} bicicleta={bicicletaAtiva} />}
 
         {/* ── Avaliações dos riders (o cartão é o próprio componente) ──── */}
         <TrailObservations

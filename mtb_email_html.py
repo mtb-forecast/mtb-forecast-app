@@ -54,6 +54,7 @@ _STATUS_LABEL = {
     "manutencao": "Bem conservada",
     "sem_manutencao": "Sem manutenção",
     "arvore_caida": "Árvore caída",
+    "incendio": "Incêndio florestal",
 }
 # Chuva prevista abaixo disso não vira alerta/chip (ruído de modelo) — igual ao card
 _CHUVA_MIN_MM = 1.0

@@ -235,6 +235,11 @@ def avaliar_incendio(lat: float, lon: float, grupos: list, agora: datetime) -> d
 
 # ── Calor (Open-Meteo) ────────────────────────────────────────────────────────
 
+def _arred(v):
+    """Arredonda como o texto e o gráfico mostram (meio para cima, não o round do Python)."""
+    return None if v is None else int(math.floor(v + 0.5))
+
+
 def _nivel_calor(sens, temp) -> str | None:
     if (sens is not None and sens >= CALOR_EXTREMO_SENS) or (temp is not None and temp >= CALOR_EXTREMO_MAX):
         return "extremo"
@@ -306,7 +311,9 @@ def avaliar_calor(hourly: dict, agora: datetime) -> dict | None:
         horas = dias[data]
         s_max = max((h["sens"] for h in horas if h["sens"] is not None), default=None)
         t_max = max((h["temp"] for h in horas if h["temp"] is not None), default=None)
-        nivel = _nivel_calor(s_max, t_max)
+        # Classifica pelo valor arredondado, o mesmo que o texto mostra: 36.6°C virava
+        # "máxima de 37°C" num alerta "forte", e máxima de 37°C já é extremo.
+        nivel = _nivel_calor(_arred(s_max), _arred(t_max))
         if not nivel:
             continue
         if melhor is None or NIVEL_ORDEM[nivel] > NIVEL_ORDEM[melhor["nivel"]]:
@@ -317,9 +324,9 @@ def avaliar_calor(hourly: dict, agora: datetime) -> dict | None:
     horas = melhor["horas"]
     nivel = melhor["nivel"]
     pico = max((h for h in horas if h["sens"] is not None), key=lambda h: h["sens"], default=horas[0])
-    s_max = round(melhor["s_max"]) if melhor["s_max"] is not None else None
-    t_max = round(melhor["t_max"]) if melhor["t_max"] is not None else None
-    quentes = [h["h"] for h in horas if h["sens"] is not None and h["sens"] >= CALOR_FORTE_SENS]
+    s_max = _arred(melhor["s_max"])
+    t_max = _arred(melhor["t_max"])
+    quentes = [h["h"] for h in horas if h["sens"] is not None and _arred(h["sens"]) >= CALOR_FORTE_SENS]
     curto, frase = _rotulos_dia(melhor["data"], hoje)
     uv_max = max((h["uv"] for h in horas if h["uv"] is not None), default=None)
 
@@ -357,7 +364,7 @@ def avaliar_calor(hourly: dict, agora: datetime) -> dict | None:
             "sens_max": s_max,
             "temp_max": t_max,
             "uv_max": round(uv_max) if uv_max is not None else None,
-            "horas": [{"h": h["h"], "sens": None if h["sens"] is None else round(h["sens"])} for h in horas],
+            "horas": [{"h": h["h"], "sens": _arred(h["sens"])} for h in horas],
             "fonte": "Open-Meteo",
         },
     }

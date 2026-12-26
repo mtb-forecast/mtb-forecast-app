@@ -1,12 +1,15 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { IconAlertTriangle, IconWind, IconDroplet, IconInfoCircle, IconUmbrella } from '@tabler/icons-react'
 import type { Condicao, PrevisaoBloco } from '@/lib/types'
 import { windColor, deveAlertarRajada, rajadaSeveridade } from '@/lib/display'
 import { aderSev, SEC } from './helpers'
 
 // Seção "Alertas" do CondicaoCard: aderência futura, rajada histórica e prevista,
-// vento histórico, chuva prevista, relato de rider e fatores de atenção.
+// vento histórico, chuva prevista, relato de rider e fatores de atenção. Calor e fogo
+// (alertas_trilha) entram na mesma lista: os graves (fogo perto, calor extremo) em
+// `antes`, os outros em `depois`.
 
 export function calcularAlertas(condicao: Condicao, exposicao: string | undefined, isAlertaVeredicto: boolean) {
   const hasAlerta = !!(condicao.aderencia_futura_status && condicao.aderencia_futura_label &&
@@ -50,11 +53,13 @@ export function calcularAlertas(condicao: Condicao, exposicao: string | undefine
   }
 }
 
-export default function AlertasSection({ condicao, exposicao, isAlertaVeredicto, alertas }: {
+export default function AlertasSection({ condicao, exposicao, isAlertaVeredicto, alertas, antes, depois }: {
   condicao: Condicao
   exposicao?: string
   isAlertaVeredicto: boolean
   alertas: ReturnType<typeof calcularAlertas>
+  antes?: ReactNode
+  depois?: ReactNode
 }) {
   const {
     hasAlerta, sevRajada, temRajada, alertaRajadaHist,
@@ -65,6 +70,7 @@ export default function AlertasSection({ condicao, exposicao, isAlertaVeredicto,
     <div>
       <div style={{ ...SEC, marginBottom: 10 }}>Alertas</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {antes}
 
         {/* Aderência futura */}
         {hasAlerta && (
@@ -162,6 +168,7 @@ export default function AlertasSection({ condicao, exposicao, isAlertaVeredicto,
           </div>
         )}
 
+        {depois}
       </div>
     </div>
   )

@@ -10,6 +10,9 @@ export const STATUS_TRILHA_OPTIONS = [
   { value: 'manutencao',      label: 'Bem Conservada',  bg: '#dcfce7', color: '#166534' },
   { value: 'sem_manutencao',  label: 'Sem Manutenção',  bg: '#ffedd5', color: '#9a3412' },
   { value: 'arvore_caida',    label: 'Árvore Caída',    bg: '#e0e7ff', color: '#3730a3' },
+  // Relato de fogo na trilha (26/12/2026). O aviso automático de focos de satélite é
+  // outra coisa (alertas_trilha, scripts/alertas_risco.py); este é o que o rider viu.
+  { value: 'incendio',        label: 'Incêndio Florestal', bg: '#fee4d6', color: '#b42318' },
 ] as const
 
 export type StatusTrilhaValue = typeof STATUS_TRILHA_OPTIONS[number]['value']
@@ -19,6 +22,8 @@ export const STATUS_TRILHA_MAX_SELECAO = 2
 // Relatos de status expiram após esse prazo — evita etiqueta desatualizada
 // presa no card quando ninguém mais reporta (não existe opção "normalizada").
 const STATUS_TRILHA_JANELA_DIAS = 7
+// O CHECK da coluna lista os slugs aceitos (migration 20261226180000_status_trilha_incendio.sql):
+// opção nova aqui exige migration lá.
 
 export function statusTrilhaLabel(value: string) {
   return STATUS_TRILHA_OPTIONS.find(o => o.value === value) ?? null

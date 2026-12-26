@@ -1,11 +1,10 @@
 'use client'
 
-import { memo, useMemo, useState } from 'react'
+import { memo, useMemo } from 'react'
 import dynamic from 'next/dynamic'
-import { IconInfoCircle, IconSun, IconCloudRain } from '@tabler/icons-react'
-import type { Condicao, Bicicleta } from '@/lib/types'
+import { IconSun, IconCloudRain } from '@tabler/icons-react'
+import type { Condicao } from '@/lib/types'
 import { selecionarVeredicto, veredictoComAlerta } from '@/lib/veredicto'
-import { setupDica } from '@/lib/setupDicas'
 import {
   recalcularSolo, barZone, zoneColor, verdictBorderColor,
   fmtH, fmtHAposChuva, SEC, DIV, CARD,
@@ -17,28 +16,28 @@ import { useAlertasRisco } from './useAlertasRisco'
 import Previsao24h from './condicao/Previsao24h'
 import ProximosDias from './condicao/ProximosDias'
 
-// Partes que não aparecem no primeiro paint: o céu animado só entra depois do
-// fetch do Open-Meteo, e o modal de dica só quando o rider toca no botão.
+// O céu animado não aparece no primeiro paint: só entra depois do fetch do Open-Meteo.
 const SolarArc = dynamic(() => import('./condicao/SolarArc'), { ssr: false })
-const SetupDicaModal = dynamic(() => import('@/components/SetupDicaModal'), { ssr: false })
 
 type Props = {
   condicao: Condicao
   lat?: number
   lon?: number
   exposicao?: string
-  bicicletaAtiva?: Bicicleta | null
 }
 
 // Condição da página /trilhas/[id], em cartões separados: Condição agora (análise,
-// régua de solo, alertas) → Próximas 24h → Próximos 3 dias → Luz do dia. As seções
-// pesadas vivem em components/condicao/ — aqui fica só a composição.
-function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) {
-  const [showDicaModal, setShowDicaModal] = useState(false)
+// régua de solo, alertas, inclusive calor e fogo) → Luz do dia → Próximas 24h →
+// Próximos 3 dias. A dica de setup fica na página, acima das avaliações
+// (condicao/DicaSetupBanner). As seções pesadas vivem em components/condicao/.
+function CondicaoCard({ condicao, lat, lon, exposicao }: Props) {
   const { solar, liveWeather, rainSincePipeline } = useClimaAoVivo(lat, lon, condicao.gerado_em)
   // Calor e fogo (alertas_trilha): o mesmo texto do chip do card
   const idsRisco = useMemo(() => [condicao.trilha_id], [condicao.trilha_id])
   const alertasRisco = useAlertasRisco(idsRisco)[condicao.trilha_id] ?? []
+  // Fogo perto e calor extremo abrem a lista de alertas; focos na região e calor forte fecham
+  const riscoGrave = alertasRisco.filter(a => a.nivel === 'perto' || a.nivel === 'extremo')
+  const riscoLeve  = alertasRisco.filter(a => a.nivel !== 'perto' && a.nivel !== 'extremo')
 
   // Mostra sempre o pior dos dois veredictos (mesma regra usada nos cards de lista,
   // ver lib/veredicto.ts) — evita divergência entre card resumido e detalhado.
@@ -140,7 +139,7 @@ function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) 
 
       <div style={{ padding: '14px 18px 18px', display: 'flex', flexDirection: 'column', gap: 16 }}>
 
-        {/* ── Solo: análise, dica de setup e régua ─────────────────── */}
+        {/* ── Solo: análise e régua ────────────────────────────────── */}
         <div>
           {condicao.texto_dinamico && (
             <div style={{ background: '#F8F9F5', borderLeft: `3px solid ${borderColor}`, borderRadius: 10, padding: '12px 14px', fontSize: 14, lineHeight: 1.55, color: '#1A1D18', marginBottom: 14 }}>
@@ -150,25 +149,6 @@ function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) 
               {condicao.texto_dinamico}
             </div>
           )}
-
-          {bicicletaAtiva && aderenciaStr && (() => {
-            const dica = setupDica(bicicletaAtiva, condicao)
-            return (
-              <button
-                type="button"
-                onClick={() => setShowDicaModal(true)}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 8,
-                  background: '#FEF9E7', border: '1px solid #FDE68A', borderRadius: 8,
-                  padding: '8px 12px', marginBottom: 14, cursor: 'pointer', width: '100%', textAlign: 'left',
-                }}
-              >
-                <IconInfoCircle size={15} style={{ color: '#D97706', flexShrink: 0 }} />
-                <span style={{ fontSize: 12.5, fontWeight: 600, color: '#92400E', flex: 1 }}>{dica.titulo}</span>
-                <span style={{ fontSize: 11, color: '#B45309', fontWeight: 500, flexShrink: 0 }}>ver dica</span>
-              </button>
-            )
-          })()}
 
           {/* Barra Grip Perfeito */}
           <div>
@@ -183,28 +163,18 @@ function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) 
             </div>
           </div>
         </div>
-        {alertas.hasAlertas && (
+        {(alertas.hasAlertas || alertasRisco.length > 0) && (
           <>
             <div style={DIV} />
-            <AlertasSection condicao={condicao} exposicao={exposicao} isAlertaVeredicto={isAlertaVeredicto} alertas={alertas} />
-          </>
-        )}
-        {alertasRisco.length > 0 && (
-          <>
-            <div style={DIV} />
-            <AlertasRisco alertas={alertasRisco} />
+            <AlertasSection
+              condicao={condicao} exposicao={exposicao} isAlertaVeredicto={isAlertaVeredicto} alertas={alertas}
+              antes={<AlertasRisco alertas={riscoGrave} />}
+              depois={<AlertasRisco alertas={riscoLeve} />}
+            />
           </>
         )}
       </div>
     </section>
-
-    {/* ── Próximas 24h ───────────────────────────────────────────── */}
-    <section style={{ ...CARD, padding: '16px 18px 18px' }}>
-      <Previsao24h condicao={condicao} />
-    </section>
-
-    {/* ── Próximos 3 dias (+ modal hora a hora) ──────────────────── */}
-    <ProximosDias condicao={condicao} lat={lat} lon={lon} />
 
     {/* ── Luz do dia ─────────────────────────────────────────────── */}
     {/* Placeholder reserva o espaço do cartão enquanto o fetch não retorna (evita CLS) */}
@@ -225,13 +195,14 @@ function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) 
       </section>
     )}
 
-    {/* ── Modal de dica de setup ────────────────────────────────────── */}
-    {showDicaModal && bicicletaAtiva && aderenciaStr && (
-      <SetupDicaModal
-        dica={setupDica(bicicletaAtiva, condicao)}
-        onClose={() => setShowDicaModal(false)}
-      />
-    )}
+    {/* ── Próximas 24h ───────────────────────────────────────────── */}
+    <section style={{ ...CARD, padding: '16px 18px 18px' }}>
+      <Previsao24h condicao={condicao} />
+    </section>
+
+    {/* ── Próximos 3 dias (+ modal hora a hora) ──────────────────── */}
+    <ProximosDias condicao={condicao} lat={lat} lon={lon} />
+
     </div>
   )
 }
