@@ -8,6 +8,9 @@ import type { Condicao } from '@/lib/types'
 
 export const STATUS_SEM_FAVORITO = 'SEM FAVORITO'
 
+// Texto dos cards e do popup do /mapa em trilha sem monitoramento (26/12/2026, pedido do usuário)
+export const DICA_SEM_MONITORAMENTO = 'Previsão climática disponível. Favorite para obter mais detalhes.'
+
 export function semMonitoramento(c: Pick<Condicao, 'aderencia_status'> | null | undefined): boolean {
   return (c?.aderencia_status ?? '').trim() === STATUS_SEM_FAVORITO
 }
