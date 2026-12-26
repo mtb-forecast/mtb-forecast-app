@@ -163,17 +163,69 @@ class TestFetchOWM(unittest.TestCase):
         self.assertIsNone(data)
         self.assertEqual(calls, 1)
 
-    def test_5xx_repete_ate_3(self):
-        (data, n), calls, sleeps = self._rodar([_http_error(502)] * 3)
+    def test_5xx_nao_repete(self):
+        # 26/12/2026: no primeiro erro o grupo usa o Open-Meteo / WeatherAPI
+        (data, n), calls, sleeps = self._rodar([_http_error(502), _Resp(b'{"hourly": []}')])
         self.assertIsNone(data)
-        self.assertEqual((n, calls), (3, 3))
-        self.assertEqual(sleeps, [1, 2])
+        self.assertEqual((n, calls), (1, 1))
+        self.assertEqual(sleeps, [])
 
-    def test_timeout_repete_e_recupera(self):
-        (data, n), calls, _ = self._rodar(
-            [TimeoutError("timed out"), _Resp(b'{"hourly": []}')])
-        self.assertEqual(data, {"hourly": []})
-        self.assertEqual(n, 2)
+    def test_timeout_nao_repete(self):
+        (data, n), calls, _ = self._rodar([TimeoutError("timed out"), _Resp(b'{"hourly": []}')])
+        self.assertIsNone(data)
+        self.assertEqual((n, calls), (1, 1))
+
+
+# ── WeatherAPI, reserva do Open-Meteo ────────────────────────────────────────
+class TestWeatherAPIReserva(unittest.TestCase):
+    def setUp(self):
+        self.agora = datetime(2026, 12, 24, 16, 2, tzinfo=BRT)
+
+    def _corpo(self, dias=3):
+        inicio = self.agora.replace(hour=0, minute=0)
+        horas = []
+        for i in range(24 * dias):
+            dt = inicio + timedelta(hours=i)
+            horas.append({"time_epoch": int(dt.timestamp()), "time": "ignorado", "precip_mm": 1.0 if dt.hour == 18 else 0.0,
+                          "wind_kph": 18.0, "gust_kph": 36.0, "chance_of_rain": 70, "temp_c": 27.0})
+        return {"forecast": {"forecastday": [{"hour": horas}]}}
+
+    def test_formato_do_batch_do_om(self):
+        om = fo.weatherapi_para_om(self._corpo())
+        self.assertEqual(om["times"][16], "2026-12-24T16:00")
+        h = fo.om_para_hourly_owm(om, self.agora)
+        self.assertAlmostEqual(h[0]["wind_speed"], 5.0)      # 18 km/h → m/s
+        self.assertAlmostEqual(h[0]["pop"], 0.7)
+        fds = fo.compute_fds_om(om, self.agora)
+        self.assertEqual(fds["d1"]["rajada"], 36.0)            # km/h, igual ao OM
+        self.assertEqual(fds["d1"]["rain"], 1.0)
+        self.assertNotIn("d3", fds)                            # plano gratuito: 3 dias
+
+    def test_grupo_sem_om_usa_weatherapi(self):
+        grupos = {"g0": {"lat": -23.0, "lon": -46.0}, "g1": {"lat": -24.0, "lon": -46.0}}
+        om = {"g0": om_fake(self.agora)}
+        wa = {"g1": fo.weatherapi_para_om(self._corpo())}
+        _, fontes, _ = fo.escolher_fontes(grupos, {**om, **wa}, self.agora, False,
+                                          pausa=0, grupos_weatherapi=frozenset(wa))
+        self.assertEqual(fontes, {"g0": "om", "g1": "weatherapi"})
+
+    def test_fetch_so_pede_os_que_faltam_e_tolera_falha(self):
+        grupos = {"g0": {"lat": 1, "lon": 2}, "g1": {"lat": 3, "lon": 4}}
+        corpo = json.dumps(self._corpo()).encode()
+        with mock.patch.object(fo, "WEATHERAPI_KEY", "k"), \
+             mock.patch.object(fo.urllib.request, "urlopen",
+                               side_effect=[_Resp(corpo), TimeoutError("x")]) as u, \
+             mock.patch("sys.stdout", new_callable=io.StringIO):
+            res = fo.fetch_weatherapi_grupos(grupos, ["g0", "g1"])
+        self.assertEqual(list(res), ["g0"])
+        self.assertEqual(u.call_count, 2)
+
+    def test_sem_chave_nao_chama(self):
+        with mock.patch.object(fo, "WEATHERAPI_KEY", ""), \
+             mock.patch.object(fo.urllib.request, "urlopen") as u, \
+             mock.patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(fo.fetch_weatherapi_grupos({"g0": {"lat": 1, "lon": 2}}, ["g0"]), {})
+        u.assert_not_called()
 
 
 # ── Escolha de fonte por grupo ───────────────────────────────────────────────
