@@ -302,11 +302,18 @@ Tailwind deixa `<svg>` como block e quebra a linha),
 (+ modal hora a hora) e `SolarArc.tsx`. `SolarArc`, `DiaDetalheModal` e `SetupDicaModal`
 carregam via `next/dynamic` (não aparecem no primeiro paint).
 - Desde 24/12/2026 a condição é uma pilha de cartões (`CARD` em `helpers.ts`): Condição agora
-  (análise, régua, alertas) → Próximas 24h → Próximos 3 dias → Luz do dia. Ordem da página:
+  (análise, régua, alertas) → Luz do dia → Próximas 24h → Próximos 3 dias (ordem de 26/12/2026).
+  Calor e fogo entram na mesma lista "Alertas" (fogo perto e calor extremo no topo, focos na
+  região e calor forte no fim), não numa seção própria. Ordem da página:
   hero → condição → trechos → mapa (`components/MapaTrilhaSecao.tsx`: Leaflet via `next/dynamic`;
   trilha sem polyline/perfil vira cartão compacto "Sem traçado ainda" com mapa sob demanda) →
-  avaliações (`TrailObservations` é o próprio cartão; formulário recolhido atrás de "Avaliar a
+  dica de setup (`components/condicao/DicaSetupBanner.tsx`; sem bike cadastrada, convite
+  para cadastrar em `/perfil?aba=equipamento`) → avaliações (`TrailObservations` é o próprio cartão; formulário recolhido atrás de "Avaliar a
   trilha") → fontes. Estatística de mapa sem valor não aparece (nada de "Desnível —").
+- **Condição encontrada pelo rider** (avaliação, check-in e feed): rótulos em `lib/condicaoEncontrada.ts`,
+  iguais aos do card (`SOLO_CURTO`): Solo seco · Grip perfeito · Solo úmido · Escorregadio · Lama / barro
+  (26/12/2026; antes eram "Boa Aderência"/"Baixa Aderência", outra língua que a do card). Os slugs
+  (seco/grip/boa/baixa/lama) não mudam. A régua de solo usa os mesmos nomes.
 - `isAlertaVeredicto` usa `.toUpperCase().includes('ALERTA')` (não match exato)
 - O antigo `badgeSolo` era calculado mas nunca renderizado — removido na divisão. Se um
   badge de solo voltar, "Solo seco" só quando `aderencia_status === 'SECO'` ou acúmulo
@@ -708,6 +715,11 @@ o chip de chuva desde o report: não muda status, cor, ordem nem o modelo.
   pior dia (empate: o mais próximo). O texto sugere a janela com sensação < 30°C. O chip diz qual
   número é: "Calor forte · sensação 37°C" quando a sensação disparou, "Calor extremo · máxima 38°C"
   quando só a temperatura do ar disparou; "amanhã"/dia da semana no fim, "hoje" fica implícito.
+- **Relato do rider "Incêndio Florestal"** (`status_trilha = 'incendio'`, 26/12/2026) é outra coisa: é
+  o que o rider viu na avaliação, expira em 7 dias como os outros status e aparece como aviso no card
+  (antes de "sem manutenção"/"árvore caída") e no e-mail. Não deixa a trilha vermelha como "fechada".
+- **Classificação pelo número mostrado**: o nível sai dos valores arredondados (`_arred`), os mesmos
+  do texto. Antes, máxima de 36.6°C virava "máxima de 37°C" num alerta "forte".
 - **Feed**: evento quando o alerta é novo (1 por trilha e tipo a cada 20h) ou piora. **Calor forte
   não vai para o feed**: em 26/12 disparou em 13 de 22 trilhas e viraria post diário por favorita.
   `feed_eventos.veredicto` guarda o nível (`tituloEventoAlerta`).

@@ -143,6 +143,16 @@ class TestCalor(unittest.TestCase):
         self.assertEqual(a["nivel"], "extremo")
         self.assertEqual(a["chip"], "Calor extremo · máxima 38°C")
 
+    def test_nivel_segue_o_numero_mostrado(self):
+        # 36.6°C aparece como "máxima de 37°C", e máxima de 37°C é extremo, não forte
+        a = ar.avaliar_calor(_hourly([{15: (36.0, 36.6)}, {}, {}]), _agora_brt(26, 7))
+        self.assertEqual(a["nivel"], "extremo")
+        self.assertEqual(a["chip"], "Calor extremo · máxima 37°C")
+        # 36.5 de sensação aparece como 37 e já é forte
+        a = ar.avaliar_calor(_hourly([{13: (36.5, 31.0)}, {}, {}]), _agora_brt(26, 7))
+        self.assertEqual(a["nivel"], "forte")
+        self.assertEqual(a["chip"], "Calor forte · sensação 37°C")
+
     def test_pior_dia_vence_e_empate_fica_com_o_primeiro(self):
         a = ar.avaliar_calor(_hourly([{13: (38.0, 30.0)}, {}, {13: (42.0, 30.0)}]), _agora_brt(26, 7))
         self.assertEqual(a["nivel"], "extremo")

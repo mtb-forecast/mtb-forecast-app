@@ -99,7 +99,8 @@ export function resumirTrilha(
 
   const fechada = label === 'Trilha fechada'
   const soloInfo = cond?.aderencia_status ? SOLO_CURTO[cond.aderencia_status] ?? null : null
-  const avisoStatus = st.find(s => s !== 'fechada' && s !== 'manutencao')
+  // Incêndio relatado vem antes dos outros avisos (sem manutenção, árvore caída)
+  const avisoStatus = st.includes('incendio') ? 'incendio' : st.find(s => s !== 'fechada' && s !== 'manutencao')
   const chuva = (cond?.previsao_24h ?? []).reduce((s, b) => s + (Number(b.rain_mm) || 0), 0)
 
   return {

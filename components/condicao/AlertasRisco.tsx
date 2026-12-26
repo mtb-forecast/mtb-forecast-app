@@ -2,11 +2,11 @@
 
 import { IconFlame, IconTemperature } from '@tabler/icons-react'
 import { ESTILO_ALERTA, type AlertaRisco } from '@/lib/alertasRisco'
-import { SEC } from './helpers'
 
-// Alertas de calor e de fogo no cartão "Condição agora" da página da trilha
-// (lib/alertasRisco.ts). Mesmo texto do chip do card, com os detalhes: mapa de distância
-// dos focos e sensação térmica por hora no dia do calor.
+// Alertas de calor e de fogo na lista "Alertas" do cartão "Condição agora" da página da
+// trilha (lib/alertasRisco.ts). Mesmo texto do chip do card, com os detalhes: mapa de
+// distância dos focos e sensação térmica por hora no dia do calor. Sem título próprio:
+// os itens entram na AlertasSection, no mesmo molde (borda à esquerda) dos outros alertas.
 
 const RAIO_PX = 58
 const RAIO_KM = 15
@@ -46,10 +46,11 @@ function HorasCalor({ alerta }: { alerta: AlertaRisco }) {
     <div style={{ display: 'flex', gap: 4, alignItems: 'flex-end', height: 86 }} aria-label="Sensação térmica por hora">
       {horas.map(h => {
         const s = h.sens as number
-        const cor = s >= 40 ? '#C2410C' : s >= 35 ? '#EA580C' : s >= 30 ? '#FB923C' : '#FDBA74'
+        // Mesmos limiares do script: extremo ≥ 40°C, forte ≥ 37°C de sensação
+        const cor = s >= 40 ? '#C2410C' : s >= 37 ? '#EA580C' : s >= 30 ? '#FB923C' : '#FDBA74'
         return (
           <div key={h.h} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
-            <span className="font-mono" style={{ fontSize: 10, color: '#7C2D12', fontWeight: s >= 35 ? 700 : 400 }}>{s}°</span>
+            <span className="font-mono" style={{ fontSize: 10, color: '#7C2D12', fontWeight: s >= 37 ? 700 : 400 }}>{s}°</span>
             <div style={{ width: '100%', height: Math.max(8, ((s - min) / (max - min)) * 52), background: cor, borderRadius: 3 }} />
             <span className="font-mono" style={{ fontSize: 10, color: '#9AA093' }}>{h.h}h</span>
           </div>
@@ -62,9 +63,7 @@ function HorasCalor({ alerta }: { alerta: AlertaRisco }) {
 export default function AlertasRisco({ alertas }: { alertas: AlertaRisco[] }) {
   if (!alertas.length) return null
   return (
-    <div>
-      <div style={{ ...SEC, marginBottom: 10 }}>Calor e fogo</div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <>
         {alertas.map(a => {
           const e = ESTILO_ALERTA[a.nivel]
           const Icone = a.tipo === 'incendio' ? IconFlame : IconTemperature
@@ -74,15 +73,15 @@ export default function AlertasRisco({ alertas }: { alertas: AlertaRisco[] }) {
             if (a.dados.dias_sem_chuva) extras.push(`${a.dados.dias_sem_chuva} dias sem chuva`)
           }
           return (
-            <div key={a.tipo} style={{ background: e.fundo, border: `1px solid ${e.borda}`, borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div key={a.tipo} style={{ background: e.fundo, borderLeft: `3px solid ${e.borda}`, borderRadius: 8, padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
                 {a.tipo === 'incendio' && (a.dados.focos?.length ?? 0) > 0 && <MapaFocos alerta={a} />}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: e.titulo }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: e.titulo }}>
                     <Icone size={15} style={{ color: e.icone, flexShrink: 0 }} />
                     {a.titulo}
                   </span>
-                  <span style={{ fontSize: 12, lineHeight: 1.5, color: e.texto }}>{a.texto}</span>
+                  <span style={{ fontSize: 11.5, lineHeight: 1.5, color: e.texto }}>{a.texto}</span>
                   {extras.length > 0 && <span style={{ fontSize: 12, color: e.texto }}>{extras.join(' · ')}.</span>}
                   {a.tipo === 'incendio' && (
                     <span style={{ fontSize: 11, color: '#9AA093' }}>Foco de satélite pode ser queimada controlada. Fonte: INPE.</span>
@@ -93,7 +92,6 @@ export default function AlertasRisco({ alertas }: { alertas: AlertaRisco[] }) {
             </div>
           )
         })}
-      </div>
-    </div>
+    </>
   )
 }
