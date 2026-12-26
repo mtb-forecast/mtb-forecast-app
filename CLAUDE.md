@@ -551,6 +551,15 @@ manualmente no app do Instagram.
   DM Sans no texto; **DM Mono saiu**, o usuário não gosta dela no rodapé), paleta, `FundoTopo`
   (brilho radial da cor de destaque + curvas de nível recoloridas), `Marca`, `Selo`, `Rodape`,
   `cortar`/`primeirasFrases`. Mudança visual vale para os 4 templates: editar aqui.
+- **Fundos alternados (26/12/2026)**: verde-floresta (escuro), bege, off-white e lilás claro
+  (`TEMAS`, `escolherTema`). Pedido do usuário: os posts não podem parecer todos iguais. Só o fundo
+  muda: nos claros o texto fica escuro e as cores de destaque passam pelo `acento()`, que troca
+  o tom claro pelo tom forte da mesma cor (verde #15803d, âmbar #b45309, vermelho #b91c1c…).
+  A escolha gira pelo dia e pelo bloco de 6h (BRT), deslocada por tipo de post (`TIPO_POST`): no
+  mesmo dia, dica, notícia, trilha e panorama saem em fundos diferentes, e no dia seguinte tudo
+  anda uma cor. `?tema=bege|offwhite|lilas|floresta` força o tema (prévia). O Reels com foto de
+  fundo (`bgPrompt`) fica sempre no escuro, porque o texto claro depende do véu. Cor nova num
+  template: usar `t.texto`/`t.texto70`/`t.cartao`… do tema, nunca `AREIA` fixo.
 - **Story da trilha** não usa mais foto: o bucket `instagram-bg` tinha 1 das 35 fotos sorteadas e
   quase todo post saía preto. Cor = veredicto exibido (pior entre 12h e 48h, `selecionarVeredicto`;
   relato "fechada" dos últimos 7 dias vence). Números: última chuva, chuva prevista 24h (soma de

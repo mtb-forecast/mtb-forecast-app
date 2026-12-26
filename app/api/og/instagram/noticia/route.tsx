@@ -1,8 +1,7 @@
 import { ImageResponse } from 'next/og'
 import { type NextRequest } from 'next/server'
 import {
-  carregarFontes, F_TITULO, F_TEXTO, AREIA, AREIA_70, LINHA, MINT,
-  TOM_COR, TOM_RGB, FundoTopo, Marca, Selo, Rodape, cortar, tamanhoPorComprimento, dataBRT,
+  carregarFontes, F_TITULO, F_TEXTO, MINT, TOM_COR, TOM_RGB, FundoTopo, Marca, Selo, Rodape, cortar, tamanhoPorComprimento, dataBRT, escolherTema, acento, TIPO_POST, type Tema, type Tom,
 } from '../_comum/og'
 
 export const dynamic = 'force-dynamic'
@@ -50,14 +49,18 @@ const GRUPOS = [
   { chave: 'evitar' as const, rotulo: 'MELHOR ESPERAR', tom: 'vermelho' as const },
 ]
 
+function tomCor(tom: Tom, t: Tema) {
+  return acento(TOM_COR[tom], TOM_RGB[tom], t)
+}
+
 // Barra segmentada verde/âmbar/vermelho proporcional às contagens
-function Barra({ b, altura }: { b: Pick<Bullet, 'liberado' | 'alerta' | 'evitar'>; altura: number }) {
+function Barra({ b, altura, t }: { b: Pick<Bullet, 'liberado' | 'alerta' | 'evitar'>; altura: number; t: Tema }) {
   const total = (b.liberado ?? 0) + (b.alerta ?? 0) + (b.evitar ?? 0)
   if (total <= 0) return null
   return (
     <div style={{ display: 'flex', width: '100%', height: altura, borderRadius: 999, overflow: 'hidden', gap: 4 }}>
       {GRUPOS.filter(g => (b[g.chave] ?? 0) > 0).map(g => (
-        <div key={g.chave} style={{ display: 'flex', flexGrow: b[g.chave] ?? 0, flexBasis: 0, background: TOM_COR[g.tom] }} />
+        <div key={g.chave} style={{ display: 'flex', flexGrow: b[g.chave] ?? 0, flexBasis: 0, background: tomCor(g.tom, t).cor }} />
       ))}
     </div>
   )
@@ -80,32 +83,34 @@ export async function GET(req: NextRequest) {
     const manchete = cortar(noticia.frase_destaque, 170)
     const tamManchete = tamanhoPorComprimento(manchete, [[80, 70], [120, 60], [150, 54]], 50)
     const limiteTexto = bullets.length >= 4 ? 96 : 130
+    const t = escolherTema(new URL(req.url).searchParams, TIPO_POST.panorama)
+    const mint = acento(MINT, '134,239,172', t)
 
     return new ImageResponse(
       (
         <div style={{ width: L, height: A, display: 'flex', position: 'relative', fontFamily: F_TEXTO }}>
-          <FundoTopo largura={L} altura={A} cor={MINT} rgb="134,239,172" brilhoX="10%" brilhoY="6%" opacTopo={0.9} />
+          <FundoTopo tema={t} largura={L} altura={A} cor={mint.cor} rgb={mint.rgb} brilhoX="10%" brilhoY="6%" opacTopo={0.9} />
 
           <div style={{
             position: 'absolute', top: 0, left: 0, width: L, height: A, display: 'flex', flexDirection: 'column',
             padding: '200px 84px 230px 84px',
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Marca />
+              <Marca tema={t} cor={mint.cor} />
               <div style={{
-                display: 'flex', fontWeight: 800, fontSize: 26, color: AREIA_70,
-                padding: '8px 18px', borderRadius: 999, border: `1.5px solid ${LINHA}`,
+                display: 'flex', fontWeight: 800, fontSize: 26, color: t.texto70,
+                padding: '8px 18px', borderRadius: 999, border: `1.5px solid ${t.linha}`,
               }}>
                 {dataBRT(noticia.created_at)}
               </div>
             </div>
 
             <div style={{ display: 'flex', marginTop: 56 }}>
-              <Selo texto="PANORAMA DAS TRILHAS" />
+              <Selo texto="PANORAMA DAS TRILHAS" cor={mint.cor} rgb={mint.rgb} />
             </div>
 
             <div style={{
-              display: 'flex', fontWeight: 800, fontSize: tamManchete, lineHeight: 1.14, color: AREIA,
+              display: 'flex', fontWeight: 800, fontSize: tamManchete, lineHeight: 1.14, color: t.texto,
               marginTop: 26, letterSpacing: -1,
             }}>
               {manchete}
@@ -118,18 +123,18 @@ export async function GET(req: NextRequest) {
                   {GRUPOS.map(g => (
                     <div key={g.chave} style={{
                       display: 'flex', flexDirection: 'column', flex: 1, padding: '22px 24px', borderRadius: 26,
-                      background: `rgba(${TOM_RGB[g.tom]},0.12)`, border: `1.5px solid rgba(${TOM_RGB[g.tom]},0.35)`,
+                      background: `rgba(${tomCor(g.tom, t).rgb},0.12)`, border: `1.5px solid rgba(${tomCor(g.tom, t).rgb},0.35)`,
                     }}>
-                      <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: 92, lineHeight: 1, color: TOM_COR[g.tom] }}>
+                      <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: 92, lineHeight: 1, color: tomCor(g.tom, t).cor }}>
                         {totais[g.chave]}
                       </div>
-                      <div style={{ display: 'flex', fontWeight: 800, fontSize: 19, letterSpacing: 2, color: AREIA_70, marginTop: 8 }}>
+                      <div style={{ display: 'flex', fontWeight: 800, fontSize: 19, letterSpacing: 2, color: t.texto70, marginTop: 8 }}>
                         {g.rotulo}
                       </div>
                     </div>
                   ))}
                 </div>
-                <Barra b={totais} altura={14} />
+                <Barra b={totais} altura={14} t={t} />
               </div>
             ) : null}
 
@@ -142,25 +147,25 @@ export async function GET(req: NextRequest) {
                 return (
                   <div key={i} style={{
                     display: 'flex', flexDirection: 'column', gap: 12, padding: '24px 28px', borderRadius: 28,
-                    backgroundColor: 'rgba(14,19,11,0.74)', border: `1.5px solid ${LINHA}`,
+                    backgroundColor: t.cartao, border: `1.5px solid ${t.linha}`,
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: 44, lineHeight: 1, color: AREIA, textTransform: 'uppercase' }}>
+                      <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: 44, lineHeight: 1, color: t.texto, textTransform: 'uppercase' }}>
                         {cortar(b.regiao, 22)}
                       </div>
                       <div style={{ display: 'flex', gap: 18 }}>
                         {contagens.map(g => (
                           <div key={g.chave} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <div style={{ display: 'flex', width: 14, height: 14, borderRadius: 999, background: TOM_COR[g.tom] }} />
-                            <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: 36, lineHeight: 1, color: TOM_COR[g.tom] }}>
+                            <div style={{ display: 'flex', width: 14, height: 14, borderRadius: 999, background: tomCor(g.tom, t).cor }} />
+                            <div style={{ display: 'flex', fontFamily: F_TITULO, fontWeight: 800, fontSize: 36, lineHeight: 1, color: tomCor(g.tom, t).cor }}>
                               {b[g.chave]}
                             </div>
                           </div>
                         ))}
                       </div>
                     </div>
-                    <Barra b={b} altura={8} />
-                    <div style={{ display: 'flex', fontSize: 27, fontWeight: 500, lineHeight: 1.35, color: AREIA_70 }}>
+                    <Barra b={b} altura={8} t={t} />
+                    <div style={{ display: 'flex', fontSize: 27, fontWeight: 500, lineHeight: 1.35, color: t.texto70 }}>
                       {cortar(b.texto, limiteTexto)}
                     </div>
                   </div>
@@ -168,7 +173,7 @@ export async function GET(req: NextRequest) {
               })}
             </div>
 
-            <Rodape chamada="Sua trilha no app →" />
+            <Rodape tema={t} chamada="Sua trilha no app →" cor={mint.cor} />
           </div>
         </div>
       ),
