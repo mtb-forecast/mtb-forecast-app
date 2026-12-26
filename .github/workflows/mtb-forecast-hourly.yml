@@ -31,9 +31,9 @@ jobs:
 
       # Alertas de calor e de fogo (scripts/alertas_risco.py): roda também aqui porque fogo
       # muda rápido e o pipeline completo roda só 1 a 2 vezes por dia. Sem custo de cota do OWM.
-      # Desligar: variável do repositório ALERTAS_RISCO_ENABLED=false.
+      # Desligar: /admin/funcionalidades (alertas_risco).
       - name: Alertas de calor e incêndio
-        if: ${{ !cancelled() && vars.ALERTAS_RISCO_ENABLED != 'false' }}
+        if: ${{ !cancelled() }}
         env:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SUPABASE_URL: https://eydlkvrjopffyqpdstzh.supabase.co
@@ -42,9 +42,9 @@ jobs:
       # Stories de alerta no Instagram (scripts/post_instagram_alertas.py): fogo = 1 Story por
       # trilha; calor extremo = 1 Story por dia com a lista. Só alerta novo ou que piorou (mesmo
       # gatilho do feed), cada um uma vez (tabela alertas_instagram). Falha de post deixa o job
-      # vermelho (invariante 15). Desligar: variável do repositório ALERTAS_INSTAGRAM_ENABLED=false.
+      # vermelho (invariante 15). Desligar: /admin/funcionalidades (alertas_instagram).
       - name: Stories de alerta no Instagram
-        if: ${{ !cancelled() && vars.ALERTAS_RISCO_ENABLED != 'false' && vars.ALERTAS_INSTAGRAM_ENABLED != 'false' }}
+        if: ${{ !cancelled() }}
         env:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SUPABASE_URL: https://eydlkvrjopffyqpdstzh.supabase.co

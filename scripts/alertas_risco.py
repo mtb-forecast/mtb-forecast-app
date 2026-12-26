@@ -9,8 +9,8 @@ trilha e tipo) e cria eventos `alerta_calor` / `alerta_incendio` no `feed_evento
 O app, o e-mail e o Story do Instagram leem a mesma linha: o que aparece no card é o que
 aparece em todo lugar (campos `chip`, `titulo` e `texto`).
 
-Desligar: variável do repositório ALERTAS_RISCO_ENABLED=false (os dois workflows pulam o
-passo). Os alertas já gravados somem sozinhos quando passa o `valido_ate`.
+Desligar: /admin/funcionalidades (alertas_risco). Os alertas já gravados somem sozinhos
+quando passa o `valido_ate`.
 
 Fontes (sem chave):
 - Calor: Open-Meteo, sensação térmica e temperatura por hora de hoje, amanhã e depois,
@@ -33,6 +33,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import funcionalidades as ff  # noqa: E402 — interruptores em /admin/funcionalidades
 from datetime import datetime, timedelta, timezone
 
 BRT = timezone(timedelta(hours=-3))
@@ -468,8 +471,8 @@ def deve_criar_evento(novo: dict, anterior: dict | None, evento_recente: bool) -
 
 
 def main() -> int:
-    if os.environ.get("ALERTAS_RISCO_ENABLED", "true").strip().lower() == "false":
-        print("[Alertas] desligado (ALERTAS_RISCO_ENABLED=false)")
+    if not ff.ligado("alertas_risco", env="ALERTAS_RISCO_ENABLED"):
+        print("[Alertas] desligado")
         return 0
     if not SUPABASE_KEY:
         print("[Alertas] SUPABASE_SERVICE_KEY ausente")

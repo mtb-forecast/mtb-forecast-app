@@ -50,6 +50,8 @@ from datetime import datetime, timezone
 import requests
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import funcionalidades as ff  # noqa: E402 — interruptores em /admin/funcionalidades
 from mtb_api_logger import log_api, gravar_uso_api
 import instagram_comum as ig
 
@@ -439,9 +441,11 @@ def _main():
     print(f"Horário: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
     print("=" * 60)
 
-    if not ENABLED:
-        print("NOTICIA_CLIMA_ENABLED=0 — feature desligada, encerrando sem fazer nada.")
+    global POST_INSTAGRAM
+    if not (ENABLED and ff.ligado("noticia_clima")):
+        print("Notícia climática desligada — encerrando sem fazer nada.")
         return
+    POST_INSTAGRAM = POST_INSTAGRAM and ff.ligado("noticia_clima_instagram")
 
     if not SUPABASE_URL or not SUPABASE_KEY:
         raise SystemExit("SUPABASE_URL e SUPABASE_SERVICE_KEY são obrigatórios")

@@ -656,8 +656,8 @@ custo extra de Tavily/LLM) e cuida só da parte de vídeo + publicação como Re
 ### Regras
 - NUNCA usar faixa de áudio de música real (licenciada ou não) — só síntese via ffmpeg,
   pra manter zero risco de direito autoral sem depender de curadoria manual de licença.
-- Kill-switches próprios: `REELS_CLIMA_EXTREMO_ENABLED`, `REELS_CLIMA_EXTREMO_INSTAGRAM`
-  (mesmo padrão de [[project_noticia_clima_e_externa]] — nunca engolir falha de publicação
+- Kill-switches próprios: interruptores `reels_clima_extremo` e `reels_instagram` em
+  `/admin/funcionalidades` (mesmo padrão de [[project_noticia_clima_e_externa]] — nunca engolir falha de publicação
   em silêncio, ver invariante 15).
 - Isolado do pipeline principal e de `post_noticia_externa.py` — só leitura da tabela.
 
@@ -694,8 +694,8 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
 Aviso de calor extremo e de fogo perto das trilhas **monitoradas (com favorito)**. É só aviso, como
 o chip de chuva desde o report: não muda status, cor, ordem nem o modelo.
 - **Isolado**: passo próprio no fim do `mtb-forecast-workflow.yml` e do `mtb-forecast-hourly.yml`
-  (a cada 4h, porque fogo muda rápido). Não lê nem grava `condicoes`. Desligar: variável do
-  repositório `ALERTAS_RISCO_ENABLED=false`. Os alertas gravados somem sozinhos em 9h (`valido_ate`).
+  (a cada 4h, porque fogo muda rápido). Não lê nem grava `condicoes`. Desligar: interruptor
+  `alertas_risco` em `/admin/funcionalidades`. Os alertas gravados somem sozinhos em 9h (`valido_ate`).
   Só biblioteca padrão, porque o Hourly não instala dependências. `--dry-run` calcula sem gravar.
 - **Tabela `alertas_trilha`** (PK `trilha_id, tipo`; RLS de leitura pública; escrita só pela chave
   de serviço). `chip`, `titulo` e `texto` vêm prontos do script e são o mesmo texto em todo lugar:
@@ -731,11 +731,34 @@ o chip de chuva desde o report: não muda status, cor, ordem nem o modelo.
   extremo agora (`?tipo=calor&ids=`, até 5 linhas por causa da zona segura). Pode postar de madrugada
   (escolha do usuário). Cada evento é tratado uma vez (tabela `alertas_instagram`, RLS sem política:
   só a chave de serviço); alerta expirado é pulado com `motivo`. Post que falha não é marcado, tenta
-  de novo na próxima rodada, e o job fica vermelho. Desligar: `ALERTAS_INSTAGRAM_ENABLED=false`
-  (desligar `ALERTAS_RISCO_ENABLED` desliga os dois). Testes: `tests/test_post_instagram_alertas.py`.
+  de novo na próxima rodada, e o job fica vermelho. Desligar: interruptor
+  `alertas_instagram` (desligar `alertas_risco` desliga os dois). Testes: `tests/test_post_instagram_alertas.py`.
 - Falha de fonte (INPE ou Open-Meteo): grava o que deu, não apaga os alertas da fonte que falhou
   e termina com exit 1. O check diário de APIs tem a linha "INPE Queimadas (alertas de fogo)".
 - Testes: `tests/test_alertas_risco.py`.
+
+## Interruptores de funcionalidades (`/admin/funcionalidades`, 26/12/2026)
+
+Liga e desliga as funcionalidades isoladas sem commit nem deploy. Substituiu as variáveis do
+repositório (`ALERTAS_*_ENABLED`) e os `*_ENABLED` de ambiente, que nenhum workflow passava (na
+prática não dava para desligar notícia, Reels nem trilhas compostas).
+- **Tabela `funcionalidades`** (chave, nome, descrição, grupo, onde roda, ligado, quem mudou e quando).
+  RLS: só admin lê e altera pelo app; os scripts leem com a chave de serviço. Migration
+  `20261226220000_funcionalidades.sql` com as 12 linhas: alertas_risco, alertas_instagram,
+  instagram_story_condicao, instagram_dica, noticia_clima(_instagram), noticia_externa(_instagram),
+  reels_clima_extremo, reels_instagram, trilhas_compostas, texto_composta.
+- **Scripts** perguntam a `scripts/funcionalidades.py` (`ff.ligado("chave")`): uma consulta por
+  execução, só biblioteca padrão. **Falha de leitura ou linha ausente = ligado** (nunca desliga nada
+  por acidente). A variável de ambiente antiga ainda desliga, para teste local.
+- **Funcionalidade nova isolada**: inserir a linha na tabela (migration) e checar `ff.ligado` no
+  início do script. Não usar `vars.` no workflow.
+- Dependências na tela: `alertas_instagram` não roda sem `alertas_risco`, `texto_composta` sem
+  `trilhas_compostas`.
+- Testes: `tests/test_funcionalidades.py`.
+- `/admin` (26/12/2026) segue o padrão novo (`app/(app)/admin/_components/ui.tsx`: hero escuro com
+  números, `BotaoAdmin` no molde das abas do perfil). Os botões "Consumo de APIs" e "Corrigir
+  localidades" saíram com as rotas `/api/admin/api-usage`, `/api/admin/api-limits` e
+  `/api/admin/backfill-localidades`. A tabela `api_limits` continua, lida pelo check de APIs.
 
 ## Verificar APIs (`check-apis.yml` → `scripts/check_apis.py`, 24/12/2026)
 
