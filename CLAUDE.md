@@ -565,6 +565,11 @@ manualmente no app do Instagram.
   `headers: SEM_CACHE` (`no-store`). O padrão do `ImageResponse` é `immutable, max-age=1 ano`, e a CDN
   da Vercel guardava a URL até o próximo deploy (`X-Vercel-Cache: HIT`): a mesma trilha sorteada de
   novo saía com o status antigo, e a mesma dica repetia o fundo. Rota nova de imagem usa o mesmo.
+- **Mapa das trilhas por região (prévia, 26/12/2026)**: `/api/og/instagram/mapa?regiao=sp-leste`
+  (regiões em `REGIOES` na rota: nome, bbox, cidades de referência). Contorno dos estados vem da
+  malha do IBGE em `public/geo/ufs-br.json` (qualidade mínima, coordenadas com 3 casas). A cor de
+  cada ponto usa `resumirTrilha` (a mesma do pino do `/mapa`, com `previsao_blocos` para os alertas
+  de chuva): sem favorito = cinza, pump track = roxo. Ainda não há script que poste.
 - **Story da trilha** não usa mais foto: o bucket `instagram-bg` tinha 1 das 35 fotos sorteadas e
   quase todo post saía preto. Cor = veredicto exibido (pior entre 12h e 48h, `selecionarVeredicto`;
   relato "fechada" dos últimos 7 dias vence). Números: última chuva, chuva prevista 24h (soma de
