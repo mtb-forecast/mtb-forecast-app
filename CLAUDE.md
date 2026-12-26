@@ -573,7 +573,7 @@ manualmente no app do Instagram.
   pipeline). Regiões em `public/geo/regioes-mapa.json` (nome, bbox, cidades de referência), lidas pela rota e
   pelo script: mudar só ali. O script sorteia uma região entre as que têm trilha monitorada. Contorno dos
   estados pela malha do IBGE em `public/geo/ufs-br.json`. Cor de cada ponto via `resumirTrilha` (a mesma do
-  pino do `/mapa`, com `previsao_blocos`): sem favorito = cinza, pump track = roxo. **Só fundos claros**
+  pino do `/mapa`, com `previsao_blocos`): sem favorito = azul ("com previsão climática"), pump track = roxo. **Só fundos claros**
   (pedido do usuário, 26/12/2026): `escolherTema(..., soClaros=true)` gira entre os 6 claros. Interruptor
   `instagram_mapa` (ou `INSTAGRAM_MAPA_ENABLED=false`); `REGIAO=bh` força. Testes em
   `tests/test_post_instagram_mapa.py`. Fora das regiões hoje: Capitólio, Gov. Valadares e Simão Pereira (MG),
@@ -693,6 +693,8 @@ custo extra de Tavily/LLM) e cuida só da parte de vídeo + publicação como Re
   `status_code=FINISHED` antes de `media_publish`.
 - **Controle de duplicidade**: coluna `noticias_externas.reels_postado_em` — se já
   preenchida, o script sai sem reprocessar.
+  Só notícia das últimas 24h (`JANELA_NOTICIA_H`, por `created_at`, 26/12/2026): num dia em que a
+  notícia é barrada, o Reels não pega a do dia anterior.
 - **Agendamento**: `reels-clima-extremo.yml`, 07h20 BRT, 20min depois de
   `noticia-externa.yml` (07h BRT) pra garantir que a notícia do dia já foi gravada.
 
@@ -819,7 +821,8 @@ calculou; as outras, uma API gratuita. Ao ser favoritada, a trilha entra no pipe
   para "Aguardando dados". Vale para cards, pino, popup e legenda do `/mapa` (trilha sem favorito e não fechada)
   e para o hero da página. O convite para favoritar ("detalhes do solo, previsão e histórico detalhado") fica só
   dentro da página da trilha, não no card. Vitrine da landing e `/t/[id]` tratam `azul` como não monitorada.
-  O mapa do Instagram continua com essas trilhas em cinza.
+  O mapa do Instagram também: ponto azul menor (#5b9bd5, mais forte por causa dos fundos claros) e legenda
+  "X com previsão climática".
 - Desligar: interruptor `clima_sem_favorito` (migration `20261227100000_funcionalidade_clima_sem_favorito.sql`).
   `--dry-run` calcula sem gravar. Testes: `tests/test_clima_sem_favorito.py` e `tests/test_forecast_only.py`.
 
