@@ -44,6 +44,7 @@ Env vars opcionais:
 
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -416,9 +417,26 @@ def buscar_e_resumir() -> tuple[dict, list[dict]]:
     return noticia, fontes_citadas
 
 
+# Manchete que diz que não há nada ("Sem alerta de clima extremo relevante no Brasil hoje; ...").
+# Em 26/12/2026 o resumo devolveu essa manchete com 1 bullet de previsão do tempo comum
+# (Restinga Seca, RS) e 1 fonte, e o Story saiu como "notícia de que não há notícia".
+_MANCHETE_SEM_ALERTA = re.compile(
+    r"\b(sem|nenhum|nenhuma|n[ãa]o\s+h[áa]|aus[êe]ncia\s+de)\s+(\w+\s+){0,2}"
+    r"(alertas?|eventos?|registros?|ocorr[êe]ncias?|not[íi]cias?|avisos?)\b",
+    re.IGNORECASE,
+)
+
+
+def manchete_diz_sem_alerta(frase: str) -> bool:
+    return bool(_MANCHETE_SEM_ALERTA.search(frase or ""))
+
+
 def noticia_tem_conteudo(noticia: dict, fontes: list[dict]) -> bool:
-    """Só vale publicar com pelo menos 1 bullet de texto e 1 fonte citada."""
+    """Só vale publicar com pelo menos 1 bullet de texto, 1 fonte citada e manchete que não
+    diga que não há alerta."""
     bullets = [b for b in (noticia.get("bullets") or []) if (b.get("texto") or "").strip()]
+    if manchete_diz_sem_alerta(noticia.get("frase_destaque") or ""):
+        return False
     return bool(bullets) and bool(fontes)
 
 

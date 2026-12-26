@@ -588,7 +588,9 @@ manualmente no app do Instagram.
 - Zonas seguras do Stories: ~200px no topo e ~230px na base ficam sob a UI do Instagram.
 - O Satori quebra linha depois de "/" ("km/" + "h"): `cortar` troca por barra de fração (U+2044).
 - **Notícia externa vazia não sai** (`noticia_tem_conteudo`): sem bullet ou sem fonte, o script
-  termina sem gravar nem postar, e o Reels também ignora a linha. Testes em
+  termina sem gravar nem postar, e o Reels também ignora a linha. Manchete que diz que não há
+  alerta ("Sem alerta de clima extremo...", "Não há...", "Nenhum evento...") também não sai, mesmo
+  com bullet e fonte (26/12/2026: saiu um Story com 1 previsão comum de Restinga Seca, RS). Testes em
   `tests/test_noticia_vazia.py`.
 
 ### Token do Instagram (25/12/2026)
