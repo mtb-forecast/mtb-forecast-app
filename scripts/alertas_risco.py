@@ -237,6 +237,7 @@ def avaliar_incendio(lat: float, lon: float, grupos: list, agora: datetime) -> d
 
 
 # ── Calor (Open-Meteo) ────────────────────────────────────────────────────────
+OM_ESPERA_429 = 45  # segundos antes de repetir um 429 do Open-Meteo (até 2 vezes)
 
 def _arred(v):
     """Arredonda como o texto e o gráfico mostram (meio para cima, não o round do Python)."""
@@ -375,8 +376,12 @@ def avaliar_calor(hourly: dict, agora: datetime) -> dict | None:
 
 # ── Rede ──────────────────────────────────────────────────────────────────────
 
-def _http(url: str, metodo: str = "GET", corpo=None, headers=None, timeout: int = 40, tentativas: int = 3) -> bytes:
-    """Até 3 tentativas para timeout e 5xx; 4xx não é repetido."""
+def _http(url: str, metodo: str = "GET", corpo=None, headers=None, timeout: int = 40, tentativas: int = 3,
+          espera_429: float = 0) -> bytes:
+    """Até 3 tentativas para timeout e 5xx; 4xx não é repetido.
+    Com `espera_429`, o 429 também é repetido depois dessa espera (segundos). Serve ao
+    Open-Meteo, cujo limite gratuito é por IP: os runners do GitHub dividem IP com outros
+    usuários e às vezes recebem 429 sem consumo nosso (26/12/2026, rodada das 12h)."""
     dados = json.dumps(corpo).encode() if corpo is not None else None
     ultimo = None
     for i in range(tentativas):
@@ -385,6 +390,11 @@ def _http(url: str, metodo: str = "GET", corpo=None, headers=None, timeout: int 
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
+            if e.code == 429 and espera_429 and i < tentativas - 1:
+                print(f"[Alertas] 429 em {urllib.parse.urlsplit(url).netloc}: nova tentativa em {espera_429:.0f}s")
+                time.sleep(espera_429)
+                ultimo = e
+                continue
             if e.code < 500:
                 raise
             ultimo = e
@@ -448,7 +458,8 @@ def buscar_calor(pontos: list) -> dict:
     """pontos = [(lat, lon)] arredondados → {(lat, lon): hourly}."""
     res = {}
     for lote in _em_lotes(pontos, OM_LOTE):
-        corpo = json.loads(_http(url_open_meteo([p[0] for p in lote], [p[1] for p in lote])))
+        corpo = json.loads(_http(url_open_meteo([p[0] for p in lote], [p[1] for p in lote]),
+                                 espera_429=OM_ESPERA_429))
         itens = corpo if isinstance(corpo, list) else [corpo]  # 1 coordenada → objeto
         for p, item in zip(lote, itens):
             res[p] = item.get("hourly") or {}
