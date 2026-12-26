@@ -422,7 +422,7 @@ export default function FeedEventCard({ item, viewerId }: { item: FeedItem; view
         )}
 
         <p style={{ fontSize: 11, color: '#9AA093', margin: '6px 0 0' }}>
-          {item.tipo === 'alerta_incendio' ? 'Focos de satélite · INPE Queimadas' : 'Previsão Open-Meteo'}
+          {item.tipo === 'alerta_incendio' ? 'Focos de satélite (INPE / NASA FIRMS)' : 'Previsão Open-Meteo'}
         </p>
 
         <CardFooter createdAt={item.created_at} trilhaId={item.trilha_id} />

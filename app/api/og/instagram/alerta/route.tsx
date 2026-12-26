@@ -23,7 +23,7 @@ type Foco = { km: number; rumo: number; horas: number }
 type Alerta = {
   trilha_id: string; tipo: 'calor' | 'incendio'; nivel: 'forte' | 'extremo' | 'regiao' | 'perto'
   titulo: string; chip: string; texto: string; atualizado_em: string
-  dados: { focos?: Foco[]; risco?: string | null; dias_sem_chuva?: number | null
+  dados: { fonte?: string; focos?: Foco[]; risco?: string | null; dias_sem_chuva?: number | null
            sens_max?: number | null; temp_max?: number | null; dia?: string; data?: string }
 }
 
@@ -120,7 +120,7 @@ async function storyFogo(trilhaId: string, params: URLSearchParams) {
             </div>
             {extras ? <div style={{ display: 'flex', fontSize: 26, fontWeight: 800, color: t.texto70, marginTop: 18 }}>{extras}</div> : null}
             <div style={{ display: 'flex', fontSize: 22, fontWeight: 500, color: t.texto45, marginTop: 18 }}>
-              Foco de satélite pode ser queimada controlada. Fonte: INPE.
+              {`Foco de satélite pode ser queimada controlada. Fonte: ${a.dados.fonte === 'NASA FIRMS' ? 'NASA FIRMS' : 'INPE'}.`}
             </div>
           </div>
 

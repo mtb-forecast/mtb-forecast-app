@@ -18,7 +18,9 @@ Fontes:
   Open-Meteo falhar (429 por IP no runner), WeatherAPI (`WEATHERAPI_KEY`), 1 chamada por ponto.
 - Fogo: focos de satélite do INPE Queimadas (CSV diário do Brasil, atualizado ao longo do
   dia com ~1h30 de atraso). A API do Sisfogo/Ibama (gov.br) NÃO serve: só publica
-  ocorrências finalizadas, dias depois do fogo apagado.
+  ocorrências finalizadas, dias depois do fogo apagado. No primeiro erro do INPE, os focos
+  vêm do NASA FIRMS (`FIRMS_MAP_KEY`, satélites VIIRS, sem risco de fogo nem dias sem chuva);
+  `dados.fonte` diz qual veio.
 
 Só biblioteca padrão (o Hourly não instala dependências). Testes:
 tests/test_alertas_risco.py (sem rede e sem banco).
@@ -67,6 +69,13 @@ FEED_DEDUPE_H = 20                  # 1 evento por trilha e tipo a cada 20h (com
 
 OM_LOTE = 100
 INPE_URL = "https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/diario/Brasil/focos_diario_br_{data}.csv"
+
+# Reserva do INPE: NASA FIRMS (focos ativos VIIRS, quase tempo real), no primeiro erro do INPE.
+# Chave gratuita (MAP_KEY) em https://firms.modaps.eosdis.nasa.gov/api/map_key/ → FIRMS_MAP_KEY.
+FIRMS_MAP_KEY = os.environ.get("FIRMS_MAP_KEY", "")
+FIRMS_URL = "https://firms.modaps.eosdis.nasa.gov/api/area/csv/{chave}/{fonte}/{area}/{dias}"
+FIRMS_FONTES = ("VIIRS_SNPP_NRT", "VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT")
+FIRMS_AREA_BR = "-74,-34,-34,6"   # oeste,sul,leste,norte: o Brasil inteiro (as trilhas filtram pela distância)
 
 NIVEL_ORDEM = {"forte": 1, "extremo": 2, "regiao": 1, "perto": 2}
 TITULO = {
@@ -135,6 +144,29 @@ def ler_focos_csv(texto: str) -> list:
     return focos
 
 
+def ler_focos_firms(texto: str) -> list:
+    """CSV de área do FIRMS (VIIRS) → mesmo formato do INPE. Sem risco de fogo nem dias sem
+    chuva (o FIRMS não tem). Detecção de confiança baixa ('l') fica de fora: no VIIRS ela
+    junta reflexo do sol e superfícies quentes que não são fogo."""
+    linhas = texto.lstrip("\ufeff").splitlines()
+    if not linhas or "latitude" not in linhas[0]:
+        # Erro do FIRMS vem com HTTP 200 e uma frase ("Invalid MAP_KEY.", limite excedido)
+        raise RuntimeError(f"resposta do FIRMS não é CSV: {texto[:120].strip()!r}")
+    focos = []
+    for linha in csv.DictReader(io.StringIO("\n".join(linhas))):
+        lat, lon = _num(linha.get("latitude")), _num(linha.get("longitude"))
+        data_txt = (linha.get("acq_date") or "").strip()
+        hora_txt = (linha.get("acq_time") or "").strip().zfill(4)
+        if lat is None or lon is None or not data_txt or (linha.get("confidence") or "").strip().lower() in ("l", "low"):
+            continue
+        try:
+            hora = datetime.strptime(f"{data_txt} {hora_txt}", "%Y-%m-%d %H%M").replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        focos.append({"lat": lat, "lon": lon, "hora": hora, "risco": None, "dias_sem_chuva": None})
+    return focos
+
+
 def agrupar_focos(focos: list, km: float = AGRUPAR_KM) -> list:
     """Focos a menos de `km` entre si viram um (o satélite repete o mesmo fogo a cada
     passagem). Mantém a detecção mais recente e o maior risco do grupo."""
@@ -186,7 +218,8 @@ def _plural(n: int, um: str, varios: str) -> str:
     return f"{n} {um if n == 1 else varios}"
 
 
-def avaliar_incendio(lat: float, lon: float, grupos: list, agora: datetime) -> dict | None:
+def avaliar_incendio(lat: float, lon: float, grupos: list, agora: datetime,
+                     fonte: str = "INPE Queimadas") -> dict | None:
     """Alerta de fogo para uma trilha, a partir dos focos já agrupados (últimas 24h)."""
     perto = []
     for g in grupos:
@@ -232,7 +265,7 @@ def avaliar_incendio(lat: float, lon: float, grupos: list, agora: datetime) -> d
             "km_mais_perto": round(mais_perto["km"], 1),
             "risco": _risco_label(max(riscos)) if riscos else None,
             "dias_sem_chuva": int(max(dias)) if dias else None,
-            "fonte": "INPE Queimadas",
+            "fonte": fonte,
         },
     }
 
@@ -423,12 +456,13 @@ def carregar_trilhas_monitoradas() -> list:
 
 
 def buscar_focos(agora: datetime) -> list:
-    """Focos das últimas FOCOS_JANELA_H horas (arquivos de hoje e de ontem, data em UTC)."""
+    """Focos das últimas FOCOS_JANELA_H horas (arquivos de hoje e de ontem, data em UTC).
+    Uma tentativa só: no primeiro erro entra o FIRMS (buscar_focos_com_fallback)."""
     focos, ok = [], 0
     for delta in (1, 0):
         data = (agora.astimezone(timezone.utc) - timedelta(days=delta)).strftime("%Y%m%d")
         try:
-            texto = _http(INPE_URL.format(data=data), timeout=60).decode("utf-8", errors="replace")
+            texto = _http(INPE_URL.format(data=data), timeout=60, tentativas=1).decode("utf-8", errors="replace")
         except urllib.error.HTTPError as e:
             if e.code == 404 and delta == 0:
                 continue  # arquivo de hoje ainda não saiu (logo após 00h UTC)
@@ -439,6 +473,40 @@ def buscar_focos(agora: datetime) -> list:
         raise RuntimeError("nenhum arquivo do INPE disponível")
     corte = agora - timedelta(hours=FOCOS_JANELA_H)
     return [f for f in focos if f["hora"] >= corte]
+
+
+def buscar_focos_firms(agora: datetime) -> list:
+    """Focos do NASA FIRMS (3 satélites VIIRS, últimos 2 dias) nas últimas FOCOS_JANELA_H horas.
+    Última fonte da cadeia: _http repete timeout e 5xx. Satélite que falhar é pulado; só é
+    erro se os três falharem."""
+    if not FIRMS_MAP_KEY:
+        raise RuntimeError("FIRMS_MAP_KEY ausente")
+    focos, erros = [], []
+    for fonte in FIRMS_FONTES:
+        url = FIRMS_URL.format(chave=FIRMS_MAP_KEY, fonte=fonte, area=FIRMS_AREA_BR, dias=2)
+        try:
+            focos += ler_focos_firms(_http(url, timeout=90).decode("utf-8", errors="replace"))
+        except Exception as exc:  # noqa: BLE001
+            erros.append(f"{fonte}: {str(exc).replace(FIRMS_MAP_KEY, '***')}")
+    if len(erros) == len(FIRMS_FONTES):
+        raise RuntimeError("; ".join(erros))
+    for e in erros:
+        print(f"[Alertas] [aviso] FIRMS {e}")
+    corte = agora - timedelta(hours=FOCOS_JANELA_H)
+    return [f for f in focos if f["hora"] >= corte]
+
+
+def buscar_focos_com_fallback(agora: datetime) -> tuple[list, str]:
+    """INPE e, no primeiro erro dele, NASA FIRMS. Devolve (focos, nome da fonte).
+    Levanta só se as duas falharem."""
+    try:
+        return buscar_focos(agora), "INPE Queimadas"
+    except Exception as exc_inpe:  # noqa: BLE001
+        print(f"[Alertas] [aviso] INPE falhou ({exc_inpe}) — focos do NASA FIRMS")
+        try:
+            return buscar_focos_firms(agora), "NASA FIRMS"
+        except Exception as exc_firms:  # noqa: BLE001
+            raise RuntimeError(f"INPE: {exc_inpe} | FIRMS: {exc_firms}") from exc_firms
 
 
 def url_open_meteo(lats: list, lons: list) -> str:
@@ -543,14 +611,14 @@ def main() -> int:
 
     falhas = []
     # Fogo
-    grupos = None
+    grupos, fonte_fogo = None, None
     try:
-        focos = buscar_focos(agora)
+        focos, fonte_fogo = buscar_focos_com_fallback(agora)
         grupos = agrupar_focos(focos)
-        print(f"[Alertas] INPE: {len(focos)} focos nas últimas {FOCOS_JANELA_H}h → {len(grupos)} após agrupar")
+        print(f"[Alertas] {fonte_fogo}: {len(focos)} focos nas últimas {FOCOS_JANELA_H}h → {len(grupos)} após agrupar")
     except Exception as exc:
-        falhas.append(f"INPE: {exc}")
-        print(f"[Alertas] [ERRO] INPE: {exc}")
+        falhas.append(f"Fogo: {exc}")
+        print(f"[Alertas] [ERRO] Fogo: {exc}")
 
     # Calor
     chave = {t["id"]: (round(float(t["lat"]), 2), round(float(t["lon"]), 2)) for t in trilhas}
@@ -565,7 +633,7 @@ def main() -> int:
     for t in trilhas:
         lat, lon = float(t["lat"]), float(t["lon"])
         if grupos is not None:
-            a = avaliar_incendio(lat, lon, grupos, agora)
+            a = avaliar_incendio(lat, lon, grupos, agora, fonte_fogo)
             (novos.append({**a, "trilha_id": t["id"], "nome": t["name"]}) if a else sem_alerta["incendio"].append(t["id"]))
         # Ponto sem resposta (WeatherAPI falhou só nele) não conta como "sem alerta":
         # apagaria o alerta que ele tinha.
