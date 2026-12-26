@@ -127,26 +127,28 @@ class TestCalor(unittest.TestCase):
         self.assertIsNone(ar.avaliar_calor(_hourly([{}, {}, {}]), _agora_brt(26, 7)))
 
     def test_forte_e_extremo(self):
-        forte = {13: (36.0, 31.0)}
+        self.assertIsNone(ar.avaliar_calor(_hourly([{13: (36.0, 31.0)}, {}, {}]), _agora_brt(26, 7)))  # abaixo de 37
+        forte = {13: (37.0, 31.0)}
         a = ar.avaliar_calor(_hourly([forte, {}, {}]), _agora_brt(26, 7))
         self.assertEqual(a["nivel"], "forte")
-        self.assertEqual(a["chip"], "Calor forte · 36°C hoje")
+        self.assertEqual(a["chip"], "Calor forte · sensação 37°C")
         extremo = {h: (41.0 if h == 14 else 37.0, 35.0) for h in range(12, 17)}
         a = ar.avaliar_calor(_hourly([{}, extremo, {}]), _agora_brt(26, 7))
         self.assertEqual(a["nivel"], "extremo")
-        self.assertEqual(a["chip"], "Calor extremo · 41°C amanhã")
+        self.assertEqual(a["chip"], "Calor extremo · sensação 41°C amanhã")
         self.assertTrue(a["texto"].startswith("Amanhã a sensação térmica chega a 41°C entre 12h e 16h"))
 
     def test_maxima_do_ar_sozinha_dispara(self):
         a = ar.avaliar_calor(_hourly([{15: (33.0, 37.5)}, {}, {}]), _agora_brt(26, 7))
         self.assertEqual(a["nivel"], "extremo")
+        self.assertEqual(a["chip"], "Calor extremo · máxima 38°C")
 
     def test_pior_dia_vence_e_empate_fica_com_o_primeiro(self):
-        a = ar.avaliar_calor(_hourly([{13: (36.0, 30.0)}, {}, {13: (42.0, 30.0)}]), _agora_brt(26, 7))
+        a = ar.avaliar_calor(_hourly([{13: (38.0, 30.0)}, {}, {13: (42.0, 30.0)}]), _agora_brt(26, 7))
         self.assertEqual(a["nivel"], "extremo")
         self.assertEqual(a["dados"]["data"], "2026-12-28")
         self.assertTrue(a["texto"].startswith("Na segunda (28/12)"))
-        a = ar.avaliar_calor(_hourly([{13: (36.0, 30.0)}, {13: (37.0, 30.0)}, {}]), _agora_brt(26, 7))
+        a = ar.avaliar_calor(_hourly([{13: (38.0, 30.0)}, {13: (39.0, 30.0)}, {}]), _agora_brt(26, 7))
         self.assertEqual(a["dados"]["dia"], "hoje")
 
     def test_horas_que_ja_passaram_e_madrugada_nao_contam(self):
@@ -156,7 +158,7 @@ class TestCalor(unittest.TestCase):
 
     def test_janela_fresca(self):
         dia = {h: (27.0, 25.0) for h in range(6, 9)}
-        dia.update({h: (38.0, 33.0) for h in range(9, 19)})
+        dia.update({h: (38.0, 33.0) for h in range(9, 19)})  # sensação 38 ≥ 37
         dia.update({19: (29.0, 27.0), 20: (28.0, 26.0)})
         a = ar.avaliar_calor(_hourly([dia, {}, {}]), _agora_brt(26, 5))
         self.assertIn("Melhor pedalar até as 9h ou a partir das 19h.", a["texto"])
@@ -164,7 +166,7 @@ class TestCalor(unittest.TestCase):
         self.assertEqual(a["dados"]["horas"][0], {"h": 6, "sens": 27})
 
     def test_sem_horario_fresco(self):
-        dia = {h: (36.0, 33.0) for h in range(6, 21)}
+        dia = {h: (38.0, 33.0) for h in range(6, 21)}
         a = ar.avaliar_calor(_hourly([dia, {}, {}]), _agora_brt(26, 5))
         self.assertIn("Não tem horário fresco", a["texto"])
 

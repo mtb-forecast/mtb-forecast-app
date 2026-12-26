@@ -704,8 +704,10 @@ o chip de chuva desde o report: não muda status, cor, ordem nem o modelo.
   (o incêndio de 14/12 em Parintins entrou em 22/12).
 - **Calor**: Open-Meteo, sensação térmica e máxima por hora, hoje/amanhã/depois, só das 6h às 20h e,
   hoje, só das próximas horas. **Extremo**: sensação ≥ 40°C ou máxima ≥ 37°C. **Forte**: sensação
-  ≥ 35°C ou máxima ≥ 34°C. Vale o pior dia (empate: o mais próximo). O texto sugere a janela com
-  sensação < 30°C.
+  ≥ 37°C ou máxima ≥ 34°C (era 35°C até 26/12/2026, quando disparou em 33 de 56 trilhas). Vale o
+  pior dia (empate: o mais próximo). O texto sugere a janela com sensação < 30°C. O chip diz qual
+  número é: "Calor forte · sensação 37°C" quando a sensação disparou, "Calor extremo · máxima 38°C"
+  quando só a temperatura do ar disparou; "amanhã"/dia da semana no fim, "hoje" fica implícito.
 - **Feed**: evento quando o alerta é novo (1 por trilha e tipo a cada 20h) ou piora. **Calor forte
   não vai para o feed**: em 26/12 disparou em 13 de 22 trilhas e viraria post diário por favorita.
   `feed_eventos.veredicto` guarda o nível (`tituloEventoAlerta`).

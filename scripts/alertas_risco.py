@@ -44,7 +44,8 @@ SUPABASE_KEY = os.environ.get("SUPABASE_SERVICE_KEY") or os.environ.get("SUPABAS
 # Sensação térmica, porque pedalando o corpo esquenta mais que parado.
 CALOR_EXTREMO_SENS = 40.0
 CALOR_EXTREMO_MAX = 37.0
-CALOR_FORTE_SENS = 35.0
+# 35°C disparava em 33 de 56 trilhas em 26/12/2026 (chip quase todo dia no verão); subiu para 37°C.
+CALOR_FORTE_SENS = 37.0
 CALOR_FORTE_MAX = 34.0
 HORA_INI, HORA_FIM = 6, 20          # janela de pedal (inclusive)
 SENS_FRESCA = 30.0                  # sugestão de horário: sensação abaixo disso
@@ -322,8 +323,14 @@ def avaliar_calor(hourly: dict, agora: datetime) -> dict | None:
     curto, frase = _rotulos_dia(melhor["data"], hoje)
     uv_max = max((h["uv"] for h in horas if h["uv"] is not None), default=None)
 
-    valor = s_max if s_max is not None else t_max
-    chip = f"Calor {nivel} · {valor}°C {curto}"
+    # O número do chip diz o que é: sensação quando ela disparou o alerta, senão a máxima do ar
+    # (o Story mostra a máxima do dia ao lado, e "36°C" solto parecia temperatura do ar).
+    # "hoje" fica implícito para caber no card.
+    if s_max is not None and s_max >= CALOR_FORTE_SENS:
+        medida = f"sensação {s_max}°C"
+    else:
+        medida = f"máxima {t_max}°C"
+    chip = f"Calor {nivel} · {medida}" + ("" if curto == "hoje" else f" {curto}")
     if quentes and len(quentes) > 1:
         faixa = f"entre {quentes[0]}h e {quentes[-1]}h"
     else:
