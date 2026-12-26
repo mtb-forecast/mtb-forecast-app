@@ -199,3 +199,35 @@ export function Rodape({ chamada, cor = MINT }: { chamada?: string; cor?: string
     </div>
   )
 }
+
+// ── Dados ────────────────────────────────────────────────────────────────────
+// Leitura pública (chave anon) do Supabase. Falha = lista vazia; a rota decide o 404.
+export async function sbGet<T>(path: string): Promise<T[]> {
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!base || !key) return []
+  try {
+    const res = await fetch(`${base}/rest/v1/${path}`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' },
+      cache: 'no-store',
+    })
+    if (!res.ok) return []
+    return await res.json() as T[]
+  } catch {
+    return []
+  }
+}
+
+// "ZigZag - Campos do Jordao - SP" → "ZigZag": cidade e UF já aparecem na linha de baixo.
+function semAcento(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+}
+export function nomeSemLocal(nome: string, cidade?: string | null, uf?: string | null): string {
+  const partes = nome.split(/\s+[-–—]\s+/)
+  while (partes.length > 1) {
+    const ult = semAcento(partes[partes.length - 1])
+    if ((uf && ult === semAcento(uf)) || (cidade && ult === semAcento(cidade))) partes.pop()
+    else break
+  }
+  return partes.join(' - ')
+}

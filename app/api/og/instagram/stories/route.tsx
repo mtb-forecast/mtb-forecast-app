@@ -4,7 +4,7 @@ import { selecionarVeredicto } from '@/lib/veredicto'
 import {
   carregarFontes, F_TITULO, F_TEXTO, AREIA, AREIA_70, AREIA_45, LINHA,
   TOM_COR, TOM_RGB, type Tom, FundoTopo, Marca, Rodape, cortar, primeirasFrases,
-  tamanhoPorComprimento, dataBRT,
+  tamanhoPorComprimento, dataBRT, sbGet, nomeSemLocal,
 } from '../_comum/og'
 
 export const dynamic = 'force-dynamic'
@@ -72,36 +72,6 @@ type NivelAlertaRisco = 'forte' | 'extremo' | 'regiao' | 'perto'
 // RGB por nível, legível sobre o fundo escuro do Story (mesma família de cor do chip do app)
 const COR_RISCO: Record<NivelAlertaRisco, string> = {
   perto: '248,113,113', regiao: '214,211,209', extremo: '251,146,60', forte: '251,191,36',
-}
-
-async function sbGet<T>(path: string): Promise<T[]> {
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  if (!base || !key) return []
-  try {
-    const res = await fetch(`${base}/rest/v1/${path}`, {
-      headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' },
-      cache: 'no-store',
-    })
-    if (!res.ok) return []
-    return await res.json() as T[]
-  } catch {
-    return []
-  }
-}
-
-// "ZigZag - Campos do Jordao - SP" → "ZigZag": cidade e UF já aparecem na linha de baixo.
-function semAcento(s: string): string {
-  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
-}
-function nomeSemLocal(nome: string, cidade?: string | null, uf?: string | null): string {
-  const partes = nome.split(/\s+[-–—]\s+/)
-  while (partes.length > 1) {
-    const ult = semAcento(partes[partes.length - 1])
-    if ((uf && ult === semAcento(uf)) || (cidade && ult === semAcento(cidade))) partes.pop()
-    else break
-  }
-  return partes.join(' - ')
 }
 
 // Horas desde a última chuva (>= 0.2 mm/h, regra do pipeline). Null = sem chuva na janela.

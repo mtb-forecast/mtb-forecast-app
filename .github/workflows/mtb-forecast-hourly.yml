@@ -38,3 +38,19 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SUPABASE_URL: https://eydlkvrjopffyqpdstzh.supabase.co
         run: python scripts/alertas_risco.py
+
+      # Stories de alerta no Instagram (scripts/post_instagram_alertas.py): fogo = 1 Story por
+      # trilha; calor extremo = 1 Story por dia com a lista. Só alerta novo ou que piorou (mesmo
+      # gatilho do feed), cada um uma vez (tabela alertas_instagram). Falha de post deixa o job
+      # vermelho (invariante 15). Desligar: variável do repositório ALERTAS_INSTAGRAM_ENABLED=false.
+      - name: Stories de alerta no Instagram
+        if: ${{ !cancelled() && vars.ALERTAS_RISCO_ENABLED != 'false' && vars.ALERTAS_INSTAGRAM_ENABLED != 'false' }}
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SUPABASE_URL: https://eydlkvrjopffyqpdstzh.supabase.co
+          OG_API_BASE: https://mtbforecaster.com.br
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          INSTAGRAM_BUSINESS_ACCOUNT_ID: ${{ secrets.INSTAGRAM_BUSINESS_ACCOUNT_ID }}
+        run: |
+          pip install --quiet requests
+          python scripts/post_instagram_alertas.py
