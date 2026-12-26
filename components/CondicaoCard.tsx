@@ -12,6 +12,8 @@ import {
 } from './condicao/helpers'
 import { useClimaAoVivo } from './condicao/useClimaAoVivo'
 import AlertasSection, { calcularAlertas } from './condicao/AlertasSection'
+import AlertasRisco from './condicao/AlertasRisco'
+import { useAlertasRisco } from './useAlertasRisco'
 import Previsao24h from './condicao/Previsao24h'
 import ProximosDias from './condicao/ProximosDias'
 
@@ -34,6 +36,9 @@ type Props = {
 function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) {
   const [showDicaModal, setShowDicaModal] = useState(false)
   const { solar, liveWeather, rainSincePipeline } = useClimaAoVivo(lat, lon, condicao.gerado_em)
+  // Calor e fogo (alertas_trilha): o mesmo texto do chip do card
+  const idsRisco = useMemo(() => [condicao.trilha_id], [condicao.trilha_id])
+  const alertasRisco = useAlertasRisco(idsRisco)[condicao.trilha_id] ?? []
 
   // Mostra sempre o pior dos dois veredictos (mesma regra usada nos cards de lista,
   // ver lib/veredicto.ts) — evita divergência entre card resumido e detalhado.
@@ -182,6 +187,12 @@ function CondicaoCard({ condicao, lat, lon, exposicao, bicicletaAtiva }: Props) 
           <>
             <div style={DIV} />
             <AlertasSection condicao={condicao} exposicao={exposicao} isAlertaVeredicto={isAlertaVeredicto} alertas={alertas} />
+          </>
+        )}
+        {alertasRisco.length > 0 && (
+          <>
+            <div style={DIV} />
+            <AlertasRisco alertas={alertasRisco} />
           </>
         )}
       </div>

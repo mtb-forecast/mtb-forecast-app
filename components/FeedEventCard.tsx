@@ -1,7 +1,8 @@
 import Link from 'next/link'
-import { IconBolt, IconStar, IconStarFilled, IconUserPlus, IconArrowRight, IconAlertTriangle, IconWorld, IconNews, IconBulb, IconCalendarEvent } from '@tabler/icons-react'
+import { IconBolt, IconStar, IconStarFilled, IconUserPlus, IconArrowRight, IconAlertTriangle, IconWorld, IconNews, IconBulb, IconCalendarEvent, IconFlame, IconTemperature } from '@tabler/icons-react'
 import type { FeedItem, FeedPerfilMini } from '@/lib/types'
 import { statusTrilhaLabel } from '@/lib/statusTrilha'
+import { ESTILO_ALERTA, tituloEventoAlerta, nivelEventoAlerta } from '@/lib/alertasRisco'
 
 const CONDICOES: Record<string, { label: string; bg: string; color: string }> = {
   seco:  { label: 'Seco',            bg: '#e0f2fe', color: '#0369a1' },
@@ -383,6 +384,52 @@ export default function FeedEventCard({ item, viewerId }: { item: FeedItem; view
             {item.texto}
           </p>
         )}
+
+        <CardFooter createdAt={item.created_at} trilhaId={item.trilha_id} />
+      </div>
+    )
+  }
+
+  // Calor e fogo (scripts/alertas_risco.py): mesmo molde da tempestade, cores do chip do card
+  if (item.kind === 'alerta_risco') {
+    const nivel = nivelEventoAlerta(item.tipo, item.veredicto)
+    const e = ESTILO_ALERTA[nivel]
+    const Icone = item.tipo === 'alerta_incendio' ? IconFlame : IconTemperature
+    return (
+      <div style={{ ...cardStyle, background: e.fundo, border: `1px solid ${e.borda}` }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+          <span style={{
+            width: 26, height: 26, borderRadius: 8, flexShrink: 0,
+            background: e.chipFundo, display: 'grid', placeItems: 'center',
+          }}>
+            <Icone size={14} style={{ color: e.icone }} />
+          </span>
+          <span style={{
+            fontFamily: 'var(--font-dm-mono)', fontSize: 10, letterSpacing: '1px',
+            textTransform: 'uppercase', color: e.chipTexto, fontWeight: 700,
+          }}>
+            {tituloEventoAlerta(item.tipo, item.veredicto)}
+          </span>
+        </div>
+
+        {item.trilha_nome && (
+          <p style={{
+            fontFamily: 'var(--font-barlow-condensed)', fontWeight: 800,
+            fontSize: 18, textTransform: 'uppercase', color: '#1A1D18', margin: '0 0 4px',
+          }}>
+            {item.trilha_nome}
+          </p>
+        )}
+
+        {item.texto && (
+          <p style={{ fontSize: 13, color: e.texto, lineHeight: 1.5, margin: 0 }}>
+            {item.texto}
+          </p>
+        )}
+
+        <p style={{ fontSize: 11, color: '#9AA093', margin: '6px 0 0' }}>
+          {item.tipo === 'alerta_incendio' ? 'Focos de satélite · INPE Queimadas' : 'Previsão Open-Meteo'}
+        </p>
 
         <CardFooter createdAt={item.created_at} trilhaId={item.trilha_id} />
       </div>

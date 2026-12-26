@@ -16,6 +16,7 @@ import {
   IconSparkles,
 } from '@tabler/icons-react'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
+import { buscarAlertasRisco, type AlertaRisco } from '@/lib/alertasRisco'
 import { condicoesArray } from '@/lib/display'
 import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
 import { REPORT_SCHEDULE } from '@/lib/schedule'
@@ -46,7 +47,7 @@ function Topo({ style, opacidade }: { style: React.CSSProperties; opacidade: num
 
 // ── Vitrine do topo: trilhas reais com análise da última rodada ──────────────
 
-type Vitrine = { cards: CardTrilha[]; analise: { id: string; nome: string; texto: string } | null; geradoEm: string | null }
+type Vitrine = { cards: CardTrilha[]; alertas: Record<string, AlertaRisco[]>; analise: { id: string; nome: string; texto: string } | null; geradoEm: string | null }
 
 const MAX_CARDS = 6
 
@@ -111,8 +112,11 @@ async function buscarVitrine(sb: SupabaseClient): Promise<Vitrine | null> {
 
     const destaque = escolhidos[0]
     const geradoEm = escolhidos.map(i => i.geradoEm).sort().at(-1) ?? null
+    // Calor e fogo nos cards da vitrine, como no app (falha = sem chip)
+    const alertas = await buscarAlertasRisco(sb, escolhidos.map(i => i.card.id))
     return {
       cards: escolhidos.map(i => i.card),
+      alertas,
       analise: destaque.texto ? { id: destaque.card.id, nome: destaque.card.nome, texto: destaque.texto } : null,
       geradoEm,
     }
@@ -284,7 +288,7 @@ export default async function LandingPage() {
                 scrollbarWidth: 'none', padding: '2px 2px 4px', margin: '0 -2px',
               }}>
                 {vitrine.cards.map(c => (
-                  <CardTrilhaAgora key={c.id} card={c} href={`/t/${c.id}`}
+                  <CardTrilhaAgora key={c.id} card={c} href={`/t/${c.id}`} alertas={vitrine.alertas[c.id]}
                     style={{ flex: '0 0 210px', scrollSnapAlign: 'start' }} />
                 ))}
               </CarrosselTrilho>

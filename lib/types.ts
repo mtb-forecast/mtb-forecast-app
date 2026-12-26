@@ -271,7 +271,7 @@ export type Observacao = {
 export type FeedEvento = {
   id: number
   trilha_id?: string | null
-  tipo: 'pipeline' | 'seguida' | 'alerta_tempestade' | 'selecao_membro'
+  tipo: 'pipeline' | 'seguida' | 'alerta_tempestade' | 'selecao_membro' | 'alerta_calor' | 'alerta_incendio'
   texto?: string | null
   veredicto?: string | null
   follower_id?: string | null
@@ -314,6 +314,8 @@ export type Dica = {
 export type FeedItem =
   | ({ kind: 'pipeline' } & FeedEvento & { trilha_nome?: string })
   | ({ kind: 'tempestade' } & FeedEvento & { trilha_nome?: string })
+  // alerta_calor / alerta_incendio (scripts/alertas_risco.py); veredicto guarda o nível
+  | ({ kind: 'alerta_risco' } & FeedEvento & { trilha_nome?: string })
   | ({ kind: 'avaliacao' } & Observacao & { trilha_nome?: string })
   | ({ kind: 'seguida' } & FeedEvento & {
       follower_perfil?: FeedPerfilMini

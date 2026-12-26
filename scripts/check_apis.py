@@ -616,6 +616,24 @@ def check_pollinations():
         add("Pollinations.ai (imagens)", "🔴", None, ms, err or "sem resposta", False, n)
 
 
+def check_inpe_queimadas():
+    """Focos de fogo do INPE (scripts/alertas_risco.py): o CSV diário de hoje (UTC) ou, logo
+    depois da meia-noite UTC, o de ontem precisa estar na listagem."""
+    nome = "INPE Queimadas (alertas de fogo)"
+    sc, body, ms, err, n = req("https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/diario/Brasil/", timeout=30)
+    agora = datetime.now(timezone.utc)
+    hoje, ontem = (f"focos_diario_br_{(agora - timedelta(days=d)):%Y%m%d}.csv" for d in (0, 1))
+    if sc == 200 and isinstance(body, str):
+        if hoje in body:
+            add(nome, "🟢", sc, ms, f"Arquivo de hoje publicado (`{hoje}`)", True, n)
+        elif ontem in body:
+            add(nome, "🟡", sc, ms, f"Só o arquivo de ontem (`{ontem}`): o de hoje ainda não saiu", True, n)
+        else:
+            add(nome, "🔴", sc, ms, "Nenhum arquivo de hoje nem de ontem: alertas de fogo parados", False, n)
+    else:
+        add(nome, "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
 def check_vercel():
     sc, _, ms, err, n = req("https://www.mtbforecaster.com.br", timeout=20)
     if sc == 200:
@@ -833,6 +851,7 @@ def main() -> int:
     check_brevo()
     check_windy()
     check_pollinations()
+    check_inpe_queimadas()
     check_vercel()
     check_weatherapi()
     check_supabase()

@@ -68,6 +68,12 @@ function polylineToSvgPath(coords: [number, number][], w: number, h: number, pad
   }).join(' ')
 }
 
+type NivelAlertaRisco = 'forte' | 'extremo' | 'regiao' | 'perto'
+// RGB por nível, legível sobre o fundo escuro do Story (mesma família de cor do chip do app)
+const COR_RISCO: Record<NivelAlertaRisco, string> = {
+  perto: '248,113,113', regiao: '214,211,209', extremo: '251,146,60', forte: '251,191,36',
+}
+
 async function sbGet<T>(path: string): Promise<T[]> {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -119,7 +125,8 @@ export async function GET(req: NextRequest) {
     if (!trilhaId || !/^[0-9a-f-]{36}$/i.test(trilhaId)) return new Response('trilha_id required', { status: 400 })
 
     const seteDias = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString()
-    const [trilhas, condicoes, blocos, relatos] = await Promise.all([
+    const agoraIso = encodeURIComponent(new Date().toISOString())
+    const [trilhas, condicoes, blocos, relatos, alertasRisco] = await Promise.all([
       sbGet<{
         name: string; regiao: string | null; polyline: string | null
         localidades: { cidade: string; estado: string } | { cidade: string; estado: string }[] | null
@@ -133,7 +140,12 @@ export async function GET(req: NextRequest) {
       sbGet<{ status_trilha: string[] | null }>(
         `observacoes_trilha?trilha_id=eq.${trilhaId}&status_trilha=not.is.null&created_at=gte.${encodeURIComponent(seteDias)}&select=status_trilha&order=created_at.desc&limit=1`,
       ),
+      // Calor e fogo (alertas_trilha): o mesmo texto do chip do card do app
+      sbGet<{ tipo: 'calor' | 'incendio'; nivel: NivelAlertaRisco; chip: string }>(
+        `alertas_trilha?trilha_id=eq.${trilhaId}&valido_ate=gt.${agoraIso}&select=tipo,nivel,chip`,
+      ),
     ])
+    const riscos = [...alertasRisco].sort((a, b) => (a.nivel === 'perto' ? -1 : b.nivel === 'perto' ? 1 : 0))
 
     const trilha = trilhas[0]
     const cond = condicoes[0]
@@ -252,6 +264,26 @@ export async function GET(req: NextRequest) {
                 </div>
               ) : null}
             </div>
+
+            {/* Calor e fogo */}
+            {riscos.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 20 }}>
+                {riscos.map(r => {
+                  const c = COR_RISCO[r.nivel]
+                  return (
+                    <div key={r.tipo} style={{
+                      display: 'flex', alignItems: 'center', gap: 16, padding: '20px 28px', borderRadius: 26,
+                      background: `rgba(${c},0.16)`, border: `2px solid rgba(${c},0.55)`,
+                    }}>
+                      <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 22, letterSpacing: 2, color: `rgb(${c})` }}>
+                        {r.tipo === 'incendio' ? 'FOGO' : 'CALOR'}
+                      </div>
+                      <div style={{ display: 'flex', fontSize: 34, fontWeight: 700, color: AREIA }}>{cortar(r.chip, 40)}</div>
+                    </div>
+                  )
+                })}
+              </div>
+            ) : null}
 
             {/* Números */}
             <div style={{ display: 'flex', gap: 14, marginTop: 20, marginBottom: 34 }}>

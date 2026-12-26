@@ -5,6 +5,7 @@ import { IconStarFilled } from '@tabler/icons-react'
 import { CardTrilhaAgora, CardTrilhaEstilos, resumirTrilha, ordenarCards } from '@/components/CardTrilhaAgora'
 import type { TrilhaComCondicao } from '@/lib/types'
 import { useChuvaRecente } from '@/components/useChuvaRecente'
+import { useAlertasRisco } from '@/components/useAlertasRisco'
 
 // Grid de CardTrilhaAgora (o card do carrossel do Feed) com a estrela de favoritar no
 // canto. Usado em /favoritas, /trilhas e /mantenedores/[id].
@@ -28,6 +29,9 @@ export default function GridTrilhasAgora({ trilhas, favoritos, onToggleFavorito,
       ? [{ id: t.id, lat: Number(t.lat), lon: Number(t.lon), geradoEm: t.condicao.gerado_em }]
       : []), [trilhas])
   const chuvaRecente = useChuvaRecente(pontos)
+  // Calor e fogo (lib/alertasRisco.ts): só existem para trilhas monitoradas
+  const ids = useMemo(() => trilhas.map(t => t.id), [trilhas])
+  const alertas = useAlertasRisco(ids)
 
   return (
     <>
@@ -40,6 +44,7 @@ export default function GridTrilhasAgora({ trilhas, favoritos, onToggleFavorito,
               <CardTrilhaAgora
                 card={c} semSeta={!!onToggleFavorito} style={{ flex: 1, minWidth: 0 }}
                 chuvaRecente={chuvaRecente[c.id]}
+                alertas={alertas[c.id]}
                 // Sem favorito o pipeline não roda o modelo de solo da trilha
                 dicaSemDados={onToggleFavorito && !fav ? 'Favorite pra ativar o monitoramento' : undefined}
               />

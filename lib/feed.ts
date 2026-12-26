@@ -66,7 +66,7 @@ export async function fetchFeedItems(
     ? sb
         .from('feed_eventos')
         .select('id, trilha_id, tipo, texto, veredicto, created_at')
-        .in('tipo', ['pipeline', 'alerta_tempestade'])
+        .in('tipo', ['pipeline', 'alerta_tempestade', 'alerta_calor', 'alerta_incendio'])
         .in('trilha_id', trilhaIds)
         .gte('created_at', range.startUTC)
         .lt('created_at', range.endUTC)
@@ -193,7 +193,9 @@ export async function fetchFeedItems(
   const perfilById = new Map((perfisData ?? []).map(p => [p.id, p as FeedPerfilMini]))
 
   const eventoItems: FeedItem[] = ((eventos ?? []) as FeedEvento[]).map(e => ({
-    kind: e.tipo === 'alerta_tempestade' ? 'tempestade' : 'pipeline',
+    kind: e.tipo === 'alerta_tempestade' ? 'tempestade'
+      : e.tipo === 'alerta_calor' || e.tipo === 'alerta_incendio' ? 'alerta_risco'
+      : 'pipeline',
     ...e,
     trilha_nome: e.trilha_id ? nomeById.get(e.trilha_id) : undefined,
   } as FeedItem))
