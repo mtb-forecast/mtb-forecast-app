@@ -38,3 +38,7 @@ Thumbs.db
 *.tsbuildinfo
 *.log
 supabase/.temp/
+
+# Configuração local do Claude Code (tem chaves e permissões da máquina)
+.claude/settings.local.json
+.claude/worktrees/
