@@ -53,6 +53,26 @@ class NoticiaTemConteudo(unittest.TestCase):
     def test_com_bullet_e_fonte_tem_conteudo(self):
         self.assertTrue(externa.noticia_tem_conteudo(COM_ALERTA, [FONTE]))
 
+    def test_manchete_sem_alerta_com_bullet_nao_tem_conteudo(self):
+        # Caso real de 26/12/2026 (notícia 131): manchete "sem alerta" + 1 previsão comum.
+        n = {"frase_destaque": "Sem alerta de clima extremo relevante no Brasil hoje; previsão indica "
+                               "apenas pancadas de chuva no RS",
+             "bullets": [{"regiao": "Rio Grande do Sul", "texto": "Restinga Seca (RS) tem pancadas à tarde."}]}
+        self.assertFalse(externa.noticia_tem_conteudo(n, [FONTE]))
+
+    def test_variacoes_de_manchete_sem_alerta(self):
+        for f in ["Não há alerta de clima extremo hoje", "Nenhum evento extremo relevante no país",
+                  "Brasil sem registros de clima extremo nesta sexta"]:
+            self.assertTrue(externa.manchete_diz_sem_alerta(f), f)
+
+    def test_manchete_com_alerta_passa(self):
+        for f in ["Defesa Civil emite alerta de temporal no RS", "Onda de calor deixa SP com 39°C",
+                  "Alerta vermelho para chuva forte em SC", "Seca sem precedentes no Pantanal"]:
+            self.assertFalse(externa.manchete_diz_sem_alerta(f), f)
+
+    def test_reels_ignora_manchete_sem_alerta(self):
+        self.assertTrue(reels._MANCHETE_SEM_ALERTA.search("Sem alerta de clima extremo no Brasil hoje"))
+
 
 class MainNaoGravaNemPosta(unittest.TestCase):
     def _rodar(self, noticia, fontes):
