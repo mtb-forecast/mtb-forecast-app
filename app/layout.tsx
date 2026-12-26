@@ -56,7 +56,7 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="MTB Forecaster" />
-        {/* Preconnect para Open-Meteo — usado em CondicaoCard (dados ao vivo) */}
+        {/* Preconnect para Open-Meteo — usado em CondicaoCard (dados ao vivo); reserva em /api/clima */}
         <link rel="preconnect" href="https://api.open-meteo.com" />
         <link rel="dns-prefetch" href="https://api.open-meteo.com" />
       </head>

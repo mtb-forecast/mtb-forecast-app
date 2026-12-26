@@ -805,6 +805,9 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 | Calor (alertas) | OM → WeatherAPI |
 | Narrativa | DeepSeek → Claude → Gemini → Groq → texto local |
 | Texto composta / notícias | DeepSeek → Claude (→ texto local na composta) |
+| Tempo no navegador (chuva desde o report, clima ao vivo, modal hora a hora) | Open-Meteo direto do navegador → `/api/clima` (WeatherAPI no formato do OM) |
+| Previsão estendida das seleções (servidor) | Open-Meteo → WeatherAPI no formato do OM (só 3 dias) |
+| Busca da notícia externa | Tavily → tool `web_search` do Claude (fontes só dos `web_search_tool_result`) |
 | E-mail | Resend → Brevo (`lib/email.ts`, usado por `/api/send-email` e pelas notificações de seleção e de trilha aprovada; só 400/422 não vão para o Brevo) |
 
 - **Disjuntores** (o primeiro sinal de "fora" desliga a fonte no resto da execução): OWM no 429
@@ -813,8 +816,17 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 - A WeatherAPI hora a hora corta as horas de hoje que ainda não passaram (o history.json de hoje
   traz a previsão do resto do dia). Horário sempre pelo `time_epoch` (o `time` é no fuso do local).
 - O Hourly e o passo de alertas recebem `WEATHERAPI_KEY` no workflow.
-- Ainda sem reserva: Open-Meteo no navegador (`lib/chuvaRecente.ts`, `useClimaAoVivo`,
-  `previsaoEstendida`, `DiaDetalheModal`), INPE (fogo), Tavily (busca da notícia externa).
+- **Open-Meteo do app (26/12/2026)**: `lib/clima/openMeteo.ts` (`buscarOpenMeteo`) chama o OM direto
+  do navegador (cada usuário com o seu IP; passar tudo pelo servidor concentraria as consultas nos IPs
+  da Vercel) e, no primeiro erro, `/api/clima` com os mesmos parâmetros. A rota monta a resposta da
+  WeatherAPI no formato do OM (`lib/clima/weatherapiComoOM.ts`): horário por `time_epoch` em BRT, dias
+  passados pelo history.json, janela `past_hours`/`forecast_hours`/`forecast_days` igual à do OM,
+  multi-coordenada (1 → objeto, várias → array), nascer/pôr do sol convertidos do fuso do local para
+  BRT, `fonte: "weatherapi"` no corpo. Precisa de `WEATHERAPI_KEY` na Vercel (sem ela, 503 e o card
+  fica sem o dado, como antes). Consulta nova ao OM no app usa `buscarOpenMeteo`, nunca `fetch` direto.
+- **Notícia externa**: Tavily sem resultado é dia sem notícia, não aciona a reserva. Testes em
+  `tests/test_noticia_externa_busca.py`.
+- Ainda sem reserva: INPE (fogo; alternativa seria o NASA FIRMS, que exige chave).
   Instagram e Strava não têm alternativa.
 - Testes: `tests/test_pipeline_fallback_om.py`, `tests/test_forecast_only.py` (WeatherAPI),
   `tests/test_alertas_risco.py` (calor), `tests/test_pipeline_owm_cota.py`.

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { buscarOpenMeteo } from '@/lib/clima/openMeteo'
 
 // Fase da lua calculada localmente — sem API, sempre disponível.
 // Retorna 0–1: 0 = lua nova, 0.5 = lua cheia.
@@ -14,7 +15,7 @@ function calcMoonPhase(date: Date): number {
 export type Solar = { sunrise: string; sunset: string; moonPhase: number }
 export type LiveWeather = { precipitation: number; cloudCover: number; tempC: number }
 
-// Clima ao vivo do Open-Meteo para o CondicaoCard: nascer/pôr do sol, condição atual
+// Clima ao vivo do Open-Meteo (reserva: WeatherAPI via /api/clima) para o CondicaoCard: nascer/pôr do sol, condição atual
 // e chuva acumulada desde o último report do pipeline (gerado_em).
 export function useClimaAoVivo(lat: number | undefined, lon: number | undefined, geradoEmIso: string) {
   const [solar, setSolar] = useState<Solar | null>(null)
@@ -27,11 +28,12 @@ export function useClimaAoVivo(lat: number | undefined, lon: number | undefined,
     const geradoEm = new Date(geradoEmIso)
     const horasSince = Math.max(1, Math.ceil((Date.now() - geradoEm.getTime()) / 3600000))
     const pastHours = Math.min(horasSince + 1, 72)
-    fetch(
-      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=precipitation,cloud_cover,temperature_2m&daily=sunrise,sunset&hourly=precipitation&past_hours=${pastHours}&forecast_days=1&timezone=America%2FSao_Paulo`,
-      { signal: ctrl.signal }
-    )
-      .then(r => r.json())
+    // Open-Meteo e, no primeiro erro, a reserva (WeatherAPI via /api/clima), no mesmo formato
+    buscarOpenMeteo<any>({ // eslint-disable-line @typescript-eslint/no-explicit-any
+      latitude: lat, longitude: lon,
+      current: 'precipitation,cloud_cover,temperature_2m', daily: 'sunrise,sunset',
+      hourly: 'precipitation', past_hours: pastHours, forecast_days: 1,
+    }, ctrl.signal)
       .then(data => {
         const sr = (data.daily?.sunrise?.[0] as string | undefined)?.split('T')[1]?.slice(0, 5)
         const ss = (data.daily?.sunset?.[0] as string | undefined)?.split('T')[1]?.slice(0, 5)
