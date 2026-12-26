@@ -32,34 +32,39 @@ interface Dica {
   rodape?: string | null
 }
 
-async function fetchDica(id: number): Promise<{ dica: Dica | null; total: number }> {
+// `posicao` = lugar da dica entre as ativas (por id). O id não serve de número: dicas
+// desativadas deixam buracos, e saía "DICA 29/25".
+async function fetchDica(id: number): Promise<{ dica: Dica | null; total: number; posicao: number }> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) return { dica: null, total: 0 }
+  if (!url || !key) return { dica: null, total: 0, posicao: 0 }
   const headers = { apikey: key, Authorization: `Bearer ${key}` }
   const [dicaRes, totalRes] = await Promise.all([
     fetch(`${url}/rest/v1/instagram_dicas?id=eq.${id}&ativo=eq.true&select=id,titulo,subtitulo,itens,rodape`, { headers, cache: 'no-store' }),
-    fetch(`${url}/rest/v1/instagram_dicas?ativo=eq.true&select=id`, { headers, cache: 'no-store' }),
+    fetch(`${url}/rest/v1/instagram_dicas?ativo=eq.true&select=id&order=id.asc`, { headers, cache: 'no-store' }),
   ])
   const rows = dicaRes.ok ? await dicaRes.json() : []
   const all = totalRes.ok ? await totalRes.json() : []
-  return { dica: rows[0] ?? null, total: all.length }
+  const dica: Dica | null = rows[0] ?? null
+  const posicao = dica ? (all as { id: number }[]).findIndex(r => r.id === dica.id) + 1 : 0
+  return { dica, total: all.length, posicao }
 }
 
 export async function GET(req: NextRequest) {
   try {
     const id = parseInt(new URL(req.url).searchParams.get('id') ?? '1', 10) || 1
 
-    let { dica, total } = await fetchDica(id)
-    if (!dica) ({ dica, total } = await fetchDica(1))
+    let { dica, total, posicao } = await fetchDica(id)
+    if (!dica) ({ dica, total, posicao } = await fetchDica(1))
     if (!dica) throw new Error('Nenhuma dica encontrada no banco')
 
     const t = escolherTema(new URL(req.url).searchParams, TIPO_POST.dica)
     const d = DESTAQUES[(dica.id - 1) % DESTAQUES.length]
     const { cor, rgb } = acento(d.cor, d.rgb, t)
-    const numero = String(dica.id).padStart(2, '0')
-    const titulo = cortar(dica.titulo, 52)
-    const tamTitulo = tamanhoPorComprimento(titulo, [[16, 132], [24, 116], [34, 100], [44, 88]], 78)
+    const numero = String(posicao || dica.id).padStart(2, '0')
+    // Título inteiro: a fonte diminui em vez de cortar (o mais longo hoje tem 53 caracteres)
+    const titulo = cortar(dica.titulo, 90)
+    const tamTitulo = tamanhoPorComprimento(titulo, [[16, 132], [24, 116], [34, 100], [44, 88], [56, 80], [70, 72]], 64)
     const itens = (dica.itens ?? []).slice(0, 4)
     const tamItem = Math.max(...itens.map(i => i.texto.length)) > 64 ? 28 : 31
 
