@@ -492,9 +492,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  [sem fonte] {lk}: mantém o valor anterior")
             continue
         clima = json.loads(payload["dados_json"])["clima"]
+        ultima = payload.get("ultima_chuva_h")
+        ultima_txt = f"{ultima}h" if ultima is not None else "sem chuva na janela"
+        maxima = payload.get("temp_max")
+        maxima_txt = f"{maxima}°" if maxima is not None else "—"
         print(f"  [{clima['origem']}] {lk}: {len(g['ids'])} trilha(s) · {clima['fonte']} · "
-              f"chuva ontem+hoje={clima['chuva_ontem_hoje_mm']}mm · última={payload['ultima_chuva_h']}h · "
-              f"máx={payload['temp_max']}°")
+              f"chuva ontem+hoje={clima['chuva_ontem_hoje_mm']}mm · última={ultima_txt} · "
+              f"máx={maxima_txt}")
         if dry:
             continue
         try:
