@@ -123,14 +123,16 @@ function hashTexto(s: string): number {
 // bloco de 6h (horário BRT) e desloca pelo tipo do post: no mesmo dia, dica, notícia,
 // trilha e panorama saem em fundos diferentes, e no dia seguinte tudo anda uma cor.
 // `chave` (ex.: id da trilha) separa vários posts do mesmo tipo na mesma rodada.
-export function escolherTema(params: URLSearchParams, tipo: number, chave = ''): Tema {
+// `soClaros` restringe aos fundos claros (o Mapa: o desenho dos estados lê melhor no claro).
+export function escolherTema(params: URLSearchParams, tipo: number, chave = '', soClaros = false): Tema {
   const pedido = params.get('tema') as NomeTema | null
   if (pedido && pedido in TEMAS) return TEMAS[pedido]
   const brt = new Date(Date.now() - 3 * 3600 * 1000)
   const dia = Math.floor(brt.getTime() / 86400000)
   const bloco = Math.floor(brt.getUTCHours() / 6)
-  const i = (dia + bloco + tipo + (chave ? hashTexto(chave) : 0)) % ORDEM_TEMAS.length
-  return TEMAS[ORDEM_TEMAS[i]]
+  const ordem = soClaros ? ORDEM_TEMAS.filter(n => TEMAS[n].claro) : ORDEM_TEMAS
+  const i = (dia + bloco + tipo + (chave ? hashTexto(chave) : 0)) % ordem.length
+  return TEMAS[ordem[i]]
 }
 
 // Cor de destaque no tema: nos fundos claros, o tom claro vira o tom forte da mesma cor.
