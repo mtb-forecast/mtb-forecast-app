@@ -664,6 +664,13 @@ custo extra de Tavily/LLM) e cuida só da parte de vídeo + publicação como Re
     sobra só a cena de título e o vídeo cai pro modo de imagem única sem crossfade
     (`gerar_video`, função de fallback). Se a busca falhar na rota OG (timeout, Pollinations
     fora do ar), o template cai de volta no gradiente puro.
+  - **Limite do Pollinations (26/12/2026)**: o gratuito (`image.pollinations.ai`) dá 1 imagem a cada 45 s
+    por IP, em 576×1024, e responde 402 `FREE_LIMIT` acima disso (perdia 2 das 3 cenas extras). As cenas
+    extras esperam 46 s entre si e, no 402, esperam o "Retry after" e tentam 1 vez mais. Com o segredo
+    `POLLINATIONS_API_KEY` (chave `sk_` de enter.pollinations.ai) usam o endpoint pago
+    `gen.pollinations.ai/image/` (modelo `POLLINATIONS_MODELO`, US$ 0,004/imagem; chave só no cabeçalho
+    `Authorization`, nunca na URL) e, no primeiro erro, caem no gratuito. A cena de título (rota OG na
+    Vercel) continua no gratuito. Testes: `tests/test_reels_pollinations.py`.
   - **SSRF (CodeQL, CWE-918, resolvido 10/09/2026)**: a primeira versão recebia `bg=<url
     pronta>` na rota pública — mesmo validando host/porta/path da URL, o CodeQL continuava
     marcando `js/request-forgery`, porque qualquer reaproveitamento de uma URL externa (mesmo

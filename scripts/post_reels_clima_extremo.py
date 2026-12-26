@@ -84,7 +84,10 @@ SUPABASE_URL   = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY   = os.environ.get("SUPABASE_SERVICE_KEY", "")
 OG_API_BASE    = os.environ.get("OG_API_BASE", "https://mtbforecaster.com.br").rstrip("/")
 DEEPSEEK_KEY   = os.environ.get("DEEPSEEK_API_KEY", "")
-POLLINATIONS_API = "https://image.pollinations.ai/prompt/"
+POLLINATIONS_API = "https://image.pollinations.ai/prompt/"          # gratuito, sem chave
+POLLINATIONS_GEN_API = "https://gen.pollinations.ai/image/"         # com chave (sk_...), cobra por imagem
+POLLINATIONS_MODELO = "tongyi-mai/z-image-turbo"                    # US$ 0,004 por imagem no catálogo (26/12/2026)
+POLLINATIONS_API_KEY = os.environ.get("POLLINATIONS_API_KEY", "").strip()
 
 ENABLED        = os.environ.get("REELS_CLIMA_EXTREMO_ENABLED", "1").strip() != "0"
 POST_INSTAGRAM = os.environ.get("REELS_CLIMA_EXTREMO_INSTAGRAM", "1").strip() != "0"
@@ -249,16 +252,84 @@ def montar_textos_cenas_extra(noticia: dict, n: int) -> list[str]:
     return textos
 
 
-def baixar_imagem_pollinations(prompt: str, seed: int, destino: str) -> bool:
-    url = f"{POLLINATIONS_API}{urllib.parse.quote(prompt)}?width=1080&height=1920&nologo=true&seed={seed}"
+# Plano gratuito do Pollinations: 1 imagem a cada 45 s por rede (IP). Acima disso responde
+# HTTP 402 {"error": {"code": "FREE_LIMIT", "message": "... Retry after 41s ..."}}. Em 26/12/2026
+# as cenas extras, pedidas em sequência, perdiam 2 de 3 para esse limite.
+POLLINATIONS_INTERVALO_S = 46
+POLLINATIONS_ESPERA_MAX_S = 60
+_ultimo_pedido_pollinations: float | None = None
+
+
+def _espera_free_limit(r) -> float | None:
+    """Segundos a esperar se a resposta for o 402 FREE_LIMIT; None se for outro erro."""
+    if r.status_code != 402:
+        return None
     try:
+        erro = (r.json() or {}).get("error") or {}
+    except ValueError:
+        return None
+    if erro.get("code") != "FREE_LIMIT":
+        return None
+    m = re.search(r"Retry after (\d+)\s*s", erro.get("message") or "")
+    espera = int(m.group(1)) + 2 if m else POLLINATIONS_INTERVALO_S
+    return float(min(espera, POLLINATIONS_ESPERA_MAX_S))
+
+
+def _pedir_pollinations(url: str, relogio=time.monotonic, dormir=time.sleep):
+    """GET respeitando o intervalo do plano gratuito; no 402 FREE_LIMIT espera e tenta 1 vez mais."""
+    global _ultimo_pedido_pollinations
+    if _ultimo_pedido_pollinations is not None:
+        falta = POLLINATIONS_INTERVALO_S - (relogio() - _ultimo_pedido_pollinations)
+        if falta > 0:
+            print(f"  … aguardando {falta:.0f}s (limite gratuito do Pollinations)")
+            dormir(falta)
+    _ultimo_pedido_pollinations = relogio()
+    r = requests.get(url, timeout=30)
+    espera = _espera_free_limit(r)
+    if espera is not None:
+        print(f"  … Pollinations no limite gratuito, nova tentativa em {espera:.0f}s")
+        dormir(espera)
+        _ultimo_pedido_pollinations = relogio()
         r = requests.get(url, timeout=30)
-        if not r.ok or "image" not in r.headers.get("content-type", ""):
+    return r
+
+
+def _pedir_pollinations_chave(prompt: str, seed: int):
+    """Endpoint pago (gen.pollinations.ai) com a chave no cabeçalho, nunca na URL. None sem chave."""
+    if not POLLINATIONS_API_KEY:
+        return None
+    params = urllib.parse.urlencode({"model": POLLINATIONS_MODELO, "width": 1080, "height": 1920,
+                                     "seed": seed, "nologo": "true"})
+    url = f"{POLLINATIONS_GEN_API}{urllib.parse.quote(prompt)}?{params}"
+    return requests.get(url, headers={"Authorization": f"Bearer {POLLINATIONS_API_KEY}"}, timeout=60)
+
+
+def _e_imagem(r) -> bool:
+    return r is not None and r.ok and "image" in r.headers.get("content-type", "")
+
+
+def baixar_imagem_pollinations(prompt: str, seed: int, destino: str) -> bool:
+    """Com POLLINATIONS_API_KEY: endpoint pago; no primeiro erro cai para o gratuito (1 a cada 45 s)."""
+    try:
+        r = None
+        if POLLINATIONS_API_KEY:
+            try:
+                r = _pedir_pollinations_chave(prompt, seed)
+            except Exception as exc:
+                print(f"  ⚠ Pollinations com chave falhou ({exc}) — usando o gratuito")
+            if r is not None and not _e_imagem(r):
+                print(f"  ⚠ Pollinations com chave: HTTP {r.status_code} {r.text[:200]!r} — usando o gratuito")
+            fonte = "com chave"
+        if not _e_imagem(r):
+            url = f"{POLLINATIONS_API}{urllib.parse.quote(prompt)}?width=1080&height=1920&nologo=true&seed={seed}"
+            r = _pedir_pollinations(url)
+            fonte = "gratuito"
+        if not _e_imagem(r):
             print(f"  ⚠ Pollinations falhou pra {prompt!r}: HTTP {r.status_code}")
             return False
         with open(destino, "wb") as f:
             f.write(r.content)
-        print(f"  ✓ Cena extra OK ({len(r.content) // 1024}KB): {prompt}")
+        print(f"  ✓ Cena extra OK ({len(r.content) // 1024}KB, {fonte}): {prompt}")
         return True
     except Exception as exc:
         print(f"  ⚠ Erro ao baixar cena extra do Pollinations: {exc}")
