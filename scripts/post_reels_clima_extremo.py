@@ -64,6 +64,7 @@ Env vars opcionais:
 """
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -132,7 +133,19 @@ def buscar_noticia_pendente() -> dict | None:
     if not noticia.get("bullets") or not noticia.get("fontes"):
         print(f"[Reels Clima Extremo] Notícia #{noticia['id']} sem conteúdo (sem bullets/fontes) — nada a postar")
         return None
+    # Manchete "Sem alerta de clima extremo ... hoje": mesma regra de post_noticia_externa.py.
+    if _MANCHETE_SEM_ALERTA.search(noticia.get("frase_destaque") or ""):
+        print(f"[Reels Clima Extremo] Notícia #{noticia['id']} diz que não há alerta — nada a postar")
+        return None
     return noticia
+
+
+# Mantida igual à de post_noticia_externa.py (os dois scripts não se importam).
+_MANCHETE_SEM_ALERTA = re.compile(
+    r"\b(sem|nenhum|nenhuma|n[ãa]o\s+h[áa]|aus[êe]ncia\s+de)\s+(\w+\s+){0,2}"
+    r"(alertas?|eventos?|registros?|ocorr[êe]ncias?|not[íi]cias?|avisos?)\b",
+    re.IGNORECASE,
+)
 
 
 _PALAVRAS_CHAVE_IMAGEM = [
