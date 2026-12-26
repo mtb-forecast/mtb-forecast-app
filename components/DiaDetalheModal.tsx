@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { IconX, IconDroplet, IconWind, IconThermometer, IconSunrise, IconSunset } from '@tabler/icons-react'
+import { buscarOpenMeteo } from '@/lib/clima/openMeteo'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -72,10 +73,12 @@ export default function DiaDetalheModal({
   // Fetch hourly + solar data from Open-Meteo
   useEffect(() => {
     const ctrl = new AbortController()
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=precipitation,precipitation_probability,temperature_2m,wind_speed_10m&daily=sunrise,sunset&timezone=America%2FSao_Paulo&forecast_days=5`
-
-    fetch(url, { signal: ctrl.signal })
-      .then(r => r.json())
+    // Open-Meteo e, no primeiro erro, a reserva (WeatherAPI via /api/clima; só 3 dias)
+    buscarOpenMeteo<any>({ // eslint-disable-line @typescript-eslint/no-explicit-any
+      latitude: lat, longitude: lon,
+      hourly: 'precipitation,precipitation_probability,temperature_2m,wind_speed_10m',
+      daily: 'sunrise,sunset', forecast_days: 5,
+    }, ctrl.signal)
       .then(data => {
         const times: string[] = data.hourly?.time ?? []
         const startIdx = times.findIndex(t => t.startsWith(dateStr))

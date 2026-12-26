@@ -4,9 +4,11 @@
 // previsão (a cada 4h) não toca no histórico.
 //
 // Mesma regra do aviso da página da trilha (components/condicao/useClimaAoVivo.ts): soma a
-// precipitação horária do Open-Meteo com horário > gerado_em e <= agora; avisa a partir de
+// precipitação horária do Open-Meteo (reserva: WeatherAPI via /api/clima) com horário > gerado_em e <= agora; avisa a partir de
 // CHUVA_RECENTE_MIN_MM. Aqui em lote: UMA requisição multi-coordenada para todos os cards.
 // Só exibição — não muda status, cor nem ordem dos cards.
+
+import { buscarOpenMeteo } from './clima/openMeteo'
 
 export const CHUVA_RECENTE_MIN_MM = 0.5
 
@@ -52,11 +54,12 @@ export function agruparPontos(pontos: PontoChuva[], agora: number) {
   return [...grupos.values()]
 }
 
-export function urlChuvaRecente(lats: number[], lons: number[], pastHours: number): string {
-  return 'https://api.open-meteo.com/v1/forecast'
-    + `?latitude=${lats.join(',')}&longitude=${lons.join(',')}`
-    + `&hourly=precipitation&past_hours=${pastHours}&forecast_hours=1`
-    + '&timezone=America%2FSao_Paulo'
+export function paramsChuvaRecente(lats: number[], lons: number[], pastHours: number) {
+  return {
+    latitude: lats.join(','), longitude: lons.join(','),
+    hourly: 'precipitation', past_hours: pastHours, forecast_hours: 1,
+    timezone: 'America/Sao_Paulo',
+  }
 }
 
 // Devolve { trilhaId: mm desde o report }. Falha de rede = objeto vazio (sem aviso, nunca erro).
@@ -70,9 +73,8 @@ export async function buscarChuvaRecente(
     const maisAntigo = Math.min(...lote.flatMap(g => g.pontos.map(p => p.gerado)))
     const pastHours = Math.min(MAX_HORAS, Math.ceil((agora - maisAntigo) / 3_600_000) + 1)
     try {
-      const r = await fetch(urlChuvaRecente(lote.map(g => g.lat), lote.map(g => g.lon), pastHours), { signal })
-      if (!r.ok) continue
-      const corpo = await r.json()
+      // Open-Meteo e, no primeiro erro, a reserva (WeatherAPI via /api/clima)
+      const corpo = await buscarOpenMeteo(paramsChuvaRecente(lote.map(g => g.lat), lote.map(g => g.lon), pastHours), signal)
       // 1 coordenada → objeto; várias → array (mesma regra do batch do pipeline)
       const itens: RespostaOM[] = Array.isArray(corpo) ? corpo : [corpo]
       lote.forEach((g, j) => {

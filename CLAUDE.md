@@ -565,6 +565,15 @@ manualmente no app do Instagram.
   `headers: SEM_CACHE` (`no-store`). O padrão do `ImageResponse` é `immutable, max-age=1 ano`, e a CDN
   da Vercel guardava a URL até o próximo deploy (`X-Vercel-Cache: HIT`): a mesma trilha sorteada de
   novo saía com o status antigo, e a mesma dica repetia o fundo. Rota nova de imagem usa o mesmo.
+- **Mapa das trilhas por região (26/12/2026)**: `/api/og/instagram/mapa?regiao=<chave>`, postado por
+  `scripts/post_instagram_mapa.py` no `instagram-post.yml`, depois do Story de condição (após cada rodada do
+  pipeline). Regiões em `public/geo/regioes-mapa.json` (nome, bbox, cidades de referência), lidas pela rota e
+  pelo script: mudar só ali. O script sorteia uma região entre as que têm trilha monitorada. Contorno dos
+  estados pela malha do IBGE em `public/geo/ufs-br.json`. Cor de cada ponto via `resumirTrilha` (a mesma do
+  pino do `/mapa`, com `previsao_blocos`): sem favorito = cinza, pump track = roxo. Interruptor
+  `instagram_mapa` (ou `INSTAGRAM_MAPA_ENABLED=false`); `REGIAO=bh` força. Testes em
+  `tests/test_post_instagram_mapa.py`. Fora das regiões hoje: Capitólio, Gov. Valadares e Simão Pereira (MG),
+  Vitória/Serra (ES) e Viamão (RS), todas sem trilha monitorada.
 - **Story da trilha** não usa mais foto: o bucket `instagram-bg` tinha 1 das 35 fotos sorteadas e
   quase todo post saía preto. Cor = veredicto exibido (pior entre 12h e 48h, `selecionarVeredicto`;
   relato "fechada" dos últimos 7 dias vence). Números: última chuva, chuva prevista 24h (soma de
@@ -796,6 +805,9 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 | Calor (alertas) | OM → WeatherAPI |
 | Narrativa | DeepSeek → Claude → Gemini → Groq → texto local |
 | Texto composta / notícias | DeepSeek → Claude (→ texto local na composta) |
+| Tempo no navegador (chuva desde o report, clima ao vivo, modal hora a hora) | Open-Meteo direto do navegador → `/api/clima` (WeatherAPI no formato do OM) |
+| Previsão estendida das seleções (servidor) | Open-Meteo → WeatherAPI no formato do OM (só 3 dias) |
+| Busca da notícia externa | Tavily → tool `web_search` do Claude (fontes só dos `web_search_tool_result`) |
 | E-mail | Resend → Brevo (`lib/email.ts`, usado por `/api/send-email` e pelas notificações de seleção e de trilha aprovada; só 400/422 não vão para o Brevo) |
 
 - **Disjuntores** (o primeiro sinal de "fora" desliga a fonte no resto da execução): OWM no 429
@@ -804,8 +816,17 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 - A WeatherAPI hora a hora corta as horas de hoje que ainda não passaram (o history.json de hoje
   traz a previsão do resto do dia). Horário sempre pelo `time_epoch` (o `time` é no fuso do local).
 - O Hourly e o passo de alertas recebem `WEATHERAPI_KEY` no workflow.
-- Ainda sem reserva: Open-Meteo no navegador (`lib/chuvaRecente.ts`, `useClimaAoVivo`,
-  `previsaoEstendida`, `DiaDetalheModal`), INPE (fogo), Tavily (busca da notícia externa).
+- **Open-Meteo do app (26/12/2026)**: `lib/clima/openMeteo.ts` (`buscarOpenMeteo`) chama o OM direto
+  do navegador (cada usuário com o seu IP; passar tudo pelo servidor concentraria as consultas nos IPs
+  da Vercel) e, no primeiro erro, `/api/clima` com os mesmos parâmetros. A rota monta a resposta da
+  WeatherAPI no formato do OM (`lib/clima/weatherapiComoOM.ts`): horário por `time_epoch` em BRT, dias
+  passados pelo history.json, janela `past_hours`/`forecast_hours`/`forecast_days` igual à do OM,
+  multi-coordenada (1 → objeto, várias → array), nascer/pôr do sol convertidos do fuso do local para
+  BRT, `fonte: "weatherapi"` no corpo. Precisa de `WEATHERAPI_KEY` na Vercel (sem ela, 503 e o card
+  fica sem o dado, como antes). Consulta nova ao OM no app usa `buscarOpenMeteo`, nunca `fetch` direto.
+- **Notícia externa**: Tavily sem resultado é dia sem notícia, não aciona a reserva. Testes em
+  `tests/test_noticia_externa_busca.py`.
+- Ainda sem reserva: INPE (fogo; alternativa seria o NASA FIRMS, que exige chave).
   Instagram e Strava não têm alternativa.
 - Testes: `tests/test_pipeline_fallback_om.py`, `tests/test_forecast_only.py` (WeatherAPI),
   `tests/test_alertas_risco.py` (calor), `tests/test_pipeline_owm_cota.py`.

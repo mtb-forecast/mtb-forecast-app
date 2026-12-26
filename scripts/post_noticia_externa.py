@@ -33,6 +33,9 @@ Uso:
 Env vars obrigatórias:
   SUPABASE_URL, SUPABASE_SERVICE_KEY, TAVILY_API_KEY
 
+Busca: Tavily e, no primeiro erro dela, a tool web_search do Claude (ANTHROPIC_API_KEY),
+com as fontes tiradas dos resultados reais da busca (fontes_da_resposta_busca).
+
 Env vars opcionais:
   DEEPSEEK_API_KEY   provider primário do resumo (recomendado)
   ANTHROPIC_API_KEY  fallback do resumo se DeepSeek falhar/não configurada
@@ -130,10 +133,8 @@ def _tavily_search(include_domains: list[str] | None) -> list[dict]:
     return r.json().get("results", [])
 
 
-def buscar_fontes() -> list[dict]:
-    """Busca real na web via Tavily (topic=news, últimas 24h). Retorna lista
-    de {"titulo", "url", "resumo"} — nunca inventado, sempre resultado bruto
-    da API.
+def _fontes_tavily() -> list[dict]:
+    """Busca real na web via Tavily (topic=news, últimas 24h).
 
     Tenta primeiro restrito a domínios brasileiros (_TAVILY_DOMINIOS_BR); o
     índice de notícias da Tavily nem sempre tem artigo recente casando com a
@@ -163,6 +164,98 @@ def buscar_fontes() -> list[dict]:
             "resumo": (item.get("content") or "")[:600],
         })
     return fontes
+
+
+_CLAUDE_BUSCA_MODEL = "claude-haiku-4-5-20251001"
+
+_PROMPT_BUSCA = (
+    "Pesquise na web notícias das últimas 24 horas sobre clima extremo no BRASIL: seca, "
+    "temporal, chuva forte, onda de calor, alertas meteorológicos regionais (Inmet, Defesa "
+    "Civil). Prefira veículos brasileiros (g1, Climatempo, MetSul, CNN Brasil, UOL, gov.br). "
+    "Depois, liste em poucas frases o que encontrou, citando as fontes."
+)
+
+
+def fontes_da_resposta_busca(body: dict) -> list[dict]:
+    """Extrai as fontes de uma resposta do Claude com a tool web_search.
+
+    Só entram URLs que vieram de um bloco web_search_tool_result (resultado real
+    da busca), nunca links escritos pelo modelo no texto. O trecho de cada fonte
+    vem das citações (cited_text) que apontam para aquela URL."""
+    fontes: dict[str, dict] = {}
+    for bloco in body.get("content") or []:
+        if bloco.get("type") != "web_search_tool_result":
+            continue
+        conteudo = bloco.get("content")
+        if not isinstance(conteudo, list):  # erro da busca vem como objeto
+            continue
+        for r in conteudo:
+            url = r.get("url")
+            if r.get("type") == "web_search_result" and url and url not in fontes:
+                fontes[url] = {"titulo": r.get("title") or url, "url": url, "resumo": ""}
+    for bloco in body.get("content") or []:
+        if bloco.get("type") != "text":
+            continue
+        for c in bloco.get("citations") or []:
+            f = fontes.get(c.get("url") or "")
+            trecho = (c.get("cited_text") or "").strip()
+            if f is not None and trecho and len(f["resumo"]) < 600:
+                f["resumo"] = (f["resumo"] + " " + trecho).strip()[:600]
+    return list(fontes.values())[:8]
+
+
+def _fontes_claude_web_search() -> list[dict]:
+    """Reserva da Tavily: busca com a tool web_search do Claude. Última fonte da
+    cadeia, então vale uma nova tentativa em erro de rede/5xx/429."""
+    if not ANTHROPIC_KEY:
+        raise RuntimeError("ANTHROPIC_API_KEY não configurada (reserva da busca)")
+    payload = {
+        "model": _CLAUDE_BUSCA_MODEL,
+        "max_tokens": 2048,  # mínimo com web_search (ver CLAUDE.md)
+        "tools": [{
+            "type": "web_search_20250305", "name": "web_search", "max_uses": 3,
+            "user_location": {"type": "approximate", "country": "BR", "timezone": "America/Sao_Paulo"},
+        }],
+        "messages": [{"role": "user", "content": _PROMPT_BUSCA}],
+    }
+    headers = {
+        "Content-Type": "application/json",
+        "x-api-key": ANTHROPIC_KEY,
+        "anthropic-version": "2023-06-01",
+    }
+    last_err = None
+    for attempt in range(2):
+        try:
+            r = requests.post("https://api.anthropic.com/v1/messages", json=payload, headers=headers, timeout=90)
+            if not r.ok:
+                last_err = f"HTTP {r.status_code}: {r.text[:300]}"
+                if r.status_code < 500 and r.status_code != 429:
+                    break
+                time.sleep(3)
+                continue
+            body = r.json()
+            usage = body.get("usage", {})
+            log_api("anthropic", "web_search",
+                    tokens_in=usage.get("input_tokens", 0),
+                    tokens_out=usage.get("output_tokens", 0), sucesso=1)
+            return fontes_da_resposta_busca(body)
+        except requests.RequestException as exc:
+            last_err = str(exc)
+            time.sleep(3)
+    log_api("anthropic", "web_search", sucesso=0, falhas=1)
+    raise RuntimeError(f"Falha na busca via Claude web_search: {last_err}")
+
+
+def buscar_fontes() -> list[dict]:
+    """Fontes reais de notícia: Tavily e, no primeiro erro dela, a tool
+    web_search do Claude (regra do app: toda API tem reserva). Retorna lista de
+    {"titulo", "url", "resumo"} — nunca inventado, sempre resultado bruto da
+    busca. Tavily sem resultado não é erro: é dia sem notícia."""
+    try:
+        return _fontes_tavily()
+    except Exception as exc:  # noqa: BLE001 — qualquer falha da Tavily aciona a reserva
+        print(f"[Notícia Externa] Tavily falhou ({exc}) — buscando via Claude web_search")
+        return _fontes_claude_web_search()
 
 
 def _build_prompt_resumo(fontes: list[dict]) -> str:

@@ -2,7 +2,31 @@
 // D+1/D+2/D+3 via condicoes.fds_dN, calculado pelo pipeline Python) pra datas
 // mais distantes, usada quando uma seleção de trilhas (feature isolada) tem
 // data além do alcance do pipeline. Chamada direta e isolada ao Open-Meteo
-// forecast diário — não toca em nenhuma lógica de chuva histórica/veredicto.
+// forecast diário (reserva: WeatherAPI) — não toca em nenhuma lógica de chuva histórica/veredicto.
+import { buscarPontoWeatherAPI, lerParams } from './clima/weatherapiComoOM'
+
+const DIARIO = 'temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max'
+
+// Open-Meteo e, no primeiro erro, a WeatherAPI no mesmo formato (só 3 dias: data mais distante
+// fica sem previsão, como já acontece além dos 16 dias do OM).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function buscarDiario(lat: number, lon: number): Promise<any | null> {
+  const query = `latitude=${lat}&longitude=${lon}&daily=${DIARIO}&timezone=America%2FSao_Paulo&forecast_days=16`
+  try {
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`, { next: { revalidate: 3600 } })
+    if (res.ok) return await res.json()
+  } catch {
+    // vai para a reserva
+  }
+  const chave = process.env.WEATHERAPI_KEY
+  if (!chave) return null
+  try {
+    return await buscarPontoWeatherAPI(chave, lat, lon, lerParams(new URLSearchParams(query)))
+  } catch {
+    return null
+  }
+}
+
 export type PrevisaoDiaExtendida = {
   data: string
   tmax: number | null
@@ -18,16 +42,8 @@ export async function buscarPrevisaoEstendida(
   dataAlvo: string
 ): Promise<PrevisaoDiaExtendida | null> {
   try {
-    const url = new URL('https://api.open-meteo.com/v1/forecast')
-    url.searchParams.set('latitude', String(lat))
-    url.searchParams.set('longitude', String(lon))
-    url.searchParams.set('daily', 'temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max')
-    url.searchParams.set('timezone', 'America/Sao_Paulo')
-    url.searchParams.set('forecast_days', '16')
-
-    const res = await fetch(url.toString(), { next: { revalidate: 3600 } })
-    if (!res.ok) return null
-    const json = await res.json()
+    const json = await buscarDiario(lat, lon)
+    if (!json) return null
 
     const dias: string[] | undefined = json?.daily?.time
     const idx = dias?.indexOf(dataAlvo) ?? -1
