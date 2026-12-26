@@ -693,6 +693,8 @@ custo extra de Tavily/LLM) e cuida só da parte de vídeo + publicação como Re
   `status_code=FINISHED` antes de `media_publish`.
 - **Controle de duplicidade**: coluna `noticias_externas.reels_postado_em` — se já
   preenchida, o script sai sem reprocessar.
+  Só notícia das últimas 24h (`JANELA_NOTICIA_H`, por `created_at`, 26/12/2026): num dia em que a
+  notícia é barrada, o Reels não pega a do dia anterior.
 - **Agendamento**: `reels-clima-extremo.yml`, 07h20 BRT, 20min depois de
   `noticia-externa.yml` (07h BRT) pra garantir que a notícia do dia já foi gravada.
 
