@@ -55,6 +55,8 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import funcionalidades as ff  # noqa: E402 — interruptores em /admin/funcionalidades
 from mtb_api_logger import log_api, gravar_uso_api
 
 SUPABASE_URL      = os.environ.get("SUPABASE_URL", "").rstrip("/")
@@ -283,9 +285,11 @@ def main() -> None:
 def _main() -> None:
     print(f"MTB Forecaster — Agregação de trilhas compostas {'[DRY RUN]' if DRY_RUN else ''}")
 
-    if not ENABLED:
-        print("TRILHAS_COMPOSTAS_ENABLED=0 — pulando execução.")
+    global TEXTO_ENABLED
+    if not (ENABLED and ff.ligado("trilhas_compostas")):
+        print("Trilhas compostas desligadas — pulando execução.")
         return
+    TEXTO_ENABLED = TEXTO_ENABLED and ff.ligado("texto_composta")
     if not SUPABASE_URL or not SUPABASE_KEY:
         raise SystemExit("SUPABASE_URL e SUPABASE_SERVICE_KEY são obrigatórios")
 

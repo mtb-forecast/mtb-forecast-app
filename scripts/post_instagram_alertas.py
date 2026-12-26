@@ -14,7 +14,7 @@ calor forte não gera evento). Cada evento é tratado uma vez só (tabela alerta
 - Falha de publicação: o evento não é marcado (tenta de novo na próxima rodada, até 24h) e o
   script termina com exit 1 (invariante 15: nunca engolir erro de publicação).
 
-Desligar: variável do repositório ALERTAS_INSTAGRAM_ENABLED=false.
+Desligar: /admin/funcionalidades (alertas_instagram).
 Teste sem postar: --dry-run (ou DRY_RUN=1).
 """
 
@@ -27,6 +27,7 @@ import requests
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import instagram_comum as ig  # noqa: E402
+import funcionalidades as ff  # noqa: E402 — interruptores em /admin/funcionalidades
 
 OG_API_BASE = os.environ.get("OG_API_BASE", "https://mtbforecaster.com.br").rstrip("/")
 SUPABASE_URL = (os.environ.get("SUPABASE_URL") or os.environ.get("NEXT_PUBLIC_SUPABASE_URL") or "").rstrip("/")
@@ -114,8 +115,9 @@ def _postar(url: str, dry: bool) -> str | None:
 
 
 def main(argv: list[str]) -> int:
-    if os.environ.get("ALERTAS_INSTAGRAM_ENABLED", "").strip().lower() == "false":
-        print("[Alertas IG] desligado (ALERTAS_INSTAGRAM_ENABLED=false)")
+    if not (ff.ligado("alertas_risco", env="ALERTAS_RISCO_ENABLED")
+            and ff.ligado("alertas_instagram", env="ALERTAS_INSTAGRAM_ENABLED")):
+        print("[Alertas IG] desligado")
         return 0
     dry = "--dry-run" in argv or os.environ.get("DRY_RUN", "").strip() == "1"
     faltam = [n for n, v in (("SUPABASE_URL", SUPABASE_URL), ("SUPABASE_SERVICE_KEY", SUPABASE_KEY)) if not v]

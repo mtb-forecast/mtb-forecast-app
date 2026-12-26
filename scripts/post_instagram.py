@@ -38,6 +38,8 @@ from datetime import datetime, timezone
 import requests
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import funcionalidades as ff  # noqa: E402 — interruptores em /admin/funcionalidades
 from mtb_api_logger import gravar_uso_api
 import instagram_comum as ig
 
@@ -213,6 +215,8 @@ def main():
 
 
 def _main():
+    if not ff.ligado("instagram_story_condicao"):
+        return
     validate_env()
 
     print("=" * 60)

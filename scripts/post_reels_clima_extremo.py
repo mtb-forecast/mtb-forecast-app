@@ -74,6 +74,8 @@ from datetime import datetime, timezone
 import requests
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import funcionalidades as ff  # noqa: E402 — interruptores em /admin/funcionalidades
 from mtb_api_logger import log_api, gravar_uso_api
 import instagram_comum as ig
 
@@ -412,9 +414,11 @@ def main() -> None:
 
 
 def _main() -> None:
-    if not ENABLED:
-        print("[Reels Clima Extremo] REELS_CLIMA_EXTREMO_ENABLED=0 — desligado")
+    global POST_INSTAGRAM
+    if not (ENABLED and ff.ligado("reels_clima_extremo")):
+        print("[Reels Clima Extremo] desligado")
         return
+    POST_INSTAGRAM = POST_INSTAGRAM and ff.ligado("reels_instagram")
     if not SUPABASE_URL or not SUPABASE_KEY:
         raise RuntimeError("SUPABASE_URL / SUPABASE_SERVICE_KEY não configuradas")
 
@@ -438,7 +442,7 @@ def _main() -> None:
         video_url = upload_video(video_path, noticia_id)
 
     if not POST_INSTAGRAM:
-        print("[Reels Clima Extremo] REELS_CLIMA_EXTREMO_INSTAGRAM=0 — vídeo gerado mas não publicado")
+        print("[Reels Clima Extremo] publicação no Instagram desligada — vídeo gerado mas não publicado")
         return
 
     missing = ig.env_ausentes()

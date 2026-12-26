@@ -34,6 +34,8 @@ from datetime import datetime, timezone
 import requests
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import funcionalidades as ff  # noqa: E402 — interruptores em /admin/funcionalidades
 from mtb_api_logger import gravar_uso_api
 import instagram_comum as ig
 
@@ -107,6 +109,8 @@ def main():
 
 
 def _main():
+    if not ff.ligado("instagram_dica"):
+        return
     parser = argparse.ArgumentParser(description="Posta dica no Instagram Feed (round-robin via Supabase)")
     parser.add_argument("--id", type=int, required=False,
                         help="ID da dica (1–20). Se omitido usa DICA_ID env ou round-robin automático.")
