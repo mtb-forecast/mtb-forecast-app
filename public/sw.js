@@ -1,9 +1,8 @@
-const CACHE_NAME = 'mtb-forecaster-v3'
+const CACHE_NAME = 'mtb-forecaster-v4'
 const STATIC_ASSETS = [
   '/manifest.json',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/icon-apple.png',
+  '/icone-app-192.png',
+  '/icone-app-512.png',
 ]
 
 self.addEventListener('install', (event) => {
@@ -29,7 +28,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return
 
   const isStaticAsset =
-    url.pathname.startsWith('/icons/') ||
+    url.pathname.startsWith('/brand/') ||
+    url.pathname.startsWith('/icone-app-') ||
     url.pathname === '/manifest.json'
 
   if (!isStaticAsset) return

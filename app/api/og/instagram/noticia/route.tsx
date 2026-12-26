@@ -96,7 +96,7 @@ export async function GET(req: NextRequest) {
             padding: '200px 84px 230px 84px',
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Marca tema={t} cor={mint.cor} />
+              <Marca tema={t} />
               <div style={{
                 display: 'flex', fontWeight: 800, fontSize: 26, color: t.texto70,
                 padding: '8px 18px', borderRadius: 999, border: `1.5px solid ${t.linha}`,

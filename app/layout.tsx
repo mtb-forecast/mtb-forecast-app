@@ -33,15 +33,7 @@ export const metadata: Metadata = {
   title: 'MTB Forecaster',
   description: 'Condições de trilhas e pump tracks em tempo real. Previsão do tempo, modelo de solo e veredicto para pedalar com segurança.',
   keywords: ['mountain bike', 'trilhas', 'pump track', 'previsão', 'condições', 'MTB', 'solo', 'chuva', 'enduro', 'DH'],
-  icons: {
-    icon: [
-      { url: '/icons/icon.svg', type: 'image/svg+xml' },
-      { url: '/icons/icon-192.png', type: 'image/png', sizes: '192x192' },
-      { url: '/icons/icon-512.png', type: 'image/png', sizes: '512x512' },
-    ],
-    apple: '/icons/icon-apple.png',
-    shortcut: '/icons/icon-192.png',
-  },
+  // Ícones: app/favicon.ico, app/icon.svg e app/apple-icon.png (convenção do App Router)
   openGraph: {
     title: 'MTB Forecaster',
     description: 'Trilhas e pump tracks monitorados em tempo real no Brasil.',
@@ -64,7 +56,6 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="MTB Forecaster" />
-        <link rel="apple-touch-icon" href="/icons/icon-apple.png" />
         {/* Preconnect para Open-Meteo — usado em CondicaoCard (dados ao vivo) */}
         <link rel="preconnect" href="https://api.open-meteo.com" />
         <link rel="dns-prefetch" href="https://api.open-meteo.com" />

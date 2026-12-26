@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { ESTADOS_BRASIL } from '@/lib/types'
 import { IconBolt, IconMap2, IconBellRinging, IconSun, IconCheck } from '@tabler/icons-react'
+import Logo from '@/components/Logo'
 
 type FormData = {
   nome: string
@@ -290,18 +291,7 @@ function CadastroContent() {
           position: 'relative', zIndex: 1,
           display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none',
         }}>
-          <span style={{
-            width: 28, height: 28, background: '#F4F3EF', borderRadius: 7,
-            display: 'grid', placeItems: 'center', flexShrink: 0,
-          }}>
-            <IconBolt size={16} stroke={2.4} color="#0E0F0D" />
-          </span>
-          <span style={{
-            fontFamily: 'var(--font-barlow-condensed)', fontWeight: 800,
-            fontSize: 22, textTransform: 'uppercase', letterSpacing: '.5px', color: '#F4F3EF',
-          }}>
-            MTB Forecaster
-          </span>
+          <Logo variant="vertical" tone="escuro" height={96} />
         </Link>
 
         <div style={{ position: 'relative', zIndex: 1, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '48px 0 32px' }}>
@@ -347,21 +337,10 @@ function CadastroContent() {
       }}>
 
         {/* Mobile logo */}
-        <Link href="/" className="lg:hidden" style={{
-          display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', marginBottom: 36,
+        <Link href="/" className="flex lg:hidden" style={{
+          alignItems: 'center', gap: 10, textDecoration: 'none', marginBottom: 36,
         }}>
-          <span style={{
-            width: 24, height: 24, background: '#F4F3EF', borderRadius: 6,
-            display: 'grid', placeItems: 'center', flexShrink: 0,
-          }}>
-            <IconBolt size={14} stroke={2.4} color="#0E0F0D" />
-          </span>
-          <span style={{
-            fontFamily: 'var(--font-barlow-condensed)', fontWeight: 800,
-            fontSize: 20, textTransform: 'uppercase', letterSpacing: '.5px', color: '#F4F3EF',
-          }}>
-            MTB Forecaster
-          </span>
+          <Logo variant="vertical" tone="escuro" height={72} />
         </Link>
 
         <div style={{ maxWidth: 420, width: '100%' }}>

@@ -56,6 +56,7 @@ export async function POST(request: Request) {
             to: [profile.email],
             subject: `✅ Sua trilha "${trail_name}" foi aprovada!`,
             html: `
+              <img src="https://www.mtbforecaster.com.br/brand/horizontal-fundo-claro-1600.png" width="156" height="45" alt="MTB Forecaster" style="display:block;border:0;width:156px;height:45px;margin:0 0 20px">
               <p>Olá, ${nome}!</p>
               <p>Sua trilha <strong>${trail_name}</strong> foi aprovada e já está disponível no MTB Forecaster.</p>
               <p><a href="https://mtbforecaster.com.br/trilhas">Ver trilhas →</a></p>

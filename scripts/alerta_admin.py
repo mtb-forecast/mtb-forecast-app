@@ -40,12 +40,18 @@ def emails_admins(sb_url: str, sb_key: str) -> list[str]:
     return sorted({r["email"].strip() for r in rows if (r.get("email") or "").strip()})
 
 
+# Logo em PNG com URL absoluta (cliente de e-mail não mostra SVG); fundo branco = versão clara
+LOGO_PNG = "https://www.mtbforecaster.com.br/brand/horizontal-fundo-claro-1600.png"
+
+
 def montar_email(assunto: str, mensagem: str, link: str | None, icone: str = "⚠️") -> dict:
     paragrafos = "".join(f"<p style='margin:0 0 12px'>{html.escape(p)}</p>" for p in mensagem.split("\n") if p.strip())
     botao = (f"<p style='margin:20px 0 0'><a href='{html.escape(link, quote=True)}' "
              "style='background:#1e2e1a;color:#fff;padding:10px 18px;border-radius:8px;"
              "text-decoration:none;font-weight:700'>Ver detalhes</a></p>") if link else ""
     corpo = (f"<div style='font-family:Arial,sans-serif;font-size:15px;color:#1f2418;max-width:560px'>"
+             f"<img src='{LOGO_PNG}' width='156' height='45' alt='MTB Forecaster' "
+             "style='display:block;border:0;width:156px;height:45px;margin:0 0 20px'>"
              f"<h2 style='margin:0 0 16px;font-size:18px'>{html.escape(icone + ' ' if icone and not assunto.startswith(icone) else '')}{html.escape(assunto)}</h2>{paragrafos}{botao}"
              f"<p style='margin:24px 0 0;font-size:12px;color:#6b7066'>Aviso automático do MTB Forecaster</p></div>")
     texto = f"{assunto}\n\n{mensagem}" + (f"\n\nDetalhes: {link}" if link else "")

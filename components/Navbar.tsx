@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { LogoHeader } from '@/components/Logo'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useRouter, usePathname } from 'next/navigation'
@@ -99,15 +100,10 @@ export default function Navbar() {
         }}>
           <Link
             href={isLoggedIn ? '/feed' : '/'}
-            style={{
-              fontWeight: 800,
-              letterSpacing: '0.08em',
-              fontSize: '0.9375rem',
-              color: '#fff',
-              textDecoration: 'none',
-            }}
+            aria-label="MTB Forecaster"
+            style={{ display: 'flex', alignItems: 'center', textDecoration: 'none' }}
           >
-            MTB FORECASTER
+            <LogoHeader tone="escuro" />
           </Link>
 
           {isLoggedIn && (

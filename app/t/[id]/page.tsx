@@ -1,9 +1,10 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
+import { LogoHeader } from '@/components/Logo'
 import { Suspense } from 'react'
 import { createClient } from '@supabase/supabase-js'
 import {
-  IconArrowsUpDown, IconArrowUpRight, IconBolt, IconCalendarEvent, IconClock, IconCloudRain,
+  IconArrowsUpDown, IconArrowUpRight, IconCalendarEvent, IconClock, IconCloudRain,
   IconLock, IconMapPin, IconMessage2, IconPlant2, IconRoute, IconSun,
 } from '@tabler/icons-react'
 import { formatLocalidade } from '@/lib/geocoding'
@@ -288,12 +289,7 @@ export default async function TrilhaPreviewPage({ params }: { params: Promise<{ 
         {/* Navbar no padrão da página inicial — sem dados, pinta no primeiro flush */}
         <nav style={{ position: 'relative', zIndex: 2, maxWidth: 1200, margin: '0 auto', padding: '18px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', color: '#F4F3EF' }}>
-            <span style={{ width: 30, height: 30, borderRadius: 9, background: '#F4F3EF', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-              <IconBolt size={17} stroke={2.4} color="#141612" />
-            </span>
-            <span style={{ fontFamily: 'var(--font-barlow-condensed)', fontWeight: 800, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
-              MTB Forecaster
-            </span>
+            <LogoHeader tone="escuro" />
           </Link>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Link href={`/login?redirect=/trilhas/${id}`} className="tp-nav-link">Entrar</Link>

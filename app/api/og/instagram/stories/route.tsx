@@ -169,7 +169,7 @@ export async function GET(req: NextRequest) {
           }}>
             {/* Topo */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Marca tema={t} cor={cor} />
+              <Marca tema={t} />
               <div style={{
                 display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: 26, color: t.texto70,
                 padding: '8px 18px', borderRadius: 999, border: `1.5px solid ${t.linha}`,

@@ -42,6 +42,7 @@ async function enviarEmail(perfil: PerfilNotif, nome: string, selecao: SelecaoNo
         subject: `Você foi adicionado à seleção "${selecao.nome}"`,
         html: `
           <div style="font-family: -apple-system, sans-serif; max-width: 480px; margin: 0 auto; color: #1A1D18;">
+            <img src="https://www.mtbforecaster.com.br/brand/horizontal-fundo-claro-1600.png" width="156" height="45" alt="MTB Forecaster" style="display:block;border:0;width:156px;height:45px;margin:0 0 20px">
             <h2 style="margin: 0 0 12px;">🚵 ${nome}, bora pedalar?</h2>
             <p style="font-size: 14px; line-height: 1.6;">
               Você foi adicionado à seleção <strong>${selecao.nome}</strong>, marcada pra <strong>${dataFmt}</strong>.
