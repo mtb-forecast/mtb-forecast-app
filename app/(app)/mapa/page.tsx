@@ -9,6 +9,7 @@ import { condicoesArray } from '@/lib/display'
 import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
 import { buscarChuvaRecente, formatarChuvaRecente, CHUVA_RECENTE_MIN_MM, type PontoChuva } from '@/lib/chuvaRecente'
 import { buscarAlertasRisco, ESTILO_ALERTA, type AlertaRisco } from '@/lib/alertasRisco'
+import { DICA_SEM_MONITORAMENTO } from '@/lib/climaSemFavorito'
 import {
   resumirTrilha, CardTrilhaEstilos, COR, TEXTO_TOM, FUNDO_TOM, BRILHO, type Tom, type SoloChave,
 } from '@/components/CardTrilhaAgora'
@@ -285,7 +286,7 @@ export default function MapaPage() {
           cor, textoCor: TEXTO_TOM[tom], halo: FUNDO_TOM[tom], brilho: BRILHO[tom],
           status: inactive && card.status === 'Aguardando dados' ? 'Sem monitoramento' : card.status,
           nome: card.nome, local: card.local, chips,
-          dica: inactive ? 'Favorite pra ativar o monitoramento' : undefined,
+          dica: inactive ? DICA_SEM_MONITORAMENTO : undefined,
           cta: 'Ver trilha',
         })
       }
