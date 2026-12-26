@@ -140,7 +140,7 @@ export async function GET(req: NextRequest) {
               {bullets.map((b, i) => (
                 <div key={i} style={{
                   display: 'flex', gap: 24, padding: '26px 28px', borderRadius: 28,
-                  backgroundColor: t.claro ? t.cartao : 'rgba(14,19,11,0.78)', border: `1.5px solid ${t.linha}`,
+                  backgroundColor: bgDataUri ? 'rgba(14,19,11,0.78)' : t.cartao, border: `1.5px solid ${t.linha}`,
                 }}>
                   <div style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'center', width: 62, height: 62, flexShrink: 0,
