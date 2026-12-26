@@ -86,7 +86,7 @@ export async function GET(req: NextRequest) {
             padding: '76px 96px 64px 96px',
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Marca tema={t} cor={cor} tamanho={24} />
+              <Marca tema={t} altura={40} />
               <div style={{ display: 'flex', fontWeight: 800, fontSize: 22, letterSpacing: 3, color: t.texto45 }}>
                 DICA {numero}/{String(total).padStart(2, '0')}
               </div>

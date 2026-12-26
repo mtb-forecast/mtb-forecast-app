@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { IconBolt, IconMap2, IconBellRinging, IconSun } from '@tabler/icons-react'
+import Logo from '@/components/Logo'
 import LoginFormClient from './LoginFormClient'
 
 const TOPO_SVG = `
@@ -51,18 +52,7 @@ export default function LoginPage() {
           position: 'relative', zIndex: 1,
           display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none',
         }}>
-          <span style={{
-            width: 28, height: 28, background: '#F4F3EF', borderRadius: 7,
-            display: 'grid', placeItems: 'center', flexShrink: 0,
-          }}>
-            <IconBolt size={16} strokeWidth={2.4} color="#0E0F0D" />
-          </span>
-          <span style={{
-            fontFamily: 'var(--font-barlow-condensed)', fontWeight: 800,
-            fontSize: 22, textTransform: 'uppercase', letterSpacing: '.5px', color: '#F4F3EF',
-          }}>
-            MTB Forecaster
-          </span>
+          <Logo variant="vertical" tone="escuro" height={96} />
         </Link>
 
         <div style={{ position: 'relative', zIndex: 1, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '48px 0 32px' }}>
@@ -107,21 +97,10 @@ export default function LoginPage() {
       <div style={{ background: '#171914', padding: '48px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
 
         {/* Mobile logo — server-rendered, this is the LCP element on mobile */}
-        <Link href="/" className="lg:hidden" style={{
-          display: 'flex', alignItems: 'center', gap: 9, textDecoration: 'none', marginBottom: 36,
+        <Link href="/" className="flex lg:hidden" style={{
+          alignItems: 'center', gap: 9, textDecoration: 'none', marginBottom: 36,
         }}>
-          <span style={{
-            width: 24, height: 24, background: '#F4F3EF', borderRadius: 6,
-            display: 'grid', placeItems: 'center', flexShrink: 0,
-          }}>
-            <IconBolt size={13} strokeWidth={2.4} color="#0E0F0D" />
-          </span>
-          <span style={{
-            fontFamily: 'var(--font-barlow-condensed)', fontWeight: 800,
-            fontSize: 20, textTransform: 'uppercase', color: '#F4F3EF',
-          }}>
-            MTB Forecaster
-          </span>
+          <Logo variant="vertical" tone="escuro" height={72} />
         </Link>
 
         <div style={{ maxWidth: 400, width: '100%' }}>

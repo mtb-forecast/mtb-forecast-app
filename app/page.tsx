@@ -1,9 +1,9 @@
 import Link from 'next/link'
+import { LogoHeader } from '@/components/Logo'
 import { redirect } from 'next/navigation'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   IconArrowUpRight,
-  IconBolt,
   IconClock,
   IconCloudRain,
   IconDroplet,
@@ -218,12 +218,7 @@ export default async function LandingPage() {
 
         <nav className="lp-wrap" style={{ position: 'relative', paddingTop: 20, paddingBottom: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
           <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', color: '#F4F3EF' }}>
-            <span style={{ width: 30, height: 30, borderRadius: 9, background: '#F4F3EF', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-              <IconBolt size={17} stroke={2.4} color="#12140F" />
-            </span>
-            <span style={{ fontFamily: 'var(--font-barlow-condensed)', fontWeight: 800, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
-              MTB Forecaster
-            </span>
+            <LogoHeader tone="escuro" />
           </Link>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <a href="#como-funciona" className="lp-nav-link lp-hide-sm">Como funciona</a>

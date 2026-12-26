@@ -38,6 +38,8 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "https://eydlkvrjopffyqpdstzh.supabase.
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_SERVICE_KEY")
 SEND_SECRET  = os.getenv("SEND_EMAIL_SECRET")
 APP_URL      = "https://www.mtbforecaster.com.br"
+# Logo em PNG com URL absoluta (cliente de e-mail não mostra SVG). www responde sem redirecionar.
+LOGO_PNG     = f"{APP_URL}/brand/horizontal-fundo-escuro-1600.png"
 PREFS_URL    = f"{APP_URL}/perfil?aba=report"  # rodapé: desativar o report
 BRT          = timezone(timedelta(hours=-3))
 
@@ -604,7 +606,8 @@ def _gerar_html(apelido: str, fichas: list, data_hora: str) -> str:
 <table width="100%" cellpadding="0" cellspacing="0" style="background:#F5F6F2;padding:24px 12px"><tr><td align="center">
 <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%">
 <tr><td style="background:#141612;border-radius:18px 18px 0 0;padding:24px 20px 18px">
-<div class="m" style="font-size:10.5px;letter-spacing:1.5px;text-transform:uppercase;color:#9AA093">MTB Forecaster · {_esc(data_hora)}</div>
+<img src="{LOGO_PNG}" width="156" height="45" alt="MTB Forecaster" style="display:block;border:0;outline:none;text-decoration:none;width:156px;height:45px">
+<div class="m" style="font-size:10.5px;letter-spacing:1.5px;text-transform:uppercase;color:#9AA093;margin-top:16px">{_esc(data_hora)}</div>
 <div class="c" style="font-size:30px;font-weight:800;text-transform:uppercase;color:#F4F3EF;line-height:1;margin-top:8px">Suas trilhas agora</div>
 <div style="font-size:13px;color:#C9CDC4;margin-top:6px">Olá, {_esc(apelido)}! Este é o report das suas {len(fichas)} trilhas monitoradas.</div>
 <table class="r" cellpadding="0" cellspacing="0" style="margin:14px -3px 0"><tr>{blocos_resumo}</tr></table>

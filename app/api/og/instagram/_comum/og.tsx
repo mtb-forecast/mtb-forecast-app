@@ -216,16 +216,29 @@ export function dataBRT(iso: string | null | undefined, comHora = false): string
 
 // ── Componentes ──────────────────────────────────────────────────────────────
 
-// Marca: ponto de cor + "MTB FORECASTER"
-export function Marca({ cor = MINT, tamanho = 26, tema = TEMAS.floresta }: { cor?: string; tamanho?: number; tema?: Tema }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-      <div style={{ display: 'flex', width: tamanho * 0.55, height: tamanho * 0.55, borderRadius: 999, background: cor }} />
-      <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: tamanho, letterSpacing: 4, color: tema.texto }}>
-        MTB FORECASTER
-      </div>
-    </div>
-  )
+// Marca: logo oficial horizontal (public/brand/, sem recolorir), embutido como data URI
+// porque o Satori não busca arquivo local por caminho. Fundo claro usa o mono-preto,
+// o verde-floresta usa o mono-branco.
+const _logoCache: Record<string, string | null> = {}
+function logoDataUri(arquivo: string): string | null {
+  if (!(arquivo in _logoCache)) {
+    try {
+      const svg = readFileSync(join(process.cwd(), 'public', 'brand', arquivo))
+      _logoCache[arquivo] = `data:image/svg+xml;base64,${svg.toString('base64')}`
+    } catch {
+      _logoCache[arquivo] = null
+    }
+  }
+  return _logoCache[arquivo]
+}
+export function Marca({ altura = 46, tema = TEMAS.floresta }: { altura?: number; tema?: Tema }) {
+  const src = logoDataUri(tema.claro ? 'horizontal-mono-preto.svg' : 'horizontal-mono-branco.svg')
+  const largura = Math.round(altura * (316.69 / 91.6))
+  if (!src) {
+    return <div style={{ display: 'flex', fontFamily: F_TEXTO, fontWeight: 800, fontSize: altura * 0.55, letterSpacing: 4, color: tema.texto }}>MTB FORECASTER</div>
+  }
+  // eslint-disable-next-line @next/next/no-img-element -- o Satori só aceita <img>
+  return <img alt="MTB Forecaster" src={src} width={largura} height={altura} style={{ width: largura, height: altura }} />
 }
 
 // Selo pequeno em caixa alta (ex.: "CLIMA EXTREMO NO BRASIL")

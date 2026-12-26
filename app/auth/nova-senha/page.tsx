@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import Logo from '@/components/Logo'
 import { supabase } from '@/lib/supabase'
 
 export default function NovaSenhaPage() {
@@ -39,8 +40,8 @@ export default function NovaSenhaPage() {
     <div style={{ minHeight: '100vh', background: '#f4f5f0', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
       <div style={{ background: '#fff', borderRadius: 8, padding: 40, width: '100%', maxWidth: 400, boxShadow: '0 4px 24px rgba(0,0,0,0.08)' }}>
 
-        <Link href="/" className="font-wheat" style={{ color: '#2a2e25', fontSize: 16, letterSpacing: '1.5px', display: 'block', marginBottom: 32 }}>
-          MTB FORECASTER
+        <Link href="/" aria-label="MTB Forecaster" style={{ display: 'inline-block', marginBottom: 32 }}>
+          <Logo variant="horizontal" tone="claro" height={36} />
         </Link>
 
         <h2 className="font-wheat" style={{ fontSize: 26, color: '#2a2e25', marginBottom: 8 }}>Nova senha</h2>
