@@ -758,7 +758,7 @@ prática não dava para desligar notícia, Reels nem trilhas compostas).
 - `/admin` (26/12/2026) segue o padrão novo (`app/(app)/admin/_components/ui.tsx`: hero escuro com
   números, `BotaoAdmin` no molde das abas do perfil). Os botões "Consumo de APIs" e "Corrigir
   localidades" saíram com as rotas `/api/admin/api-usage`, `/api/admin/api-limits` e
-  `/api/admin/backfill-localidades`. A tabela `api_limits` continua, lida pelo check de APIs.
+  `/api/admin/backfill-localidades`; `/api/admin/planos-stats` (sem uso) também. A tabela `api_limits` continua, lida pelo check de APIs.
 
 ## Verificar APIs (`check-apis.yml` → `scripts/check_apis.py`, 24/12/2026)
 
