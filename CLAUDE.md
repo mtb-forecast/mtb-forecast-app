@@ -804,6 +804,7 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 | Chuva de hoje/ontem (detector de lag) | OWM day_summary → WeatherAPI history |
 | Previsão (Hourly) | OWM → OM batch → WeatherAPI por grupo (`weatherapi_para_om`, mesmo formato do batch do OM) |
 | Calor (alertas) | OM → WeatherAPI |
+| Fogo (alertas) | INPE Queimadas → NASA FIRMS (`buscar_focos_com_fallback`) |
 | Narrativa | DeepSeek → Claude → Gemini → Groq → texto local |
 | Texto composta / notícias | DeepSeek → Claude (→ texto local na composta) |
 | Tempo no navegador (chuva desde o report, clima ao vivo, modal hora a hora) | Open-Meteo direto do navegador → `/api/clima` (WeatherAPI no formato do OM) |
@@ -827,8 +828,14 @@ e o histórico ficou sem chuva hora a hora e sem clima.
   fica sem o dado, como antes). Consulta nova ao OM no app usa `buscarOpenMeteo`, nunca `fetch` direto.
 - **Notícia externa**: Tavily sem resultado é dia sem notícia, não aciona a reserva. Testes em
   `tests/test_noticia_externa_busca.py`.
-- Ainda sem reserva: INPE (fogo; alternativa seria o NASA FIRMS, que exige chave).
-  Instagram e Strava não têm alternativa.
+- **Fogo (26/12/2026)**: INPE com uma tentativa e, no primeiro erro, NASA FIRMS (`FIRMS_MAP_KEY`,
+  secret do GitHub; chave grátis em firms.modaps.eosdis.nasa.gov/api/map_key). Área do Brasil inteiro,
+  3 satélites VIIRS (SNPP, NOAA-20, NOAA-21), últimos 2 dias, detecção de confiança baixa fora. Satélite
+  que falhar é pulado; erro só se os três falharem. O FIRMS não tem risco de fogo nem dias sem chuva
+  (ficam vazios). `dados.fonte` = "INPE Queimadas" ou "NASA FIRMS" e aparece no rodapé do alerta na
+  página e no Story. Erro do FIRMS pode vir em texto ("Invalid MAP_KEY."): `ler_focos_firms` exige
+  o cabeçalho do CSV. O check diário tem a linha "NASA FIRMS (reserva do fogo)" (🟡 sem chave).
+- Instagram e Strava não têm alternativa.
 - Testes: `tests/test_pipeline_fallback_om.py`, `tests/test_forecast_only.py` (WeatherAPI),
   `tests/test_alertas_risco.py` (calor), `tests/test_pipeline_owm_cota.py`.
 

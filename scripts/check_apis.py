@@ -47,7 +47,7 @@ _SEGREDOS = (
     "OPENWEATHER_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY", "GEMINI_API_KEY",
     "GROQ_API_KEY", "SUPABASE_SERVICE_KEY", "WEATHERAPI_KEY", "WINDY_API_KEY",
     "RESEND_API_KEY", "GH_DISPATCH_TOKEN", "INSTAGRAM_ACCESS_TOKEN", "META_APP_SECRET",
-    "BREVO_API_KEY",
+    "BREVO_API_KEY", "FIRMS_MAP_KEY",
 )
 
 # Token do Instagram: 🟡 abaixo de 21 dias para expirar, 🔴 abaixo de 7 (ou já inválido).
@@ -634,6 +634,28 @@ def check_inpe_queimadas():
         add(nome, "🔴", sc, ms, _falha_generica(sc, err), False, n)
 
 
+def check_firms():
+    """Reserva do INPE nos alertas de fogo (NASA FIRMS): a chave responde e tem folga no limite
+    de transações (5.000 a cada 10 min). Sem chave = 🟡: o fogo fica só com o INPE."""
+    nome = "NASA FIRMS (reserva do fogo)"
+    chave = os.getenv("FIRMS_MAP_KEY", "")
+    if not chave:
+        add(nome, "🟡", "—", 0, "FIRMS_MAP_KEY ausente: alertas de fogo sem reserva do INPE", True)
+        return
+    sc, body, ms, err, n = req(
+        f"https://firms.modaps.eosdis.nasa.gov/mapserver/mapkey_status/?MAP_KEY={chave}", timeout=30)
+    if sc == 200 and isinstance(body, dict) and "transaction_limit" in body:
+        usado, limite = body.get("current_transactions") or 0, body.get("transaction_limit") or 0
+        if limite and usado >= limite:
+            add(nome, "🔴", sc, ms, f"Limite de transações atingido ({usado}/{limite})", False, n)
+        else:
+            add(nome, "🟢", sc, ms, f"Chave válida, {usado}/{limite} transações na janela", True, n)
+    elif sc == 200:
+        add(nome, "🔴", sc, ms, f"Chave recusada: {str(body)[:120]}", False, n)
+    else:
+        add(nome, "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
 def check_vercel():
     sc, _, ms, err, n = req("https://www.mtbforecaster.com.br", timeout=20)
     if sc == 200:
@@ -852,6 +874,7 @@ def main() -> int:
     check_windy()
     check_pollinations()
     check_inpe_queimadas()
+    check_firms()
     check_vercel()
     check_weatherapi()
     check_supabase()

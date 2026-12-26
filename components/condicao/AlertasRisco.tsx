@@ -84,7 +84,7 @@ export default function AlertasRisco({ alertas }: { alertas: AlertaRisco[] }) {
                   <span style={{ fontSize: 11.5, lineHeight: 1.5, color: e.texto }}>{a.texto}</span>
                   {extras.length > 0 && <span style={{ fontSize: 12, color: e.texto }}>{extras.join(' · ')}.</span>}
                   {a.tipo === 'incendio' && (
-                    <span style={{ fontSize: 11, color: '#9AA093' }}>Foco de satélite pode ser queimada controlada. Fonte: INPE.</span>
+                    <span style={{ fontSize: 11, color: '#9AA093' }}>Foco de satélite pode ser queimada controlada. Fonte: {a.dados.fonte === 'NASA FIRMS' ? 'NASA FIRMS' : 'INPE'}.</span>
                   )}
                 </div>
               </div>

@@ -282,5 +282,83 @@ def json_ok() -> bytes:
 
 BRT_ = timezone(timedelta(hours=-3))
 
+CSV_FIRMS = (
+    "latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_ti5,frp,daynight\n"
+    "-23.10,-46.55,330.1,0.4,0.4,2026-12-26,1342,N,VIIRS,n,2.0NRT,290.1,5.2,D\n"
+    "-23.12,-46.56,340.1,0.4,0.4,2026-12-26,0405,N,VIIRS,h,2.0NRT,290.1,9.9,N\n"
+    "-23.20,-46.60,301.0,0.4,0.4,2026-12-26,1342,N,VIIRS,l,2.0NRT,290.1,0.5,D\n"
+)
+
+
+class TestFogoFirms(unittest.TestCase):
+    """Reserva do INPE: NASA FIRMS no primeiro erro (regra de 26/12/2026)."""
+
+    def test_le_csv_firms_sem_confianca_baixa(self):
+        focos = ar.ler_focos_firms(CSV_FIRMS)
+        self.assertEqual(len(focos), 2)
+        self.assertEqual(focos[0]["hora"], datetime(2026, 12, 26, 13, 42, tzinfo=timezone.utc))
+        self.assertEqual(focos[1]["hora"], datetime(2026, 12, 26, 4, 5, tzinfo=timezone.utc))
+        self.assertIsNone(focos[0]["risco"])
+
+    def test_hora_sem_zero_a_esquerda(self):
+        csv = CSV_FIRMS.split("\n")[0] + "\n-23.1,-46.5,1,1,1,2026-12-26,5,N,VIIRS,n,2,1,1,N\n"
+        self.assertEqual(ar.ler_focos_firms(csv)[0]["hora"], datetime(2026, 12, 26, 0, 5, tzinfo=timezone.utc))
+
+    def test_erro_em_texto_com_http_200(self):
+        with self.assertRaises(RuntimeError):
+            ar.ler_focos_firms("Invalid MAP_KEY.")
+
+    def test_inpe_falha_vai_para_firms_sem_nova_tentativa(self):
+        from unittest import mock
+        agora = datetime(2026, 12, 26, 15, 0, tzinfo=timezone.utc)
+        urls = []
+
+        def http(url, *a, **k):
+            urls.append((url, k.get("tentativas", 3)))
+            if "inpe" in url:
+                raise ar.urllib.error.HTTPError(url, 503, "fora", {}, None)
+            return CSV_FIRMS.encode()
+
+        with mock.patch.object(ar, "_http", side_effect=http), mock.patch.object(ar, "FIRMS_MAP_KEY", "k"):
+            focos, fonte = ar.buscar_focos_com_fallback(agora)
+        self.assertEqual(fonte, "NASA FIRMS")
+        self.assertEqual(len(focos), 6)  # 2 focos x 3 satélites (dedupe é do agrupar_focos)
+        inpe = [u for u in urls if "inpe" in u[0]]
+        self.assertEqual(len(inpe), 1)
+        self.assertEqual(inpe[0][1], 1)
+
+    def test_um_satelite_fora_nao_derruba(self):
+        from unittest import mock
+        agora = datetime(2026, 12, 26, 15, 0, tzinfo=timezone.utc)
+
+        def http(url, *a, **k):
+            if "NOAA21" in url:
+                raise ar.urllib.error.HTTPError(url, 500, "fora", {}, None)
+            return CSV_FIRMS.encode()
+
+        with mock.patch.object(ar, "_http", side_effect=http), mock.patch.object(ar, "FIRMS_MAP_KEY", "k"):
+            self.assertEqual(len(ar.buscar_focos_firms(agora)), 4)
+
+    def test_as_duas_falham(self):
+        from unittest import mock
+        with mock.patch.object(ar, "_http", side_effect=ar.urllib.error.URLError("dns")), \
+                mock.patch.object(ar, "FIRMS_MAP_KEY", "k"):
+            with self.assertRaises(RuntimeError):
+                ar.buscar_focos_com_fallback(datetime(2026, 12, 26, 15, 0, tzinfo=timezone.utc))
+
+    def test_sem_chave_firms(self):
+        from unittest import mock
+        with mock.patch.object(ar, "FIRMS_MAP_KEY", ""):
+            with self.assertRaises(RuntimeError):
+                ar.buscar_focos_firms(datetime(2026, 12, 26, 15, 0, tzinfo=timezone.utc))
+
+    def test_fonte_vai_para_o_alerta(self):
+        agora = datetime(2026, 12, 26, 15, 0, tzinfo=timezone.utc)
+        grupos = ar.agrupar_focos([_foco(2.0, 0, agora=agora)])
+        a = ar.avaliar_incendio(*TRILHA, grupos, agora, "NASA FIRMS")
+        self.assertEqual(a["dados"]["fonte"], "NASA FIRMS")
+        self.assertIsNone(a["dados"]["risco"])
+
+
 if __name__ == "__main__":
     unittest.main()
