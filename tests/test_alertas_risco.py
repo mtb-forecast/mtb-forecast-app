@@ -205,5 +205,52 @@ class TestDesligado(unittest.TestCase):
             del os.environ["ALERTAS_RISCO_ENABLED"]
 
 
+class TestHttp429(unittest.TestCase):
+    """Open-Meteo dá 429 por IP no runner do GitHub: com espera_429, repete; sem, não."""
+
+    def _rodar(self, respostas, **kw):
+        import io as _io
+        import urllib.error
+        from unittest import mock
+        chamadas = []
+
+        def falso(req, timeout=None):
+            chamadas.append(req.full_url)
+            r = respostas.pop(0)
+            if isinstance(r, int):
+                raise urllib.error.HTTPError(req.full_url, r, "x", {}, _io.BytesIO(b""))
+            cm = mock.MagicMock()
+            cm.__enter__.return_value.read.return_value = r
+            return cm
+
+        with mock.patch.object(ar.urllib.request, "urlopen", falso), mock.patch.object(ar.time, "sleep") as dormir:
+            try:
+                return ar._http("https://api.open-meteo.com/v1/forecast", **kw), chamadas, dormir
+            except urllib.error.HTTPError as e:
+                return e.code, chamadas, dormir
+
+    def test_429_com_espera_repete(self):
+        res, chamadas, dormir = self._rodar([429, b"ok"], espera_429=45)
+        self.assertEqual(res, b"ok")
+        self.assertEqual(len(chamadas), 2)
+        dormir.assert_called_with(45)
+
+    def test_429_persistente_desiste_na_terceira(self):
+        res, chamadas, _ = self._rodar([429, 429, 429], espera_429=45)
+        self.assertEqual(res, 429)
+        self.assertEqual(len(chamadas), 3)
+
+    def test_429_sem_espera_nao_repete(self):
+        res, chamadas, _ = self._rodar([429, b"ok"])
+        self.assertEqual(res, 429)
+        self.assertEqual(len(chamadas), 1)
+
+    def test_calor_usa_espera(self):
+        from unittest import mock
+        with mock.patch.object(ar, "_http", return_value=b'{"hourly": {}}') as http:
+            ar.buscar_calor([(-23.5, -46.6)])
+        self.assertEqual(http.call_args.kwargs.get("espera_429"), ar.OM_ESPERA_429)
+
+
 if __name__ == "__main__":
     unittest.main()

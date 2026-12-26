@@ -743,7 +743,11 @@ o chip de chuva desde o report: não muda status, cor, ordem nem o modelo.
   de novo na próxima rodada, e o job fica vermelho. Desligar: interruptor
   `alertas_instagram` (desligar `alertas_risco` desliga os dois). Testes: `tests/test_post_instagram_alertas.py`.
 - Falha de fonte (INPE ou Open-Meteo): grava o que deu, não apaga os alertas da fonte que falhou
-  e termina com exit 1. O check diário de APIs tem a linha "INPE Queimadas (alertas de fogo)".
+  e termina com exit 1. O Open-Meteo dá 429 por IP no runner do GitHub (IP compartilhado, sem
+  consumo nosso: rodada de 26/12/2026 12h, tudo em 429 no pipeline e no passo de alertas). Por isso
+  o 429 do Open-Meteo é repetido 2 vezes com 45 s de espera (`OM_ESPERA_429`, `_http(espera_429=)`).
+  No pipeline completo o passo tem `continue-on-error`: a notícia climática só roda com o pipeline
+  verde e caiu por causa dele. No Hourly a falha continua deixando o job vermelho. O check diário de APIs tem a linha "INPE Queimadas (alertas de fogo)".
 - Testes: `tests/test_alertas_risco.py`.
 
 ## Interruptores de funcionalidades (`/admin/funcionalidades`, 26/12/2026)

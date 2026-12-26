@@ -61,8 +61,12 @@ jobs:
 
       # Alertas de calor e de fogo perto das trilhas monitoradas (scripts/alertas_risco.py).
       # Passo isolado: não toca no modelo nem em condicoes. Desligar em
-      # /admin/funcionalidades (alertas_risco). Falha aqui deixa o job vermelho, mas o pipeline já gravou.
+      # /admin/funcionalidades (alertas_risco). Falha aqui NÃO deixa o workflow vermelho
+      # (continue-on-error): a notícia climática só roda com o pipeline verde, e um 429 do
+      # Open-Meteo nos alertas a derrubou em 26/12/2026. O passo aparece com ✗ no log, e o
+      # Hourly roda os alertas a cada 4h e continua falhando de forma visível.
       - name: Alertas de calor e incêndio
+        continue-on-error: true
         run: python scripts/alertas_risco.py
 
       - name: Upload debug log
