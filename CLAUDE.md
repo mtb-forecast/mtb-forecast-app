@@ -539,6 +539,7 @@ Groq (`_GROQ_MODEL = "openai/gpt-oss-120b"`) → texto local.
 | Dica do dia | `scripts/post_instagram_dica.py` | **Feed** (com caption real) | diário, 06h30 BRT |
 | Notícia climática (interna) | `scripts/post_noticia_clima.py` | Stories (sem caption) | após cada rodada do pipeline |
 | Notícia externa (busca web) | `scripts/post_noticia_externa.py` | Stories (sem caption) | diário, 07h BRT |
+| Alerta de calor e fogo | `scripts/post_instagram_alertas.py` | Stories (sem caption) | no Hourly (a cada 4h), só com alerta novo |
 
 Stories não aceita `caption` na Graph API — todo texto vai renderizado dentro da imagem
 OG 1080x1920 (`/api/og/instagram/...`). Só a Dica do Dia é post de Feed de verdade.
@@ -723,6 +724,15 @@ o chip de chuva desde o report: não muda status, cor, ordem nem o modelo.
 - **Feed**: evento quando o alerta é novo (1 por trilha e tipo a cada 20h) ou piora. **Calor forte
   não vai para o feed**: em 26/12 disparou em 13 de 22 trilhas e viraria post diário por favorita.
   `feed_eventos.veredicto` guarda o nível (`tituloEventoAlerta`).
+- **Stories no Instagram** (`scripts/post_instagram_alertas.py`, passo do Hourly logo depois deste,
+  26/12/2026): o gatilho são os eventos de feed `alerta_incendio`/`alerta_calor` das últimas 24h.
+  Fogo (perto ou região) = 1 Story por trilha (`/api/og/instagram/alerta?tipo=fogo&trilha_id=`, mapa
+  dos focos), até 5 por rodada. Calor extremo = 1 Story por dia BRT com a lista das trilhas em
+  extremo agora (`?tipo=calor&ids=`, até 5 linhas por causa da zona segura). Pode postar de madrugada
+  (escolha do usuário). Cada evento é tratado uma vez (tabela `alertas_instagram`, RLS sem política:
+  só a chave de serviço); alerta expirado é pulado com `motivo`. Post que falha não é marcado, tenta
+  de novo na próxima rodada, e o job fica vermelho. Desligar: `ALERTAS_INSTAGRAM_ENABLED=false`
+  (desligar `ALERTAS_RISCO_ENABLED` desliga os dois). Testes: `tests/test_post_instagram_alertas.py`.
 - Falha de fonte (INPE ou Open-Meteo): grava o que deu, não apaga os alertas da fonte que falhou
   e termina com exit 1. O check diário de APIs tem a linha "INPE Queimadas (alertas de fogo)".
 - Testes: `tests/test_alertas_risco.py`.
