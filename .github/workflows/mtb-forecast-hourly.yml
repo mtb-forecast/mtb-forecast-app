@@ -6,6 +6,10 @@ on:
   # nativo do GitHub descartava ~80% dos ticks. O nome "Hourly" ficou por histórico.
   workflow_dispatch:
 
+# O job só lê o repositório (checkout); grava no Supabase com a chave dos secrets.
+permissions:
+  contents: read
+
 jobs:
   forecast-only:
     runs-on: ubuntu-latest
