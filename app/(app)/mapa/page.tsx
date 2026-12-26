@@ -8,6 +8,7 @@ import { decodePolyline } from '@/lib/polyline'
 import { condicoesArray } from '@/lib/display'
 import { fetchStatusAtivoPorTrilha } from '@/lib/statusTrilha'
 import { buscarChuvaRecente, formatarChuvaRecente, CHUVA_RECENTE_MIN_MM, type PontoChuva } from '@/lib/chuvaRecente'
+import { buscarAlertasRisco, ESTILO_ALERTA, type AlertaRisco } from '@/lib/alertasRisco'
 import {
   resumirTrilha, CardTrilhaEstilos, COR, TEXTO_TOM, FUNDO_TOM, BRILHO, type Tom, type SoloChave,
 } from '@/components/CardTrilhaAgora'
@@ -71,6 +72,8 @@ const ICONES = {
   pista:    { fill: false, d: ['M4 19l4 -14', 'M16 5l4 14', 'M12 8v-2', 'M12 13v-2', 'M12 18v-2'] },
   vento:    { fill: false, d: ['M5 8h8.5a2.5 2.5 0 1 0 -2.34 -3.24', 'M3 12h15.5a2.5 2.5 0 1 1 -2.34 3.24', 'M4 16h5.5a2.5 2.5 0 1 1 -2.34 3.24'] },
   seta:     { fill: false, d: ['M5 12l14 0', 'M13 18l6 -6', 'M13 6l6 6'] },
+  fogo:     { fill: false, d: ['M12 12c2 -2.96 0 -7 -1 -8c0 3.038 -1.773 4.741 -3 6c-1.226 1.26 -2 3.24 -2 5a6 6 0 1 0 12 0c0 -1.532 -1.056 -3.94 -2 -5c-1.786 3 -2.791 3 -4 2z'] },
+  calor:    { fill: false, d: ['M10 13.5a4 4 0 1 0 4 0v-8.5a2 2 0 0 0 -4 0v8.5', 'M10 9l4 0'] },
 } as const
 type NomeIcone = keyof typeof ICONES
 
@@ -93,6 +96,11 @@ const CHIP_NEUTRO = CHIP_CSS + 'background:#F2F3EE;color:#4A5045;'
 const CHIP_CHUVA = CHIP_CSS + 'background:rgba(37,99,235,.08);color:#1D4ED8;'
 const CHIP_ALERTA = CHIP_CSS + 'background:rgba(245,158,11,.12);color:#B45309;'
 const CHIP_RECENTE = CHIP_CSS + 'background:rgba(245,158,11,.14);color:#B45309;'
+// Calor e fogo (lib/alertasRisco.ts): mesmas cores e texto do chip do CardTrilhaAgora
+function chipAlerta(a: AlertaRisco): string {
+  const e = ESTILO_ALERTA[a.nivel]
+  return chip(CHIP_CSS + `font-weight:600;background:${e.chipFundo};color:${e.chipTexto};`, a.tipo === 'incendio' ? 'fogo' : 'calor', a.chip)
+}
 
 function cardPopup(o: {
   href: string; tom?: Tom; cor: string; textoCor: string; halo: string; brilho: string
@@ -163,10 +171,14 @@ export default function MapaPage() {
         const trilhas = (trilhasData || []) as unknown as TrilhaMapData[]
         const pumptracks: PumpTrackMapData[] = ptData || []
         // Status dos riders (ex.: fechada) — mesma regra dos cards; falha não derruba o mapa.
-        const statusMap = await fetchStatusAtivoPorTrilha(supabase, trilhas.map(t => t.id)).catch(() => ({} as Record<string, string[]>))
+        const [statusMap, alertasMap] = await Promise.all([
+          fetchStatusAtivoPorTrilha(supabase, trilhas.map(t => t.id)).catch(() => ({} as Record<string, string[]>)),
+          // Calor e fogo: só trilhas monitoradas têm; falha = sem chip
+          buscarAlertasRisco(supabase, trilhas.filter(t => trilhasComFavorito.has(t.id)).map(t => t.id)),
+        ])
 
         setLoading(false)
-        buildMap(trilhas, pumptracks, L, trilhasComFavorito, statusMap)
+        buildMap(trilhas, pumptracks, L, trilhasComFavorito, statusMap, alertasMap)
       } catch {
         setErro('Erro ao carregar o mapa. Tente recarregar a página.')
         setLoading(false)
@@ -178,7 +190,7 @@ export default function MapaPage() {
   }, [])
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  function buildMap(trilhas: TrilhaMapData[], pumptracks: PumpTrackMapData[], L: any, trilhasComFavorito: Set<string>, statusMap: Record<string, string[]>) {
+  function buildMap(trilhas: TrilhaMapData[], pumptracks: PumpTrackMapData[], L: any, trilhasComFavorito: Set<string>, statusMap: Record<string, string[]>, alertasMap: Record<string, AlertaRisco[]>) {
     if (!mapRef.current || leafletRef.current) return
 
     const defaultCenter: [number, number] = [-23.5505, -46.6333]
@@ -260,6 +272,7 @@ export default function MapaPage() {
         const chips: string[] = []
         if (card.aviso) chips.push(chip(CHIP_ALERTA, 'alerta', card.aviso))
         else if (card.solo) chips.push(chip(CHIP_NEUTRO, ICONE_SOLO[card.solo.chave], card.solo.texto))
+        for (const a of alertasMap[trilha.id] ?? []) chips.push(chipAlerta(a))
         if (chuvaRecente != null) chips.push(chip(CHIP_RECENTE, 'gota', `+${formatarChuvaRecente(chuvaRecente)}mm desde o report`))
         if (!inactive && tom !== 'cinza') {
           const ultima = ultimaChuvaTexto(condicao!.ultima_chuva_h)

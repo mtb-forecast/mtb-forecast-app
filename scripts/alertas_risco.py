@@ -1,0 +1,555 @@
+#!/usr/bin/env python3
+"""
+Alertas de calor extremo e de fogo perto das trilhas monitoradas (com favorito).
+
+Roda DEPOIS do pipeline completo (mtb-forecast-workflow.yml) e do Hourly
+(mtb-forecast-hourly.yml), como passo separado: não lê nem altera nada do modelo de solo,
+do veredicto ou de `condicoes`. Grava só na tabela `alertas_trilha` (1 linha ativa por
+trilha e tipo) e cria eventos `alerta_calor` / `alerta_incendio` no `feed_eventos`.
+O app, o e-mail e o Story do Instagram leem a mesma linha: o que aparece no card é o que
+aparece em todo lugar (campos `chip`, `titulo` e `texto`).
+
+Desligar: variável do repositório ALERTAS_RISCO_ENABLED=false (os dois workflows pulam o
+passo). Os alertas já gravados somem sozinhos quando passa o `valido_ate`.
+
+Fontes (sem chave):
+- Calor: Open-Meteo, sensação térmica e temperatura por hora de hoje, amanhã e depois,
+  das 6h às 20h (quando se pedala). Uma chamada em lote para todos os pontos.
+- Fogo: focos de satélite do INPE Queimadas (CSV diário do Brasil, atualizado ao longo do
+  dia com ~1h30 de atraso). A API do Sisfogo/Ibama (gov.br) NÃO serve: só publica
+  ocorrências finalizadas, dias depois do fogo apagado.
+
+Só biblioteca padrão (o Hourly não instala dependências). Testes:
+tests/test_alertas_risco.py (sem rede e sem banco).
+"""
+
+import csv
+import io
+import json
+import math
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+
+BRT = timezone(timedelta(hours=-3))
+
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://eydlkvrjopffyqpdstzh.supabase.co").rstrip("/")
+SUPABASE_KEY = os.environ.get("SUPABASE_SERVICE_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+
+# ── Limiares ──────────────────────────────────────────────────────────────────
+# Sensação térmica, porque pedalando o corpo esquenta mais que parado.
+CALOR_EXTREMO_SENS = 40.0
+CALOR_EXTREMO_MAX = 37.0
+CALOR_FORTE_SENS = 35.0
+CALOR_FORTE_MAX = 34.0
+HORA_INI, HORA_FIM = 6, 20          # janela de pedal (inclusive)
+SENS_FRESCA = 30.0                  # sugestão de horário: sensação abaixo disso
+DIAS_CALOR = 3                      # hoje, amanhã e depois
+
+FOGO_PERTO_KM = 5.0
+FOGO_REGIAO_KM = 15.0
+FOCOS_JANELA_H = 24
+AGRUPAR_KM = 1.0                    # focos a menos de 1 km entre si contam como um
+
+# O script roda a cada 4h (Hourly). Alerta não renovado some depois disso: se o job parar
+# ou for desligado, nada fica preso na tela.
+VALIDADE_H = 9
+FEED_DEDUPE_H = 20                  # 1 evento por trilha e tipo a cada 20h (como a tempestade)
+
+OM_LOTE = 100
+INPE_URL = "https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/diario/Brasil/focos_diario_br_{data}.csv"
+
+NIVEL_ORDEM = {"forte": 1, "extremo": 2, "regiao": 1, "perto": 2}
+TITULO = {
+    ("calor", "extremo"): "Calor extremo",
+    ("calor", "forte"): "Calor forte",
+    ("incendio", "perto"): "Fogo perto da trilha",
+    ("incendio", "regiao"): "Focos de fogo na região",
+}
+
+_DIAS_SEMANA = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
+_DIAS_CURTO = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
+_DIRECOES = ["ao norte", "a nordeste", "a leste", "a sudeste", "ao sul", "a sudoeste", "a oeste", "a noroeste"]
+
+
+# ── Geografia ─────────────────────────────────────────────────────────────────
+
+def distancia_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = p2 - p1
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def rumo_graus(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Rumo da trilha (1) até o foco (2), 0 = norte, sentido horário."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dl = math.radians(lon2 - lon1)
+    x = math.sin(dl) * math.cos(p2)
+    y = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+    return (math.degrees(math.atan2(x, y)) + 360) % 360
+
+
+def direcao_texto(graus: float) -> str:
+    return _DIRECOES[int(((graus + 22.5) % 360) // 45)]
+
+
+# ── Fogo (INPE) ───────────────────────────────────────────────────────────────
+
+def _num(v):
+    try:
+        x = float(str(v).strip())
+    except (TypeError, ValueError):
+        return None
+    return None if x <= -999 else x
+
+
+def ler_focos_csv(texto: str) -> list:
+    """CSV diário do INPE → [{lat, lon, hora (UTC), risco, dias_sem_chuva}]."""
+    focos = []
+    for linha in csv.DictReader(io.StringIO(texto)):
+        lat, lon = _num(linha.get("lat")), _num(linha.get("lon"))
+        hora_txt = (linha.get("data_hora_gmt") or "").strip()
+        if lat is None or lon is None or not hora_txt:
+            continue
+        try:
+            hora = datetime.strptime(hora_txt, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        focos.append({
+            "lat": lat, "lon": lon, "hora": hora,
+            "risco": _num(linha.get("risco_fogo")),
+            "dias_sem_chuva": _num(linha.get("numero_dias_sem_chuva")),
+        })
+    return focos
+
+
+def agrupar_focos(focos: list, km: float = AGRUPAR_KM) -> list:
+    """Focos a menos de `km` entre si viram um (o satélite repete o mesmo fogo a cada
+    passagem). Mantém a detecção mais recente e o maior risco do grupo."""
+    grupos = []
+    for f in sorted(focos, key=lambda x: x["hora"], reverse=True):
+        for g in grupos:
+            if distancia_km(g["lat"], g["lon"], f["lat"], f["lon"]) < km:
+                g["deteccoes"] += 1
+                if f["risco"] is not None and (g["risco"] is None or f["risco"] > g["risco"]):
+                    g["risco"] = f["risco"]
+                if g["dias_sem_chuva"] is None and f["dias_sem_chuva"] is not None:
+                    g["dias_sem_chuva"] = f["dias_sem_chuva"]
+                break
+        else:
+            grupos.append({**f, "deteccoes": 1})
+    return grupos
+
+
+def _risco_label(r):
+    # Classes do INPE para o risco de fogo (0 a 1)
+    if r is None:
+        return None
+    if r > 0.95:
+        return "crítico"
+    if r >= 0.7:
+        return "alto"
+    if r >= 0.4:
+        return "médio"
+    if r >= 0.15:
+        return "baixo"
+    return "mínimo"
+
+
+def _ha_quanto(horas: float) -> str:
+    if horas < 1:
+        return "há menos de 1h"
+    return f"há {int(round(horas))}h"
+
+
+def _faixa_km(kms: list) -> str:
+    lo, hi = round(min(kms)), round(max(kms))
+    if hi < 1:
+        return "menos de 1 km"
+    lo = max(lo, 1)
+    return f"{lo} km" if lo == hi else f"{lo}–{hi} km"
+
+
+def _plural(n: int, um: str, varios: str) -> str:
+    return f"{n} {um if n == 1 else varios}"
+
+
+def avaliar_incendio(lat: float, lon: float, grupos: list, agora: datetime) -> dict | None:
+    """Alerta de fogo para uma trilha, a partir dos focos já agrupados (últimas 24h)."""
+    perto = []
+    for g in grupos:
+        d = distancia_km(lat, lon, g["lat"], g["lon"])
+        if d <= FOGO_REGIAO_KM:
+            perto.append({**g, "km": d, "rumo": rumo_graus(lat, lon, g["lat"], g["lon"]),
+                          "horas": max(0.0, (agora - g["hora"]).total_seconds() / 3600)})
+    if not perto:
+        return None
+    perto.sort(key=lambda x: x["km"])
+    mais_perto = perto[0]
+    nivel = "perto" if mais_perto["km"] <= FOGO_PERTO_KM else "regiao"
+    foco_nivel = [p for p in perto if p["km"] <= FOGO_PERTO_KM] if nivel == "perto" else perto
+    resto = len(perto) - len(foco_nivel)
+    recente = min(p["horas"] for p in foco_nivel)
+    km_txt = "menos de 1 km" if mais_perto["km"] < 1 else f"{round(mais_perto['km'])} km"
+    direcao = direcao_texto(mais_perto["rumo"])
+    n = len(foco_nivel)
+
+    if nivel == "perto":
+        chip = f"Fogo a {km_txt} · {_ha_quanto(recente)}"
+        texto = (f"{_plural(n, 'foco', 'focos')} de fogo a {_faixa_km([p['km'] for p in foco_nivel])} "
+                 f"{direcao}, {'visto' if n == 1 else 'vistos'} por satélite {_ha_quanto(recente)}. "
+                 "Pode ter fumaça e acesso fechado. Confirme com quem está no local antes de sair.")
+        if resto:
+            texto += f" Mais {_plural(resto, 'foco', 'focos')} a até {int(FOGO_REGIAO_KM)} km."
+    else:
+        chip = f"Focos a {km_txt}"
+        texto = (f"{_plural(n, 'foco', 'focos')} de fogo a {_faixa_km([p['km'] for p in foco_nivel])} "
+                 f"{direcao} nas últimas {FOCOS_JANELA_H}h. Pode ter fumaça na trilha.")
+
+    riscos = [p["risco"] for p in perto if p["risco"] is not None]
+    dias = [p["dias_sem_chuva"] for p in perto if p["dias_sem_chuva"] is not None]
+    return {
+        "tipo": "incendio",
+        "nivel": nivel,
+        "titulo": TITULO[("incendio", nivel)],
+        "chip": chip,
+        "texto": texto,
+        "dados": {
+            "focos": [{"lat": round(p["lat"], 4), "lon": round(p["lon"], 4), "km": round(p["km"], 1),
+                       "rumo": round(p["rumo"]), "horas": round(p["horas"], 1)} for p in perto[:12]],
+            "km_mais_perto": round(mais_perto["km"], 1),
+            "risco": _risco_label(max(riscos)) if riscos else None,
+            "dias_sem_chuva": int(max(dias)) if dias else None,
+            "fonte": "INPE Queimadas",
+        },
+    }
+
+
+# ── Calor (Open-Meteo) ────────────────────────────────────────────────────────
+
+def _nivel_calor(sens, temp) -> str | None:
+    if (sens is not None and sens >= CALOR_EXTREMO_SENS) or (temp is not None and temp >= CALOR_EXTREMO_MAX):
+        return "extremo"
+    if (sens is not None and sens >= CALOR_FORTE_SENS) or (temp is not None and temp >= CALOR_FORTE_MAX):
+        return "forte"
+    return None
+
+
+def _rotulos_dia(data, hoje) -> tuple[str, str]:
+    """(rótulo curto do chip, início de frase do texto)."""
+    delta = (data - hoje).days
+    if delta == 0:
+        return "hoje", "Hoje"
+    if delta == 1:
+        return "amanhã", "Amanhã"
+    nome = _DIAS_SEMANA[data.weekday()]
+    return _DIAS_CURTO[data.weekday()], f"{'No' if data.weekday() >= 5 else 'Na'} {nome} ({data:%d/%m})"
+
+
+def _janela_fresca(horas: list) -> str:
+    """Sugestão de horário a partir das horas (6h–20h) do dia: manhã e/ou fim de tarde
+    com sensação abaixo de SENS_FRESCA."""
+    manha_ate = None
+    for h in horas:
+        if h["h"] > 11 or h["sens"] is None or h["sens"] >= SENS_FRESCA:
+            break
+        manha_ate = h["h"] + 1
+    tarde_de = None
+    for h in reversed(horas):
+        if h["h"] < 16 or h["sens"] is None or h["sens"] >= SENS_FRESCA:
+            break
+        tarde_de = h["h"]
+    if manha_ate and tarde_de:
+        return f"Melhor pedalar até as {manha_ate}h ou a partir das {tarde_de}h."
+    if manha_ate:
+        return f"Melhor pedalar até as {manha_ate}h."
+    if tarde_de:
+        return f"Melhor pedalar a partir das {tarde_de}h."
+    return "Não tem horário fresco entre 6h e 20h: se for, vá devagar e pare na sombra."
+
+
+def avaliar_calor(hourly: dict, agora: datetime) -> dict | None:
+    """Alerta de calor para um ponto, a partir do `hourly` do Open-Meteo (horários em BRT
+    sem fuso). Olha só das 6h às 20h e, hoje, só das próximas horas."""
+    times = hourly.get("time") or []
+    sens = hourly.get("apparent_temperature") or []
+    temp = hourly.get("temperature_2m") or []
+    uv = hourly.get("uv_index") or []
+    hoje = agora.astimezone(BRT).date()
+    hora_atual = agora.astimezone(BRT).replace(minute=0, second=0, microsecond=0, tzinfo=None)
+
+    dias: dict = {}
+    for i, t in enumerate(times):
+        try:
+            dt = datetime.strptime(t, "%Y-%m-%dT%H:%M")
+        except ValueError:
+            continue
+        if not (HORA_INI <= dt.hour <= HORA_FIM) or dt < hora_atual:
+            continue
+        if (dt.date() - hoje).days >= DIAS_CALOR:
+            continue
+        s = sens[i] if i < len(sens) else None
+        tt = temp[i] if i < len(temp) else None
+        u = uv[i] if i < len(uv) else None
+        dias.setdefault(dt.date(), []).append({"h": dt.hour, "sens": s, "temp": tt, "uv": u})
+
+    melhor = None
+    for data in sorted(dias):
+        horas = dias[data]
+        s_max = max((h["sens"] for h in horas if h["sens"] is not None), default=None)
+        t_max = max((h["temp"] for h in horas if h["temp"] is not None), default=None)
+        nivel = _nivel_calor(s_max, t_max)
+        if not nivel:
+            continue
+        if melhor is None or NIVEL_ORDEM[nivel] > NIVEL_ORDEM[melhor["nivel"]]:
+            melhor = {"data": data, "horas": horas, "nivel": nivel, "s_max": s_max, "t_max": t_max}
+    if not melhor:
+        return None
+
+    horas = melhor["horas"]
+    nivel = melhor["nivel"]
+    pico = max((h for h in horas if h["sens"] is not None), key=lambda h: h["sens"], default=horas[0])
+    s_max = round(melhor["s_max"]) if melhor["s_max"] is not None else None
+    t_max = round(melhor["t_max"]) if melhor["t_max"] is not None else None
+    quentes = [h["h"] for h in horas if h["sens"] is not None and h["sens"] >= CALOR_FORTE_SENS]
+    curto, frase = _rotulos_dia(melhor["data"], hoje)
+    uv_max = max((h["uv"] for h in horas if h["uv"] is not None), default=None)
+
+    valor = s_max if s_max is not None else t_max
+    chip = f"Calor {nivel} · {valor}°C {curto}"
+    if quentes and len(quentes) > 1:
+        faixa = f"entre {quentes[0]}h e {quentes[-1]}h"
+    else:
+        faixa = f"às {pico['h']}h"
+    if s_max is not None and s_max >= CALOR_FORTE_SENS:
+        texto = f"{frase} a sensação térmica chega a {s_max}°C {faixa}"
+        texto += f", com máxima de {t_max}°C. " if t_max is not None else ". "
+    else:
+        texto = f"{frase} a máxima chega a {t_max}°C às {pico['h']}h. "
+    texto += _janela_fresca(horas)
+    if uv_max is not None and uv_max >= 11:
+        texto += " Índice UV extremo: protetor solar e manga longa."
+    texto += " Leve água a mais."
+
+    return {
+        "tipo": "calor",
+        "nivel": nivel,
+        "titulo": TITULO[("calor", nivel)],
+        "chip": chip,
+        "texto": texto,
+        "dados": {
+            "data": melhor["data"].isoformat(),
+            "dia": curto,
+            "sens_max": s_max,
+            "temp_max": t_max,
+            "uv_max": round(uv_max) if uv_max is not None else None,
+            "horas": [{"h": h["h"], "sens": None if h["sens"] is None else round(h["sens"])} for h in horas],
+            "fonte": "Open-Meteo",
+        },
+    }
+
+
+# ── Rede ──────────────────────────────────────────────────────────────────────
+
+def _http(url: str, metodo: str = "GET", corpo=None, headers=None, timeout: int = 40, tentativas: int = 3) -> bytes:
+    """Até 3 tentativas para timeout e 5xx; 4xx não é repetido."""
+    dados = json.dumps(corpo).encode() if corpo is not None else None
+    ultimo = None
+    for i in range(tentativas):
+        req = urllib.request.Request(url, data=dados, method=metodo, headers=headers or {})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code < 500:
+                raise
+            ultimo = e
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            ultimo = e
+        time.sleep(2 * (i + 1))
+    raise ultimo
+
+
+def _sb_headers(extra=None) -> dict:
+    h = {"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}", "Content-Type": "application/json"}
+    h.update(extra or {})
+    return h
+
+
+def _sb_get(path: str) -> list:
+    return json.loads(_http(f"{SUPABASE_URL}/rest/v1/{path}", headers=_sb_headers()))
+
+
+def _em_lotes(seq: list, n: int):
+    for i in range(0, len(seq), n):
+        yield seq[i:i + n]
+
+
+def carregar_trilhas_monitoradas() -> list:
+    favs = _sb_get("favoritos?select=trilha_id")
+    ids = sorted({f["trilha_id"] for f in favs if f.get("trilha_id")})
+    trilhas = []
+    for lote in _em_lotes(ids, 100):
+        trilhas += _sb_get(f"trilhas?select=id,name,lat,lon&id=in.({','.join(lote)})")
+    return [t for t in trilhas if t.get("lat") is not None and t.get("lon") is not None]
+
+
+def buscar_focos(agora: datetime) -> list:
+    """Focos das últimas FOCOS_JANELA_H horas (arquivos de hoje e de ontem, data em UTC)."""
+    focos, ok = [], 0
+    for delta in (1, 0):
+        data = (agora.astimezone(timezone.utc) - timedelta(days=delta)).strftime("%Y%m%d")
+        try:
+            texto = _http(INPE_URL.format(data=data), timeout=60).decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as e:
+            if e.code == 404 and delta == 0:
+                continue  # arquivo de hoje ainda não saiu (logo após 00h UTC)
+            raise
+        focos += ler_focos_csv(texto)
+        ok += 1
+    if not ok:
+        raise RuntimeError("nenhum arquivo do INPE disponível")
+    corte = agora - timedelta(hours=FOCOS_JANELA_H)
+    return [f for f in focos if f["hora"] >= corte]
+
+
+def url_open_meteo(lats: list, lons: list) -> str:
+    return ("https://api.open-meteo.com/v1/forecast"
+            f"?latitude={','.join(str(x) for x in lats)}&longitude={','.join(str(x) for x in lons)}"
+            "&hourly=temperature_2m,apparent_temperature,uv_index"
+            f"&forecast_days={DIAS_CALOR}&timezone=America%2FSao_Paulo")
+
+
+def buscar_calor(pontos: list) -> dict:
+    """pontos = [(lat, lon)] arredondados → {(lat, lon): hourly}."""
+    res = {}
+    for lote in _em_lotes(pontos, OM_LOTE):
+        corpo = json.loads(_http(url_open_meteo([p[0] for p in lote], [p[1] for p in lote])))
+        itens = corpo if isinstance(corpo, list) else [corpo]  # 1 coordenada → objeto
+        for p, item in zip(lote, itens):
+            res[p] = item.get("hourly") or {}
+    return res
+
+
+# ── Gravação ──────────────────────────────────────────────────────────────────
+
+def deve_criar_evento(novo: dict, anterior: dict | None, evento_recente: bool) -> bool:
+    """Evento no feed quando o alerta é novo ou piorou (forte → extremo, região → perto).
+    Sem repetição: 1 por trilha e tipo a cada FEED_DEDUPE_H, a menos que tenha piorado.
+    Calor forte não vai para o feed: no verão do Sudeste ele aparece quase todo dia (13 de 22
+    trilhas monitoradas em 26/12/2026) e viraria um post diário por favorita. Ele continua no
+    card, na página, no e-mail e no Story."""
+    if novo.get("tipo") == "calor" and novo["nivel"] == "forte":
+        return False
+    if anterior is None:
+        return not evento_recente
+    return NIVEL_ORDEM[novo["nivel"]] > NIVEL_ORDEM.get(anterior.get("nivel"), 0)
+
+
+def main() -> int:
+    if os.environ.get("ALERTAS_RISCO_ENABLED", "true").strip().lower() == "false":
+        print("[Alertas] desligado (ALERTAS_RISCO_ENABLED=false)")
+        return 0
+    if not SUPABASE_KEY:
+        print("[Alertas] SUPABASE_SERVICE_KEY ausente")
+        return 1
+
+    agora = datetime.now(timezone.utc)
+    print(f"[Alertas] {agora.astimezone(BRT):%d/%m/%Y %H:%M} BRT")
+    trilhas = carregar_trilhas_monitoradas()
+    print(f"[Alertas] {len(trilhas)} trilha(s) monitorada(s)")
+    if not trilhas:
+        return 0
+
+    falhas = []
+    # Fogo
+    grupos = None
+    try:
+        focos = buscar_focos(agora)
+        grupos = agrupar_focos(focos)
+        print(f"[Alertas] INPE: {len(focos)} focos nas últimas {FOCOS_JANELA_H}h → {len(grupos)} após agrupar")
+    except Exception as exc:
+        falhas.append(f"INPE: {exc}")
+        print(f"[Alertas] [ERRO] INPE: {exc}")
+
+    # Calor
+    chave = {t["id"]: (round(float(t["lat"]), 2), round(float(t["lon"]), 2)) for t in trilhas}
+    clima = None
+    try:
+        clima = buscar_calor(sorted(set(chave.values())))
+        print(f"[Alertas] Open-Meteo: {len(clima)} ponto(s)")
+    except Exception as exc:
+        falhas.append(f"Open-Meteo: {exc}")
+        print(f"[Alertas] [ERRO] Open-Meteo: {exc}")
+
+    novos, sem_alerta = [], {"calor": [], "incendio": []}
+    for t in trilhas:
+        lat, lon = float(t["lat"]), float(t["lon"])
+        if grupos is not None:
+            a = avaliar_incendio(lat, lon, grupos, agora)
+            (novos.append({**a, "trilha_id": t["id"], "nome": t["name"]}) if a else sem_alerta["incendio"].append(t["id"]))
+        if clima is not None:
+            hourly = clima.get(chave[t["id"]])
+            a = avaliar_calor(hourly, agora) if hourly else None
+            (novos.append({**a, "trilha_id": t["id"], "nome": t["name"]}) if a else sem_alerta["calor"].append(t["id"]))
+
+    if "--dry-run" in sys.argv:
+        for a in sorted(novos, key=lambda x: (x["tipo"], x["nome"])):
+            print(f"  [{a['tipo']}/{a['nivel']}] {a['nome']}: {a['chip']}\n      {a['texto']}")
+        print(f"[Alertas] --dry-run: {len(novos)} alerta(s), nada gravado")
+        return 1 if falhas else 0
+
+    anteriores = {(r["trilha_id"], r["tipo"]): r for r in _sb_get("alertas_trilha?select=trilha_id,tipo,nivel")}
+    desde = (agora - timedelta(hours=FEED_DEDUPE_H)).isoformat()
+    recentes = {(r["trilha_id"], r["tipo"]) for r in _sb_get(
+        "feed_eventos?select=trilha_id,tipo&tipo=in.(alerta_calor,alerta_incendio)"
+        f"&created_at=gte.{urllib.parse.quote(desde)}")}
+
+    valido_ate = (agora + timedelta(hours=VALIDADE_H)).isoformat()
+    linhas = [{
+        "trilha_id": a["trilha_id"], "tipo": a["tipo"], "nivel": a["nivel"], "titulo": a["titulo"],
+        "chip": a["chip"], "texto": a["texto"], "dados": a["dados"],
+        "valido_ate": valido_ate, "atualizado_em": agora.isoformat(),
+    } for a in novos]
+    for lote in _em_lotes(linhas, 200):
+        _http(f"{SUPABASE_URL}/rest/v1/alertas_trilha?on_conflict=trilha_id,tipo", "POST", lote,
+              _sb_headers({"Prefer": "resolution=merge-duplicates,return=minimal"}))
+
+    # Some o alerta de quem foi avaliado e não tem mais risco (só da fonte que respondeu)
+    for tipo, ids in sem_alerta.items():
+        for lote in _em_lotes(ids, 100):
+            _http(f"{SUPABASE_URL}/rest/v1/alertas_trilha?tipo=eq.{tipo}&trilha_id=in.({','.join(lote)})",
+                  "DELETE", headers=_sb_headers({"Prefer": "return=minimal"}))
+    _http(f"{SUPABASE_URL}/rest/v1/alertas_trilha?valido_ate=lt.{urllib.parse.quote(agora.isoformat())}",
+          "DELETE", headers=_sb_headers({"Prefer": "return=minimal"}))
+
+    eventos = []
+    for a in novos:
+        k = (a["trilha_id"], a["tipo"])
+        tipo_evento = f"alerta_{a['tipo']}"
+        if deve_criar_evento(a, anteriores.get(k), (a["trilha_id"], tipo_evento) in recentes):
+            # veredicto guarda o nível (forte/extremo/perto/regiao): o card do feed tira o título dele
+            eventos.append({"trilha_id": a["trilha_id"], "tipo": tipo_evento, "texto": a["texto"], "veredicto": a["nivel"]})
+    if eventos:
+        _http(f"{SUPABASE_URL}/rest/v1/feed_eventos", "POST", eventos, _sb_headers({"Prefer": "return=minimal"}))
+
+    for a in sorted(novos, key=lambda x: (x["tipo"], x["nome"])):
+        print(f"  [{a['tipo']}/{a['nivel']}] {a['nome']}: {a['chip']}")
+    n_calor = sum(1 for a in novos if a["tipo"] == "calor")
+    print(f"[Alertas] calor={n_calor} incendio={len(novos) - n_calor} eventos_feed={len(eventos)}")
+
+    if falhas:
+        print(f"[Alertas] {len(falhas)} fonte(s) com falha: {'; '.join(falhas)}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

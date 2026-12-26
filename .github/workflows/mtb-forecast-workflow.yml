@@ -59,6 +59,13 @@ jobs:
       - name: Agregar trilhas compostas (pior caso entre trechos)
         run: python scripts/agregar_trilhas_compostas.py
 
+      # Alertas de calor e de fogo perto das trilhas monitoradas (scripts/alertas_risco.py).
+      # Passo isolado: não toca no modelo nem em condicoes. Desligar: variável do repositório
+      # ALERTAS_RISCO_ENABLED=false. Falha aqui deixa o job vermelho, mas o pipeline já gravou.
+      - name: Alertas de calor e incêndio
+        if: vars.ALERTAS_RISCO_ENABLED != 'false'
+        run: python scripts/alertas_risco.py
+
       - name: Upload debug log
         if: always()
         uses: actions/upload-artifact@v4

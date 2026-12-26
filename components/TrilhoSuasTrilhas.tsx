@@ -3,11 +3,14 @@
 import Link from 'next/link'
 import CarrosselTrilho from './CarrosselTrilho'
 import { CardTrilhaAgora, CARD_BASE, CARD_ALTURA, type CardTrilha } from './CardTrilhaAgora'
+import { useMemo } from 'react'
 import { useChuvaRecente } from './useChuvaRecente'
+import { useAlertasRisco } from './useAlertasRisco'
 import type { PontoChuva } from '@/lib/chuvaRecente'
 
 // Trilho de cards do "Suas trilhas agora" (Feed). Client só por causa da chuva desde o
-// último report (useChuvaRecente): os cards e a ordem vêm prontos do servidor.
+// último report (useChuvaRecente) e dos alertas de calor e fogo (useAlertasRisco): os cards
+// e a ordem vêm prontos do servidor.
 export default function TrilhoSuasTrilhas({ cards, pontos, sobra, largura }: {
   cards: CardTrilha[]
   pontos: PontoChuva[]
@@ -15,6 +18,8 @@ export default function TrilhoSuasTrilhas({ cards, pontos, sobra, largura }: {
   largura: number
 }) {
   const chuvaRecente = useChuvaRecente(pontos)
+  const ids = useMemo(() => cards.map(c => c.id), [cards])
+  const alertas = useAlertasRisco(ids)
   return (
     <CarrosselTrilho style={{
       display: 'flex', gap: 10, overflowX: 'auto', scrollSnapType: 'x mandatory',
@@ -23,7 +28,7 @@ export default function TrilhoSuasTrilhas({ cards, pontos, sobra, largura }: {
     }}>
       {cards.map(l => (
         <CardTrilhaAgora
-          key={l.id} card={l} chuvaRecente={chuvaRecente[l.id]}
+          key={l.id} card={l} chuvaRecente={chuvaRecente[l.id]} alertas={alertas[l.id]}
           style={{ flex: `0 0 ${largura}px`, scrollSnapAlign: 'start' }}
         />
       ))}

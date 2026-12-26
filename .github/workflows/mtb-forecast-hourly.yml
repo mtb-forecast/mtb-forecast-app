@@ -28,3 +28,13 @@ jobs:
           SUPABASE_URL: https://eydlkvrjopffyqpdstzh.supabase.co
           OPENWEATHER_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
         run: python mtb-forecast-only.py
+
+      # Alertas de calor e de fogo (scripts/alertas_risco.py): roda também aqui porque fogo
+      # muda rápido e o pipeline completo roda só 1 a 2 vezes por dia. Sem custo de cota do OWM.
+      # Desligar: variável do repositório ALERTAS_RISCO_ENABLED=false.
+      - name: Alertas de calor e incêndio
+        if: ${{ !cancelled() && vars.ALERTAS_RISCO_ENABLED != 'false' }}
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SUPABASE_URL: https://eydlkvrjopffyqpdstzh.supabase.co
+        run: python scripts/alertas_risco.py

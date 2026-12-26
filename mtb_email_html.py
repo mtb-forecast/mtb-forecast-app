@@ -342,6 +342,28 @@ def _buscar_status(trilha_ids: list) -> dict:
             out[tid] = st
     return out
 
+# Calor e fogo (alertas_trilha, scripts/alertas_risco.py): o mesmo texto do chip do card do app.
+# Fogo perto primeiro, depois calor extremo, focos na região e calor forte (lib/alertasRisco.ts).
+_ORDEM_RISCO = {"perto": 0, "extremo": 1, "regiao": 2, "forte": 3}
+_COR_RISCO = {
+    "perto":   ("#FEF2F2", "#FECACA", "#991B1B"),
+    "extremo": ("#FFF7ED", "#FED7AA", "#9A3412"),
+    "regiao":  ("#FAFAF9", "#E7E5E4", "#44403C"),
+    "forte":   ("#FFFBEB", "#FDE68A", "#92400E"),
+}
+
+
+def _buscar_alertas_risco(trilha_ids: list) -> dict:
+    agora = urllib.parse.quote(datetime.now(timezone.utc).isoformat())
+    rows = _get(
+        "alertas_trilha?select=trilha_id,tipo,nivel,titulo,chip,texto"
+        f"&trilha_id=in.({','.join(trilha_ids)})&valido_ate=gt.{agora}"
+    )
+    out: dict = {}
+    for r in sorted(rows, key=lambda x: _ORDEM_RISCO.get(x.get("nivel"), 9)):
+        out.setdefault(r["trilha_id"], []).append(r)
+    return out
+
 # ─── Montagem da ficha (fonte única pro HTML e pro texto) ─────────────────────
 
 def _prazo_solo(aderencia: str, solo: dict) -> str:
@@ -355,7 +377,7 @@ def _prazo_solo(aderencia: str, solo: dict) -> str:
 _ORDEM_TOM = {"verde": 0, "amarelo": 1, "vermelho": 2, "cinza": 3}
 
 
-def _ficha(row: dict, blocos: list, status: list, agora: datetime) -> dict:
+def _ficha(row: dict, blocos: list, status: list, agora: datetime, riscos: list | None = None) -> dict:
     t = row.get("trilhas") or {}
     exposicao = t.get("exposicao")
     tom, rotulo = _veredicto_exibido(row, blocos, exposicao, status)
@@ -386,6 +408,7 @@ def _ficha(row: dict, blocos: list, status: list, agora: datetime) -> dict:
         "blocos": blocos,
         "rajada24": round(float(raj24)) if raj24 else None,
         "alertas": _alertas(row, blocos, exposicao),
+        "riscos": riscos or [],
         "status": [_STATUS_LABEL.get(s, s) for s in status],
         "dias": _proximos_dias(row, agora),
         "analise": (row.get("texto_dinamico") or row.get("frase_secagem") or "").strip(),
@@ -419,6 +442,11 @@ def _dia_texto(d: dict) -> str:
     return txt
 
 
+def _alertas_texto(f: dict) -> list:
+    # Calor e fogo primeiro, com o mesmo título e texto do app
+    return [f"{r.get('titulo')}: {r.get('texto')}" for r in f["riscos"]] + list(f["alertas"])
+
+
 def _gerar_texto(apelido: str, fichas: list, data_hora: str) -> str:
     c = _resumo(fichas)
     linhas = [
@@ -445,7 +473,7 @@ def _gerar_texto(apelido: str, fichas: list, data_hora: str) -> str:
             f"Última chuva: {f['ultima']}",
             f"Chuva prevista 24h: {_fmt_mm(f['chuva24'])} ({blocos})",
             f"Rajada máxima prevista 24h: {str(f['rajada24']) + ' km/h' if f['rajada24'] else 'sem dado'}",
-            f"Alertas: {'; '.join(f['alertas']) if f['alertas'] else 'nenhum'}",
+            f"Alertas: {'; '.join(_alertas_texto(f)) if _alertas_texto(f) else 'nenhum'}",
             f"Status dos riders (7 dias): {', '.join(f['status']) if f['status'] else 'nenhum relato'}",
             f"Próximos dias: {dias}",
             f"Análise: {f['analise'] or 'sem análise'}",
@@ -526,10 +554,16 @@ def _card(f: dict) -> str:
         _tile("Prevista 24h", _fmt_mm(f["chuva24"]), f"rajada {f['rajada24']} km/h" if f["rajada24"] else "",
               "#2563EB" if f["chuva24"] >= _CHUVA_MIN_MM else ""),
     ])
-    alertas_html = ""
+    riscos_html = ""
+    for r in f["riscos"]:
+        fundo, borda, cor_txt = _COR_RISCO.get(r.get("nivel"), _COR_RISCO["forte"])
+        riscos_html += (f'<div style="background:{fundo};border:1px solid {borda};border-radius:10px;padding:8px 12px;margin-top:10px">'
+                        f'<div style="font-size:12px;font-weight:700;color:{cor_txt}">{"🔥" if r.get("tipo") == "incendio" else "🌡"} {_esc(r.get("titulo"))}</div>'
+                        f'<div style="font-size:12px;color:{cor_txt};line-height:1.45;margin-top:3px">{_esc(r.get("texto"))}</div></div>')
+    alertas_html = riscos_html
     if f["alertas"]:
         itens = "".join(f'<div class="ai">⚠ {_esc(a)}</div>' for a in f["alertas"])
-        alertas_html = f'<div class="al"><div class="k" style="color:#B45309">Alertas</div>{itens}</div>'
+        alertas_html += f'<div class="al"><div class="k" style="color:#B45309">Alertas</div>{itens}</div>'
     status_html = (f'<div style="font-size:12px;color:#3730A3;margin-top:10px">👥 Riders relataram: <b>{_esc(", ".join(f["status"]))}</b></div>'
                    if f["status"] else "")
     dias_html = ""
@@ -620,8 +654,11 @@ def _enviar(destinatario: str, assunto: str, html: str, texto: str) -> bool:
 
 # ─── Main ─────────────────────────────────────────────────────────────────────
 
-def montar_email(apelido: str, rows: list, blocos: dict, status: dict, agora: datetime) -> tuple[str, str, str] | None:
-    fichas = [_ficha(r, blocos.get(r.get("trilha_id"), []), status.get(r.get("trilha_id"), []), agora) for r in rows]
+def montar_email(apelido: str, rows: list, blocos: dict, status: dict, agora: datetime,
+                 riscos: dict | None = None) -> tuple[str, str, str] | None:
+    riscos = riscos or {}
+    fichas = [_ficha(r, blocos.get(r.get("trilha_id"), []), status.get(r.get("trilha_id"), []), agora,
+                     riscos.get(r.get("trilha_id"))) for r in rows]
     if not fichas:
         return None
     fichas.sort(key=lambda f: (_ORDEM_TOM[f["tom"]], f["nome"].lower()))
@@ -678,7 +715,14 @@ def main() -> None:
             print(f"  [Email] Erro ao buscar dados de {email}: {exc}")
             continue
 
-        email_pronto = montar_email(apelido, rows, blocos, status, agora)
+        # Calor e fogo: falha aqui não segura o e-mail (sai sem esses alertas)
+        try:
+            riscos = _buscar_alertas_risco(ids) if ids else {}
+        except Exception as exc:
+            print(f"  [Email] Alertas de calor/fogo indisponíveis: {exc}")
+            riscos = {}
+
+        email_pronto = montar_email(apelido, rows, blocos, status, agora, riscos)
         if not email_pronto:
             print(f"  {email}: sem trilhas com dados hoje — pulando")
             continue

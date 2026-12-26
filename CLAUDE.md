@@ -681,6 +681,38 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
 - Teste: `--preview pasta/` (não envia) e `--somente email` (só esse destinatário).
 - O workflow `mtb-email.yml` faz checkout do `main`: mudança no e-mail só vale após o merge.
 
+## Alertas de calor e incêndio (`scripts/alertas_risco.py`, 26/12/2026)
+
+Aviso de calor extremo e de fogo perto das trilhas **monitoradas (com favorito)**. É só aviso, como
+o chip de chuva desde o report: não muda status, cor, ordem nem o modelo.
+- **Isolado**: passo próprio no fim do `mtb-forecast-workflow.yml` e do `mtb-forecast-hourly.yml`
+  (a cada 4h, porque fogo muda rápido). Não lê nem grava `condicoes`. Desligar: variável do
+  repositório `ALERTAS_RISCO_ENABLED=false`. Os alertas gravados somem sozinhos em 9h (`valido_ate`).
+  Só biblioteca padrão, porque o Hourly não instala dependências. `--dry-run` calcula sem gravar.
+- **Tabela `alertas_trilha`** (PK `trilha_id, tipo`; RLS de leitura pública; escrita só pela chave
+  de serviço). `chip`, `titulo` e `texto` vêm prontos do script e são o mesmo texto em todo lugar:
+  `CardTrilhaAgora` (prop `alertas`, via `components/useAlertasRisco.ts` no Feed, `/favoritas`,
+  `/trilhas` e mantenedor; server-side na vitrine da landing), popup do `/mapa`, página da trilha
+  (`components/condicao/AlertasRisco.tsx`: mapa de distância dos focos, sensação por hora),
+  feed (`alerta_calor`/`alerta_incendio`, `kind: 'alerta_risco'`), e-mail (`_buscar_alertas_risco`,
+  bloco colorido + linha "Alertas:" do texto) e Story do Instagram. Cores e ordem em
+  `lib/alertasRisco.ts` (`ESTILO_ALERTA`). Mudou regra ou texto: muda no script, vale pra tudo.
+- **Fogo**: focos de satélite do INPE Queimadas, CSV diário do Brasil (hoje e ontem, data UTC;
+  atualizado ao longo do dia com ~1h30 de atraso; focos recentes vêm sem `risco_fogo`). Últimas 24h,
+  focos a menos de 1 km entre si contam como um. **Fogo perto** ≤ 5 km, **focos na região** 5–15 km.
+  A API do Sisfogo/Ibama (gov.br) NÃO serve: só publica ocorrências finalizadas, dias depois
+  (o incêndio de 14/12 em Parintins entrou em 22/12).
+- **Calor**: Open-Meteo, sensação térmica e máxima por hora, hoje/amanhã/depois, só das 6h às 20h e,
+  hoje, só das próximas horas. **Extremo**: sensação ≥ 40°C ou máxima ≥ 37°C. **Forte**: sensação
+  ≥ 35°C ou máxima ≥ 34°C. Vale o pior dia (empate: o mais próximo). O texto sugere a janela com
+  sensação < 30°C.
+- **Feed**: evento quando o alerta é novo (1 por trilha e tipo a cada 20h) ou piora. **Calor forte
+  não vai para o feed**: em 26/12 disparou em 13 de 22 trilhas e viraria post diário por favorita.
+  `feed_eventos.veredicto` guarda o nível (`tituloEventoAlerta`).
+- Falha de fonte (INPE ou Open-Meteo): grava o que deu, não apaga os alertas da fonte que falhou
+  e termina com exit 1. O check diário de APIs tem a linha "INPE Queimadas (alertas de fogo)".
+- Testes: `tests/test_alertas_risco.py`.
+
 ## Verificar APIs (`check-apis.yml` → `scripts/check_apis.py`, 24/12/2026)
 
 - **Lógica em `scripts/check_apis.py`**, não inline no YAML. Testes em `tests/test_check_apis.py`.
