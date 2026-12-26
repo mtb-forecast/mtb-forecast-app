@@ -12,10 +12,10 @@ import { recalcularSolo } from './helpers'
 
 // Tons claros (legíveis sobre o fundo #141612)
 const COR_ESCURO: Record<Tom, string> = {
-  verde: '#4ADE80', amarelo: '#FBBF24', vermelho: '#F87171', cinza: '#9AA093',
+  verde: '#4ADE80', amarelo: '#FBBF24', vermelho: '#F87171', azul: '#A9CDF0', cinza: '#9AA093',
 }
 const HALO_ESCURO: Record<Tom, string> = {
-  verde: 'rgba(74,222,128,.22)', amarelo: 'rgba(251,191,36,.22)', vermelho: 'rgba(248,113,113,.22)', cinza: 'rgba(154,160,147,.2)',
+  verde: 'rgba(74,222,128,.22)', amarelo: 'rgba(251,191,36,.22)', vermelho: 'rgba(248,113,113,.22)', azul: 'rgba(124,179,232,.22)', cinza: 'rgba(154,160,147,.2)',
 }
 
 function fmtHoras(h: number): string {

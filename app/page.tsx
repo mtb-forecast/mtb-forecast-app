@@ -93,7 +93,7 @@ async function buscarVitrine(sb: SupabaseClient): Promise<Vitrine | null> {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const card = resumirTrilha(t as any, cond, status[t.id])
       return { card, texto: cond.texto_dinamico as string, geradoEm: cond.gerado_em as string }
-    }).filter(i => i.card.tom !== 'cinza')
+    }).filter(i => i.card.tom !== 'cinza' && i.card.tom !== 'azul')
     if (!itens.length) return null
 
     // Uma de cada cor (verde, amarelo, vermelho) e o resto completando; a escolha

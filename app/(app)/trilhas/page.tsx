@@ -283,7 +283,7 @@ function TrilhasContent() {
     return m
   }, [filtered])
   const contagem = useMemo(() => {
-    const c: Record<Tom, number> = { verde: 0, amarelo: 0, vermelho: 0, cinza: 0 }
+    const c: Record<Tom, number> = { verde: 0, amarelo: 0, vermelho: 0, azul: 0, cinza: 0 }
     for (const tom of tomPorId.values()) c[tom]++
     return c
   }, [tomPorId])

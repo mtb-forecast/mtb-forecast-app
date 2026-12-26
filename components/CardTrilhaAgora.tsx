@@ -8,6 +8,7 @@ import { statusTrilhaLabel } from '@/lib/statusTrilha'
 import { formatLocalidade } from '@/lib/geocoding'
 import { CHUVA_RECENTE_MIN_MM, formatarChuvaRecente } from '@/lib/chuvaRecente'
 import { ESTILO_ALERTA, ordenarAlertas, type AlertaRisco } from '@/lib/alertasRisco'
+import { ROTULO_SO_CLIMA } from '@/lib/climaSemFavorito'
 
 // Card de condição atual de uma trilha (status, nome, solo, chuva 24h, curvas de nível
 // no fundo). Usado no carrossel "Suas trilhas agora" do Feed e, via GridTrilhasAgora,
@@ -17,7 +18,8 @@ import { ESTILO_ALERTA, ordenarAlertas, type AlertaRisco } from '@/lib/alertasRi
 // aviso, não muda status, cor nem ordem. Os alertas de calor e de fogo (`alertas`, de
 // useAlertasRisco / lib/alertasRisco.ts) seguem a mesma regra: chip de aviso, texto pronto do script.
 
-export type Tom = 'verde' | 'amarelo' | 'vermelho' | 'cinza'
+// azul = trilha sem monitoramento, só com previsão do tempo; cinza = sem dados
+export type Tom = 'verde' | 'amarelo' | 'vermelho' | 'azul' | 'cinza'
 export type SoloChave = 'seco' | 'umido' | 'escorregadio'
 
 export type CardTrilha = {
@@ -28,20 +30,20 @@ export type CardTrilha = {
 }
 
 export const COR: Record<Tom, string> = {
-  verde: '#22C55E', amarelo: '#F59E0B', vermelho: '#EF4444', cinza: '#C4C8BE',
+  verde: '#22C55E', amarelo: '#F59E0B', vermelho: '#EF4444', azul: '#7CB3E8', cinza: '#C4C8BE',
 }
-const ORDEM: Record<Tom, number> = { verde: 0, amarelo: 1, vermelho: 2, cinza: 3 }
+const ORDEM: Record<Tom, number> = { verde: 0, amarelo: 1, vermelho: 2, azul: 3, cinza: 4 }
 
 // Texto mais escuro (legível sobre fundo branco) e halo do ponto de status.
 export const TEXTO_TOM: Record<Tom, string> = {
-  verde: '#15803D', amarelo: '#B45309', vermelho: '#B91C1C', cinza: '#6B7066',
+  verde: '#15803D', amarelo: '#B45309', vermelho: '#B91C1C', azul: '#2B6CB0', cinza: '#6B7066',
 }
 export const FUNDO_TOM: Record<Tom, string> = {
-  verde: 'rgba(34,197,94,.18)', amarelo: 'rgba(245,158,11,.2)', vermelho: 'rgba(239,68,68,.16)', cinza: 'rgba(0,0,0,.06)',
+  verde: 'rgba(34,197,94,.18)', amarelo: 'rgba(245,158,11,.2)', vermelho: 'rgba(239,68,68,.16)', azul: 'rgba(124,179,232,.24)', cinza: 'rgba(0,0,0,.06)',
 }
 // Brilho do canto do card (mesma cor do veredicto, bem diluída)
 export const BRILHO: Record<Tom, string> = {
-  verde: 'rgba(34,197,94,.16)', amarelo: 'rgba(245,158,11,.17)', vermelho: 'rgba(239,68,68,.13)', cinza: 'rgba(0,0,0,.035)',
+  verde: 'rgba(34,197,94,.16)', amarelo: 'rgba(245,158,11,.17)', vermelho: 'rgba(239,68,68,.13)', azul: 'rgba(124,179,232,.18)', cinza: 'rgba(0,0,0,.035)',
 }
 
 export const SOLO_CURTO: Record<string, { chave: SoloChave; texto: string }> = {
@@ -65,7 +67,7 @@ export function classificarVeredicto(v: string | null): { tom: Tom; label: strin
   if (u.includes('ALERTA')) return { tom: 'amarelo', label: 'Com alerta' }
   if (u.includes('LIBERADO')) return { tom: 'verde', label: 'Liberado' }
   // Trilha sem favorito: o pipeline grava "Favorite esta trilha…" e só há clima, sem solo
-  if (u.includes('FAVORITE')) return { tom: 'cinza', label: 'Sem monitoramento' }
+  if (u.includes('FAVORITE')) return { tom: 'azul', label: ROTULO_SO_CLIMA }
   return { tom: 'cinza', label: 'Aguardando dados' }
 }
 
@@ -111,7 +113,7 @@ export function resumirTrilha(
     local: formatLocalidade(t.localidades, t.regiao ?? undefined),
     tom,
     status: label,
-    solo: soloInfo && tom !== 'cinza' && !fechada ? soloInfo : null,
+    solo: soloInfo && tom !== 'cinza' && tom !== 'azul' && !fechada ? soloInfo : null,
     aviso: avisoStatus ? (statusTrilhaLabel(avisoStatus)?.label ?? avisoStatus) : null,
     chuva24: chuva >= CHUVA_MIN_MM ? Math.round(chuva) : null,
   }
@@ -181,9 +183,9 @@ export function CardTrilhaAgora({ card: l, style, semSeta, className, dicaSemDad
   href?: string
 }) {
   const SoloIcon = l.aviso ? IconAlertTriangle : l.solo ? SOLO_ICON[l.solo.chave] : null
-  // Sem aviso em trilha sem monitoramento (cinza) ou fechada: não há report a contradizer
+  // Sem aviso em trilha sem monitoramento (azul), sem dados (cinza) ou fechada: não há report a contradizer
   const recente = chuvaRecente != null && chuvaRecente >= CHUVA_RECENTE_MIN_MM
-    && l.tom !== 'cinza' && l.status !== 'Trilha fechada' ? chuvaRecente : null
+    && l.tom !== 'cinza' && l.tom !== 'azul' && l.status !== 'Trilha fechada' ? chuvaRecente : null
   const riscos = alertas?.length ? ordenarAlertas(alertas) : []
   return (
     <Link href={href ?? `/trilhas/${l.id}`} className={`sta-card sta-topo${className ? ' ' + className : ''}`} style={{

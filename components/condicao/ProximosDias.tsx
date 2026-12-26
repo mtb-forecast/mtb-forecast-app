@@ -9,8 +9,8 @@ import type { Condicao } from '@/lib/types'
 import { TZ, SEC, CARD, type TablerIcon } from './helpers'
 import { classificarVeredicto, type Tom } from '@/components/CardTrilhaAgora'
 
-const COR_TOM_DIA: Record<Tom, string> = { verde: '#22C55E', amarelo: '#F59E0B', vermelho: '#EF4444', cinza: '#C4C8BE' }
-const TEXTO_TOM_DIA: Record<Tom, string> = { verde: '#15803D', amarelo: '#B45309', vermelho: '#B91C1C', cinza: '#6B7066' }
+const COR_TOM_DIA: Record<Tom, string> = { verde: '#22C55E', amarelo: '#F59E0B', vermelho: '#EF4444', azul: '#7CB3E8', cinza: '#C4C8BE' }
+const TEXTO_TOM_DIA: Record<Tom, string> = { verde: '#15803D', amarelo: '#B45309', vermelho: '#B91C1C', azul: '#2B6CB0', cinza: '#6B7066' }
 
 // Modal hora a hora: só baixa o código quando o rider toca num dia.
 const DiaDetalheModal = dynamic(() => import('@/components/DiaDetalheModal'), { ssr: false })
