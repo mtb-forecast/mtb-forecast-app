@@ -37,9 +37,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'no_token' }, { status: 401 })
   }
 
-  const segmentId = request.nextUrl.searchParams.get('id')
-  if (!segmentId) {
-    return NextResponse.json({ error: 'id obrigatório' }, { status: 400 })
+  // Só id numérico: o valor vai no caminho da URL do Strava, e um "../athlete" chamaria
+  // outro endpoint com o token do admin (CodeQL js/request-forgery, alerta #10).
+  const idBruto = request.nextUrl.searchParams.get('id') ?? ''
+  const segmentId = /^\d{1,15}$/.test(idBruto) ? Number(idBruto) : NaN
+  if (!Number.isSafeInteger(segmentId) || segmentId <= 0) {
+    return NextResponse.json({ error: 'id inválido' }, { status: 400 })
   }
 
   const res = await fetch(
