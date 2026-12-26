@@ -64,6 +64,8 @@ export function classificarVeredicto(v: string | null): { tom: Tom; label: strin
   if (u.includes('ESPERAR') || u.includes('EVITAR')) return { tom: 'vermelho', label: 'Melhor esperar' }
   if (u.includes('ALERTA')) return { tom: 'amarelo', label: 'Com alerta' }
   if (u.includes('LIBERADO')) return { tom: 'verde', label: 'Liberado' }
+  // Trilha sem favorito: o pipeline grava "Favorite esta trilha…" e só há clima, sem solo
+  if (u.includes('FAVORITE')) return { tom: 'cinza', label: 'Sem monitoramento' }
   return { tom: 'cinza', label: 'Aguardando dados' }
 }
 

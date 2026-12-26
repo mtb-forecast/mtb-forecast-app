@@ -83,11 +83,14 @@ Limite One Call 3.0: **1.000 chamadas/dia (dia UTC)**, cadastrado em `api_limits
 OWM responde HTTP 429. Consumo medido no `api_usage_log` em 24/12/2026:
 - **Pipeline completo** (`mtb-forecast.py`): ~54 onecall + ~70 day_summary ≈ **124 por rodada**
   (só grupos com favoritas). Rodadas: 06h todo dia + 12h sex–dom.
-- **Hourly** (`mtb-forecast-only.py`, roda a cada 4h): ~95 onecall por rodada, **só nas horas BRT de
-  `OWM_HORAS_BRT` (padrão 0,4,8,12,16,20)** ≈ 570/dia. Hoje toda rodada cai num desses horários;
-  se o job voltar a rodar de hora em hora, as outras horas usam o Open-Meteo e o consumo não sobe.
-- Total ≈ 694/dia (seg–qui) e ≈ 818/dia (sex–dom). Sobra pouca folga: grupo novo, rodada extra
-  do pipeline ou mudança no cron-job.org exigem refazer a conta (95 grupos × nº de rodadas com OWM).
+- **Hourly** (`mtb-forecast-only.py`, roda a cada 4h): onecall **só nos grupos com trilha favoritada**
+  (~54 de ~95 desde 26/12/2026, `grupos_com_favorito`; os outros usam o Open-Meteo) e **só nas horas
+  BRT de `OWM_HORAS_BRT` (padrão 0,4,8,12,16,20)** ≈ 325/dia. Se a leitura de favoritos falhar, volta
+  a consultar todos os grupos (~570/dia). Hoje toda rodada cai num desses horários; se o job voltar a
+  rodar de hora em hora, as outras horas usam o Open-Meteo e o consumo não sobe.
+- Total ≈ 450/dia (seg–qui) e ≈ 570/dia (sex–dom); no pior caso (favoritos sem leitura) ≈ 694/818.
+  Grupo novo com favorita, rodada extra do pipeline ou mudança no cron-job.org exigem refazer a conta
+  (grupos com favorita × nº de rodadas com OWM).
 - Incidente 24/12/2026: depois da migração para o cron-job.org (commit 8578441), o Hourly passou
   a rodar 24x/dia com OWM em toda rodada (~2.400/dia). Deu 429 a partir de ~1.000 chamadas, e as
   colunas de previsão ficaram congeladas com o workflow verde.
@@ -766,6 +769,39 @@ o chip de chuva desde o report: não muda status, cor, ordem nem o modelo.
   a falha continua deixando o job vermelho. O check diário de APIs tem a linha "INPE Queimadas (alertas de fogo)".
 - Testes: `tests/test_alertas_risco.py`.
 
+## Clima das trilhas sem favorito (`scripts/clima_sem_favorito.py`, 26/12/2026)
+
+Trilha que ninguém favoritou não passa pelo modelo de solo (continua `SEM FAVORITO`), mas mostra
+o clima. Pedido do usuário: as que estão na região de uma monitorada usam o que o pipeline já
+calculou; as outras, uma API gratuita. Ao ser favoritada, a trilha entra no pipeline na rodada seguinte.
+- **Previsão horária** (12h, `previsao_blocos`, D+1 a D+3): o Hourly já calcula para todas as trilhas
+  por grupo de clima. O OWM só é consultado nos grupos com favorita (`grupos_com_favorito`); os outros
+  usam o Open-Meteo. `gravar_sem_favorito_bulk` não apaga mais essas colunas
+  (`_CONDICOES_PREVISAO_HOURLY`); o resto (solo, veredictos, histórico) continua nulo.
+- **Histórico e previsão de 24h** (`ultima_chuva_h`, `temp_media_c`, `humidity_pct`, `cloud_pct`,
+  `temp_max/min`, `rain_mm`, `pop_24h`, `wind_ms`, `fonte`, `dados_json.clima`): o script, depois do
+  pipeline (`continue-on-error`) e no Hourly (a cada 4h).
+  - **Mesma região** (`local_key` com trilha favoritada e report do pipeline de HOJE): copia o report
+    dela e soma a chuva do Open-Meteo que caiu depois do report. A chuva copiada é a do céu
+    (`dados_json.chuva_ceu_48h`, gravado pelo pipeline desde 26/12/2026), nunca `chuva_solo_48h`, que
+    já passou pela mata da outra trilha (invariante 2). Report sem o campo: `chuva_solo_48h / chuva_penetracao`.
+  - **Fora da região**: Open-Meteo em lote (1 consulta, mesma janela do pipeline + 24h), reserva
+    WeatherAPI no primeiro erro (history de ontem + forecast). Sem fonte: não grava e sai com exit 1.
+  - `dados_json` = `{"clima": {origem: "regiao"|"api", fonte, chuva_ontem_hoje_mm, referencia}}`.
+    `chuva_solo_48h`, `acumulo_ef` e veredictos nunca são tocados.
+  - O PATCH filtra `aderencia_status=eq.SEM FAVORITO`: nunca sobrescreve uma trilha modelada. Trilha
+    sem linha em `condicoes` ganha uma linha `SEM FAVORITO` (insert que ignora duplicata).
+  - `gerado_em` = hora do script: o app soma ao `ultima_chuva_h` as horas desde `gerado_em`.
+- **Custo**: nenhum crédito pago (OWM fora; o Hourly até economiza ~250 consultas/dia). O Open-Meteo
+  tem limite por IP no runner do GitHub, por isso o script roda depois do pipeline, em passo próprio.
+- **App**: `lib/climaSemFavorito.ts` (`semMonitoramento`, `lerClima`). Em `/trilhas/[id]`, trilha sem
+  favorito mostra `ClimaHero` (Só clima: última chuva, chuva de ontem e hoje, chuva prevista,
+  temperatura) e `ClimaSemMonitoramento` (de onde vem o clima, convite para favoritar, luz do dia,
+  próximas 24h, `ProximosDias soClima` sem veredicto) no lugar do `VeredictoHero`/`CondicaoCard`; sem
+  dica de setup. `classificarVeredicto` rotula "Favorite esta trilha…" como "Sem monitoramento".
+- Desligar: interruptor `clima_sem_favorito` (migration `20261227100000_funcionalidade_clima_sem_favorito.sql`).
+  `--dry-run` calcula sem gravar. Testes: `tests/test_clima_sem_favorito.py` e `tests/test_forecast_only.py`.
+
 ## Interruptores de funcionalidades (`/admin/funcionalidades`, 26/12/2026)
 
 Liga e desliga as funcionalidades isoladas sem commit nem deploy. Substituiu as variáveis do
@@ -773,7 +809,7 @@ repositório (`ALERTAS_*_ENABLED`) e os `*_ENABLED` de ambiente, que nenhum work
 prática não dava para desligar notícia, Reels nem trilhas compostas).
 - **Tabela `funcionalidades`** (chave, nome, descrição, grupo, onde roda, ligado, quem mudou e quando).
   RLS: só admin lê e altera pelo app; os scripts leem com a chave de serviço. Migration
-  `20261226220000_funcionalidades.sql` com as 12 linhas: alertas_risco, alertas_instagram,
+  `20261226220000_funcionalidades.sql` com as 12 linhas (+ `clima_sem_favorito` em migration própria): alertas_risco, alertas_instagram,
   instagram_story_condicao, instagram_dica, noticia_clima(_instagram), noticia_externa(_instagram),
   reels_clima_extremo, reels_instagram, trilhas_compostas, texto_composta.
 - **Scripts** perguntam a `scripts/funcionalidades.py` (`ff.ligado("chave")`): uma consulta por

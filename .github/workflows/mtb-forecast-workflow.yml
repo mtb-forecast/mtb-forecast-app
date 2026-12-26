@@ -70,6 +70,16 @@ jobs:
         continue-on-error: true
         run: python scripts/alertas_risco.py
 
+      # Clima das trilhas SEM favorito (scripts/clima_sem_favorito.py): histórico e previsão de
+      # 24h. Mesma região de uma monitorada = copia o report do pipeline; fora = Open-Meteo
+      # (gratuito; reserva WeatherAPI). Só grava em linha 'SEM FAVORITO'. Roda depois do pipeline
+      # para não disputar o limite por IP do Open-Meteo com ele; falha não deixa o workflow
+      # vermelho (o Hourly roda o mesmo script a cada 4h e falha de forma visível).
+      # Desligar: /admin/funcionalidades (clima_sem_favorito).
+      - name: Clima das trilhas sem favorito
+        continue-on-error: true
+        run: python scripts/clima_sem_favorito.py
+
       - name: Upload debug log
         if: always()
         uses: actions/upload-artifact@v4

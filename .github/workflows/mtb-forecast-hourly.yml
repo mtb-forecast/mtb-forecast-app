@@ -30,6 +30,18 @@ jobs:
           WEATHERAPI_KEY: ${{ secrets.WEATHERAPI_KEY }}   # reserva do Open-Meteo
         run: python mtb-forecast-only.py
 
+      # Clima das trilhas SEM favorito (scripts/clima_sem_favorito.py): última chuva, chuva de
+      # ontem e hoje e previsão de 24h, a cada 4h. Sem custo de cota do OWM (Open-Meteo, reserva
+      # WeatherAPI; mesma região de uma monitorada copia o report do pipeline).
+      # Desligar: /admin/funcionalidades (clima_sem_favorito).
+      - name: Clima das trilhas sem favorito
+        if: ${{ !cancelled() }}
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SUPABASE_URL: https://eydlkvrjopffyqpdstzh.supabase.co
+          WEATHERAPI_KEY: ${{ secrets.WEATHERAPI_KEY }}   # reserva do Open-Meteo
+        run: python scripts/clima_sem_favorito.py
+
       # Alertas de calor e de fogo (scripts/alertas_risco.py): roda também aqui porque fogo
       # muda rápido e o pipeline completo roda só 1 a 2 vezes por dia. Sem custo de cota do OWM.
       # Desligar: /admin/funcionalidades (alertas_risco).

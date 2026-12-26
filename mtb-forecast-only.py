@@ -33,11 +33,16 @@ Fonte da previsão horária (métricas 12h, pico 48h, veredicto_12h, blocos 24h)
   Nenhuma consulta é repetida: no primeiro erro entra a fonte seguinte (26/12/2026).
   Se as três falham para algum grupo, grava o que deu certo e termina com exit 1.
 
-APIs por execução (~187 trilhas, ~95 grupos em dez/2026):
+Grupos sem trilha favoritada não usam o OWM (26/12/2026, grupos_com_favorito): a previsão
+deles vem do Open-Meteo. Trilha sem favorito no grupo de uma monitorada recebe a mesma
+previsão da monitorada.
+
+APIs por execução (~187 trilhas, ~95 grupos em dez/2026, ~54 com favorita):
   Open-Meteo forecast batch : 1 chamada (gratuita)
-  OWM onecall               : ~95 chamadas, só 6x/dia (~570/dia). Somado ao pipeline
-                              completo (~124 por rodada) fica em ~700–820/dia, abaixo
-                              do limite de 1.000/dia (api_limits).
+  OWM onecall               : ~54 chamadas (só grupos com favorita), só 6x/dia (~325/dia).
+                              Somado ao pipeline completo (~124 por rodada) fica em
+                              ~450–570/dia, abaixo do limite de 1.000/dia (api_limits).
+                              Se a leitura de favoritos falhar, volta a ~95 por rodada.
 Agendamento: a cada 4 horas (00h, 04h, 08h, 12h, 16h e 20h BRT) pelo cron-job.org desde
 24/12/2026, então hoje toda execução cai numa hora de OWM_HORAS_BRT. Antes rodava 24x/dia
 com OWM em toda execução (commit 8578441) → ~2.400 chamadas/dia e 429 a partir de ~1.000.
@@ -179,6 +184,30 @@ def load_status_atual() -> dict[str, dict]:
         }
         for r in rows
     }
+
+
+def load_ids_com_favorito() -> set[str] | None:
+    """trilha_id com ao menos 1 favorito. None se a leitura falhar: aí todos os grupos
+    ficam elegíveis ao OWM, como antes (nunca piora a previsão por erro de leitura)."""
+    try:
+        rows = _sb_get("favoritos?select=trilha_id")
+    except Exception as exc:
+        print(f"[Forecast-only] favoritos: leitura falhou ({type(exc).__name__}) — OWM em todos os grupos")
+        return None
+    return {r["trilha_id"] for r in rows if r.get("trilha_id")}
+
+
+def grupos_com_favorito(trails: list[dict], ids_fav: set[str] | None) -> frozenset[str] | None:
+    """local_key dos grupos com ao menos uma trilha favoritada (26/12/2026).
+
+    Só esses grupos gastam cota do OWM. Grupo só com trilhas sem favorito usa o Open-Meteo
+    (gratuito): a trilha sem monitoramento mostra só o clima, sem modelo de solo, e a
+    previsão do OM basta. Trilha sem favorito no MESMO grupo de uma monitorada recebe a
+    mesma previsão dela (o grupo é calculado uma vez). None = sem filtro (todos)."""
+    if ids_fav is None:
+        return None
+    return frozenset(t["local_key"] for t in trails
+                     if t.get("local_key") and t["supabase_id"] in ids_fav)
 
 
 def _gravidade_veredicto(v: str | None) -> int:
@@ -522,9 +551,11 @@ def compute_fds_om(om_data: dict, agora: datetime) -> dict:
 # ── Escolha de fonte por grupo ───────────────────────────────────────────────
 def escolher_fontes(grupos: dict, om_cache: dict, agora: datetime,
                     usar_owm: bool, fetch_owm=None, log_api=None,
-                    pausa: float = 0.1, grupos_weatherapi=frozenset()) -> tuple[dict, dict, bool]:
-    """Para cada grupo: OWM (se usar_owm e a cota não acabou) → OM (ou WeatherAPI, que
-    entra no om_cache dos grupos sem OM) → nenhuma.
+                    pausa: float = 0.1, grupos_weatherapi=frozenset(),
+                    grupos_owm: frozenset | None = None) -> tuple[dict, dict, bool]:
+    """Para cada grupo: OWM (se usar_owm, a cota não acabou e o grupo está em grupos_owm)
+    → OM (ou WeatherAPI, que entra no om_cache dos grupos sem OM) → nenhuma.
+    grupos_owm None = todos os grupos podem usar o OWM.
 
     Retorna (hourly por grupo, fonte por grupo, cota_esgotada).
     fonte ∈ {"owm", "om", "weatherapi", None}; None = nenhuma serviu (exit 1 no main).
@@ -541,7 +572,7 @@ def escolher_fontes(grupos: dict, om_cache: dict, agora: datetime,
         hourly: list = []
         fonte = None
 
-        if owm_ativo:
+        if owm_ativo and (grupos_owm is None or lk in grupos_owm):
             try:
                 data, tentativas = fetch_owm(grupo["lat"], grupo["lon"])
             except OWMCotaEsgotada as exc:
@@ -599,6 +630,11 @@ def main() -> int:
             grupos[lk] = t
     print(f"[Forecast-only] {len(grupos)} grupo(s) de clima")
 
+    # 2b. OWM só para grupos com trilha favoritada; os outros usam o Open-Meteo (gratuito)
+    grupos_owm = grupos_com_favorito(trails, load_ids_com_favorito())
+    if grupos_owm is not None:
+        print(f"[Forecast-only] Grupos com favorita (elegíveis ao OWM): {len(grupos_owm)} de {len(grupos)}")
+
     # 3. OM forecast batch — 1 chamada gratuita para todos os grupos
     om_cache = fetch_om_forecast_batch(grupos)
     log_api("open_meteo", "forecast_only_batch",
@@ -615,7 +651,8 @@ def main() -> int:
 
     # 4. Fonte da previsão horária por grupo: OWM (horas permitidas) → OM/WeatherAPI
     hourly_por_grupo, fonte_por_grupo, cota_esgotada = escolher_fontes(
-        grupos, om_cache, agora, usar_owm, log_api=log_api, grupos_weatherapi=frozenset(wa_cache))
+        grupos, om_cache, agora, usar_owm, log_api=log_api, grupos_weatherapi=frozenset(wa_cache),
+        grupos_owm=grupos_owm)
 
     for lk, fonte in fonte_por_grupo.items():
         print(f"  [fonte] {lk}: {fonte or 'NENHUMA (OWM, OM e WeatherAPI falharam)'}")
