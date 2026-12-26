@@ -714,14 +714,15 @@ Resultado do processamento do agente Python por trilha. Uma linha por trilha (DE
 | `temp_min` | numeric | Temperatura mínima prevista (°C) |
 | `grip_threshold_ef` | numeric | Acúmulo em que o solo volta ao grip (usado na régua de solo) |
 | `veredicto_origem_trecho` | text | Em trilha composta, o trecho que definiu o pior caso |
-| `dados_json` | jsonb (string JSON) | Metadados do cálculo, inclusive `chuva_penetracao` (usado por `recalcularSolo` no app) |
+| `dados_json` | jsonb (string JSON) | Metadados do cálculo, inclusive `chuva_penetracao` (usado por `recalcularSolo` no app) e `chuva_ceu_48h` (chuva do céu, antes da mata). Em trilha `SEM FAVORITO`: `{"clima": {origem: "regiao"\|"api", fonte, chuva_ontem_hoje_mm, referencia}}`, gravado por `scripts/clima_sem_favorito.py` |
 | **`cloud_pct`** | NUMERIC(5,1) | **NOVA (jun/2026)** — cobertura de nuvens média no período histórico (%) |
 | **`humidity_pct`** | NUMERIC(5,1) | **NOVA (jun/2026)** — umidade relativa média no período histórico (%) |
 | **`temp_media_c`** | NUMERIC(5,1) | **NOVA (jun/2026)** — temperatura média no período histórico (°C) |
 | **`meia_vida_base_h`** | NUMERIC(5,1) | **NOVA (jun/2026)** — meia-vida base antes dos multiplicadores climáticos (auditoria) |
 
 > **Remoção de referências obsoletas:**
-> - `historico_atualizado_em` — coluna de rastreamento do zero-rain shortcircuit. O shortcircuit foi removido em jun/2026; a coluna pode permanecer no banco mas não é mais atualizada nem consultada pelo agente.
+> - `historico_atualizado_em` — hora em que o histórico foi calculado. Gravada pelo pipeline e por `scripts/clima_sem_favorito.py`; o script só copia o report de uma trilha monitorada se ela for de hoje. (O zero-rain shortcircuit que também a usava saiu em jun/2026.)
+> - Trilha `SEM FAVORITO` (26/12/2026): solo, `acumulo_ef` e veredictos ficam nulos; o clima (`ultima_chuva_h`, `temp_*`, `humidity_pct`, `cloud_pct`, `rain_mm`, `pop_24h`, `wind_ms`, `fonte`) vem de `scripts/clima_sem_favorito.py`, e a previsão horária do Hourly.
 > - Não há mais referência a OWM timemachine nesta tabela — histórico de clima vem exclusivamente do batch OM.
 
 **Usado em:**
@@ -887,7 +888,7 @@ Interruptores de `/admin/funcionalidades` (`chave`, `nome`, `descricao`, `grupo`
 (`ff.ligado("chave")`); falha de leitura ou linha ausente = ligado. Chaves: `alertas_risco`,
 `alertas_instagram`, `instagram_story_condicao`, `instagram_mapa`, `instagram_dica`, `noticia_clima`,
 `noticia_clima_instagram`, `noticia_externa`, `noticia_externa_instagram`, `reels_clima_extremo`,
-`reels_instagram`, `trilhas_compostas`, `texto_composta`.
+`reels_instagram`, `trilhas_compostas`, `texto_composta`, `clima_sem_favorito`.
 
 ### `api_usage_log` e `api_limits`
 
@@ -932,6 +933,7 @@ Uma linha por rodada do pipeline completo (`iniciado_em`, `concluido_em`, `trilh
 | `scripts/alertas_risco.py` | `trilhas`, `favoritos`, `alertas_trilha`, `feed_eventos`, `funcionalidades` |
 | `scripts/post_instagram*.py`, `post_noticia_*.py`, `post_reels_clima_extremo.py` | `condicoes`, `previsao_blocos`, `instagram_dicas`, `noticias_*`, `alertas_instagram`, `feed_eventos`, `funcionalidades` |
 | `scripts/agregar_trilhas_compostas.py` | `trilha_segmentos`, `trilhas`, `condicoes`, `funcionalidades` |
+| `scripts/clima_sem_favorito.py` | `trilhas`, `favoritos`, `condicoes`, `funcionalidades` |
 | `scripts/check_apis.py` | `api_usage_log`, `api_limits` |
 | `app/(app)/feed/page.tsx` + `components/SuasTrilhasAgora.tsx` | `feed_eventos`, `seguidores`, `favoritos`, `trilhas` + `condicoes` + `previsao_blocos`, `alertas_trilha` |
 | `app/(app)/trilhas/page.tsx`, `favoritas`, `mantenedores/[id]` | `trilhas` + `condicoes`, `favoritos`, `profiles`, `localidades`, `trilhas_pumptrack`, `mantenedores`, `alertas_trilha` |

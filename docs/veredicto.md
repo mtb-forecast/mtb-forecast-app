@@ -88,7 +88,8 @@ O app, o e-mail, o Story e o texto mostram o **pior entre o veredicto de 12h e o
 (`selecionarVeredicto` em `lib/veredicto.ts`, `_veredicto_exibido()` no Python). O status `fechada`
 relatado por riders nos últimos 7 dias vence o modelo. O Hourly (`mtb-forecast-only.py`) só piora o
 `veredicto_12h` (≥ 40 km/h de rajada → alerta, ≥ 50 km/h → MELHOR ESPERAR), nunca melhora, e nunca grava em
-trilha sem favorito.
+trilha sem favorito. Trilha sem favorito não tem veredicto: o app mostra "Previsão climática" em azul claro
+(`classificarVeredicto` → tom `azul`), só com o clima.
 
 ## Invariantes (testadas em `tests/test_modelo_veredicto.py` e `tests/test_pipeline_cenarios.py`)
 
