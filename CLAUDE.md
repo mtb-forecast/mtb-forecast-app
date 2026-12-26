@@ -565,11 +565,15 @@ manualmente no app do Instagram.
   `headers: SEM_CACHE` (`no-store`). O padrão do `ImageResponse` é `immutable, max-age=1 ano`, e a CDN
   da Vercel guardava a URL até o próximo deploy (`X-Vercel-Cache: HIT`): a mesma trilha sorteada de
   novo saía com o status antigo, e a mesma dica repetia o fundo. Rota nova de imagem usa o mesmo.
-- **Mapa das trilhas por região (prévia, 26/12/2026)**: `/api/og/instagram/mapa?regiao=sp-leste`
-  (regiões em `REGIOES` na rota: nome, bbox, cidades de referência). Contorno dos estados vem da
-  malha do IBGE em `public/geo/ufs-br.json` (qualidade mínima, coordenadas com 3 casas). A cor de
-  cada ponto usa `resumirTrilha` (a mesma do pino do `/mapa`, com `previsao_blocos` para os alertas
-  de chuva): sem favorito = cinza, pump track = roxo. Ainda não há script que poste.
+- **Mapa das trilhas por região (26/12/2026)**: `/api/og/instagram/mapa?regiao=<chave>`, postado por
+  `scripts/post_instagram_mapa.py` no `instagram-post.yml`, depois do Story de condição (após cada rodada do
+  pipeline). Regiões em `public/geo/regioes-mapa.json` (nome, bbox, cidades de referência), lidas pela rota e
+  pelo script: mudar só ali. O script sorteia uma região entre as que têm trilha monitorada. Contorno dos
+  estados pela malha do IBGE em `public/geo/ufs-br.json`. Cor de cada ponto via `resumirTrilha` (a mesma do
+  pino do `/mapa`, com `previsao_blocos`): sem favorito = cinza, pump track = roxo. Interruptor
+  `instagram_mapa` (ou `INSTAGRAM_MAPA_ENABLED=false`); `REGIAO=bh` força. Testes em
+  `tests/test_post_instagram_mapa.py`. Fora das regiões hoje: Capitólio, Gov. Valadares e Simão Pereira (MG),
+  Vitória/Serra (ES) e Viamão (RS), todas sem trilha monitorada.
 - **Story da trilha** não usa mais foto: o bucket `instagram-bg` tinha 1 das 35 fotos sorteadas e
   quase todo post saía preto. Cor = veredicto exibido (pior entre 12h e 48h, `selecionarVeredicto`;
   relato "fechada" dos últimos 7 dias vence). Números: última chuva, chuva prevista 24h (soma de
