@@ -11,7 +11,12 @@ name: Notícia Externa (busca real na web)
 
 on:
   schedule:
-    - cron: "0 10 * * *"  # 07h BRT — diário
+    - cron: "0 10 * * *"  # 07h BRT — reserva (o GitHub atrasa ~6h)
+  workflow_run:
+    # Fim de cada rodada do pipeline (06h todo dia, 12h de sex a dom). O script só posta
+    # na primeira execução automática do dia; o schedule acima fica como reserva.
+    workflows: ["Agent MTB Forecaster"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -24,6 +29,11 @@ on:
         required: false
         default: true
         type: boolean
+
+# Uma execução por vez: a conferência de "já postou hoje" não pode correr em paralelo.
+concurrency:
+  group: noticia-externa
+  cancel-in-progress: false
 
 permissions:
   contents: read

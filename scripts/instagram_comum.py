@@ -17,6 +17,7 @@ import json
 import os
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -32,6 +33,44 @@ def _token() -> str:
 
 def _user_id() -> str:
     return os.environ.get("INSTAGRAM_BUSINESS_ACCOUNT_ID", "")
+
+
+_BRT = timezone(timedelta(hours=-3))
+
+
+def inicio_do_dia_brt(agora: datetime | None = None) -> str:
+    """00h de hoje em BRT, em ISO UTC (ex: 2026-12-27T03:00:00Z), para filtro do PostgREST."""
+    agora = agora or datetime.now(timezone.utc)
+    inicio = agora.astimezone(_BRT).replace(hour=0, minute=0, second=0, microsecond=0)
+    return inicio.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def execucao_automatica() -> bool:
+    """True quando o GitHub disparou sozinho (fim do pipeline ou schedule de reserva).
+
+    Disparo manual (workflow_dispatch) ou execução local não passam pela conferência
+    de "já postou hoje": quem dispara à mão quer o post (teste, reposição)."""
+    return os.environ.get("GITHUB_EVENT_NAME", "") in ("schedule", "workflow_run")
+
+
+def ja_postou_hoje(supabase_url: str, headers: dict, tabela: str, coluna: str,
+                   agora: datetime | None = None) -> bool:
+    """Há linha em `tabela` com `coluna` >= 00h de hoje (BRT)?
+
+    Dica, notícia externa e Reels rodam no fim de cada rodada do pipeline (até 2 por dia)
+    e de novo no schedule de reserva: só o primeiro do dia posta. Falha na consulta =
+    False (posta): perder o post do dia é pior que um post repetido raro."""
+    url = (f"{supabase_url}/rest/v1/{tabela}?select=id"
+           f"&{coluna}=gte.{inicio_do_dia_brt(agora)}&limit=1")
+    try:
+        r = requests.get(url, headers=headers, timeout=10)
+        if not r.ok:
+            print(f"  ⚠ Conferência de 'já postou hoje' falhou ({r.status_code}) — seguindo")
+            return False
+        return bool(r.json())
+    except requests.RequestException as e:
+        print(f"  ⚠ Conferência de 'já postou hoje' falhou ({e}) — seguindo")
+        return False
 
 
 def env_ausentes() -> list[str]:

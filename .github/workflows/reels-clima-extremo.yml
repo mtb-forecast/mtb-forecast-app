@@ -10,7 +10,11 @@ name: Reels Clima Extremo (Instagram)
 
 on:
   schedule:
-    - cron: "20 10 * * *"  # 07h20 BRT — 20min depois da notícia externa (07h BRT)
+    - cron: "20 10 * * *"  # 07h20 BRT — reserva (o GitHub atrasa ~6h)
+  workflow_run:
+    # Logo depois da notícia externa (que roda no fim do pipeline). No máximo um Reels por dia.
+    workflows: ["Notícia Externa (busca real na web)"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -23,6 +27,11 @@ on:
         required: false
         default: true
         type: boolean
+
+# Uma execução por vez: a conferência de "já postou hoje" não pode correr em paralelo.
+concurrency:
+  group: reels-clima-extremo
+  cancel-in-progress: false
 
 permissions:
   contents: read
