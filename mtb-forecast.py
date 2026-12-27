@@ -2895,6 +2895,11 @@ def gravar_supabase(trilha_name: str, resultado: dict):
                 "chuva_solo_48h": resultado.get("chuva_solo_48h"),
                 "acumulo_ef":     resultado.get("acumulo_ef"),
                 "ultima_chuva_h": resultado.get("ultima_chuva_h"),
+                # 27/12/2026: cor que o rider viu (pior entre 12h e 48h) e o gatilho dela
+                "veredicto_12h":    (veredicto_12h.get("veredicto") or {}).get("texto"),
+                "aderencia_status": (resultado.get("aderencia") or {}).get("status"),
+                "motivo_veredicto": veredicto.get("motivo"),
+                "rajada_12h":       veredicto_12h.get("rajada"),
             }).encode("utf-8")
             req_log = urllib.request.Request(
                 f"{SUPABASE_URL}/rest/v1/condicoes_log",
