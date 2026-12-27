@@ -34,8 +34,9 @@ Passos do job, cada um com `if: !cancelled()` (um passo que falha não impede os
 
 1. `mtb-forecast-only.py`: grupos de clima por distância com todas as trilhas aprovadas; Open-Meteo em lote no
    ponto de cada grupo (WeatherAPI nos grupos sem resposta); OWM só nos grupos com favorita e só nas horas de
-   `OWM_HORAS_BRT`. Grava as colunas de previsão de todas as trilhas e só piora o `veredicto_12h`. Grupo sem
-   nenhuma fonte = exit 1. Fluxo completo no 2c de `docs/fluxos.md`.
+   `OWM_HORAS_BRT`. Grava as colunas de previsão de todas as trilhas e só piora o `veredicto_12h`. Dia D+1..D+3
+   que faltar (com a WeatherAPI, o D+3) vem do Windy, 1 consulta por grupo, só quando o Open-Meteo falha; a cota
+   do Windy (~500/dia) é dividida com o pipeline, e o primeiro erro o desliga. Grupo sem nenhuma fonte = exit 1. Fluxo completo no 2c de `docs/fluxos.md`.
 2. `scripts/clima_sem_favorito.py`: última chuva, chuva de ontem e hoje e previsão de 24h das trilhas sem favorito.
 3. `scripts/alertas_risco.py`: fogo (INPE → NASA FIRMS) e calor (um ponto por grupo de clima).
 4. `scripts/post_instagram_alertas.py`: Stories de alerta novo ou que piorou.

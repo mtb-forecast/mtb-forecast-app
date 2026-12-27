@@ -461,8 +461,11 @@ era de hora em hora; o nome "Hourly" ficou) que só atualiza colunas de previsã
 - Limitação conhecida: como só faz upgrade, um alerta que some da previsão fica até a próxima
   rodada completa (o job não sabe distinguir o 12h que ele gravou do que o pipeline gravou).
 - **Cards D+N**: o Hourly refaz os números (`fds_d*_rain/wind/rajada/pop/temp*`), não a cor (`fds_d*_veredicto`
-  fica a da rodada completa). Com a WeatherAPI (`days=3`: hoje, D+1 e D+2), o D+3 não é atualizado. Fórmulas na
-  seção 2 de `docs/formulas-modelo.md`.
+  fica a da rodada completa). Dia que o OWM e o OM/WeatherAPI não cobrem vai para o Windy (27/12/2026,
+  `fetch_windy_dias`, 1 consulta por grupo, o primeiro erro desliga o Windy no resto da execução): com a WeatherAPI
+  (`days=3`, plano grátis) falta o D+3, e com só o OWM falta o D+2. Dia sem nenhuma fonte grava os números como
+  nulos (`patch_fds`): o app data os cards a partir de hoje, e os números antigos, depois da meia-noite, eram de
+  outro dia. Fórmulas na seção 2 de `docs/formulas-modelo.md`.
 - **"Nunca rebaixa" compara gravidade** (24/12/2026, `deve_gravar_veredicto_12h`): só grava se o
   novo for mais grave que o `veredicto_12h` atual (ESPERAR/EVITAR > ALERTA > resto). Antes, um
   "Veja os alertas" do Hourly sobrescrevia um "MELHOR ESPERAR" do pipeline.
@@ -1022,7 +1025,7 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 | Previsão (pipeline) | OWM → Open-Meteo → WeatherAPI → Windy |
 | Histórico de chuva, clima e vento (pipeline) | OM batch → OM individual → WeatherAPI hora a hora (`_weatherapi_hist_horario`, 1 consulta por grupo, cacheada) → última condição gravada + secagem |
 | Chuva de hoje/ontem (detector de lag) | OWM day_summary → WeatherAPI history; só entra no solo com confirmação: METAR (NOAA) → histórico horário ≥ 0.2 mm |
-| Previsão (Hourly) | OWM → OM batch → WeatherAPI por grupo (`weatherapi_para_om`, mesmo formato do batch do OM) |
+| Previsão (Hourly) | OWM → OM batch → WeatherAPI por grupo (`weatherapi_para_om`, mesmo formato do batch do OM); dias D+1..D+3 que faltarem → Windy (`fetch_windy_dias`) |
 | Calor (alertas) | OM → WeatherAPI |
 | Fogo (alertas) | INPE Queimadas → NASA FIRMS (`buscar_focos_com_fallback`) |
 | Narrativa | DeepSeek → Claude → Gemini → Groq → texto local |

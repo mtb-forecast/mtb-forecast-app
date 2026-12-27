@@ -28,6 +28,7 @@ jobs:
           SUPABASE_URL: https://eydlkvrjopffyqpdstzh.supabase.co
           OPENWEATHER_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
           WEATHERAPI_KEY: ${{ secrets.WEATHERAPI_KEY }}   # reserva do Open-Meteo
+          WINDY_API_KEY: ${{ secrets.WINDY_API_KEY }}     # reserva dos cards D+1..D+3 (D+3 sem OM)
         run: python mtb-forecast-only.py
 
       # Clima das trilhas SEM favorito (scripts/clima_sem_favorito.py): última chuva, chuva de
