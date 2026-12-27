@@ -564,6 +564,10 @@ perfeita". Houve ainda um "solo saturado" com GRIP PERFEITO em 24/12. Regras:
   `_resumo_secagem_local()`, que é coerente por construção. O descarte aparece no log como
   `[Narrativa] ... descartada` e no `api_usage_log` como `narrativa/coerencia`. Ao mudar
   rótulos de veredicto ou de aderência, atualizar os padrões.
+- **Fecho "Avalie as condições antes de pedalar." (`_com_sufixo_pedalar`, 27/12/2026)**: entra só
+  quando o texto não fala em pedalar e o veredicto exibido não é de esperar, como frase própria.
+  Antes era colado com travessão em qualquer texto: "chuva chegando! — avalie as condições antes de
+  pedalar" num MELHOR ESPERAR (Mobai).
 - Testes: `tests/test_narrativa_coerencia.py`. As invariantes do modelo (mais chuva ou vento
   nunca melhora o veredicto, BAIXA nunca sai DROP LIBERADO limpo, os overrides só pioram) estão
   em `tests/test_modelo_veredicto.py`, com a calibração de produção em

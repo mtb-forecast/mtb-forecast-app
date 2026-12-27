@@ -258,6 +258,19 @@ class TestOrdemNoPipeline(unittest.TestCase):
         self.assertEqual(self.capturado["aderencia"]["status"], status_antes)
         self.assertEqual(self.capturado["veredicto"]["texto"], "DROP LIBERADO - Veja os alertas")
 
+    def test_sufixo_nao_entra_com_esperar(self):
+        """27/12/2026, Mobai: "chuva chegando! — avalie as condições antes de pedalar"."""
+        t = "Agora o grip tá ótimo, mas o app pede pra esperar. Segura a ansiedade — chuva chegando!"
+        self.assertEqual(mf._com_sufixo_pedalar(t, 2), t)
+
+    def test_sufixo_vira_frase_propria(self):
+        self.assertEqual(mf._com_sufixo_pedalar("Grip ótimo, veja os alertas de vento!", 1),
+                         "Grip ótimo, veja os alertas de vento! Avalie as condições antes de pedalar.")
+        self.assertEqual(mf._com_sufixo_pedalar("Grip ótimo, veja os alertas", 1),
+                         "Grip ótimo, veja os alertas. Avalie as condições antes de pedalar.")
+        self.assertEqual(mf._com_sufixo_pedalar("Grip ótimo. Pode pedalar.", 0), "Grip ótimo. Pode pedalar.")
+        self.assertEqual(mf._com_sufixo_pedalar("", 0), "")
+
     def test_loop_principal_gera_texto_depois_dos_overrides_e_antes_de_gravar(self):
         src = inspect.getsource(mf)
         i_obs = src.index("dados = ajustar_por_observacoes(dados, trail)")
