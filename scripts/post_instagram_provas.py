@@ -26,6 +26,15 @@ from datetime import date, datetime, timedelta, timezone
 
 import requests
 
+# Console do Windows em cp1252 não imprime "⚠" e o print levantava UnicodeEncodeError
+# no meio do post. Força UTF-8 (com troca do que não couber) quando a saída permite.
+for _fluxo in (sys.stdout, sys.stderr):
+    if hasattr(_fluxo, "reconfigure"):
+        try:
+            _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import instagram_comum as ig  # noqa: E402
 import funcionalidades as ff  # noqa: E402 — interruptores em /admin/funcionalidades
