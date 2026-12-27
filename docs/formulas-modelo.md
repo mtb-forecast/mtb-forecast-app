@@ -19,7 +19,7 @@
 
 | Dado | Cadeia |
 |---|---|
-| Previsão horária | OpenWeather One Call 3.0 → Open-Meteo `/v1/forecast` (batch) → WeatherAPI → Windy |
+| Previsão horária | OpenWeather One Call 3.0 → Open-Meteo `/v1/forecast` (batch) → WeatherAPI → MET Norway (resumo de 24/48h, sem rajada; `mtb_metno.resumo_48h`) |
 | Histórico de chuva, clima e vento | Open-Meteo batch (`past_hours`) → Open-Meteo individual → WeatherAPI hora a hora → última condição gravada + secagem |
 | Nowcast das últimas 6h | Open-Meteo `models=icon_seamless` (`past_hours=6&forecast_hours=1`) |
 | Chuva de hoje/ontem (detector de lag) | OpenWeather `/data/3.0/onecall/day_summary` → WeatherAPI history |
@@ -38,7 +38,7 @@ fonte no resto da execução. Retry só na última fonte da cadeia.
 
 As consultas de tempo não saem por trilha: saem uma vez por **grupo de clima** (`local_key`), no ponto de
 previsão do grupo. Vale para OWM (onecall e `day_summary`), Open-Meteo (previsão, histórico e nowcast),
-WeatherAPI e Windy, no pipeline, no Hourly, no `clima_sem_favorito` e no calor do `alertas_risco`.
+WeatherAPI e MET Norway, no pipeline, no Hourly, no `clima_sem_favorito` e no calor do `alertas_risco`.
 
 ```python
 # distância entre trilhas: haversine, R = 6371 km
@@ -228,7 +228,7 @@ da hora atual:
   horas que ainda não têm valor; só dia com as 24 horas). Por dia: chuva = soma, vento = máximo em m/s (o OM
   dividido por 3.6; o MET Norway já vem em m/s), rajada = máximo em km/h (OWM × 3.6; o OM já vem em km/h; o MET
   Norway não tem rajada no Brasil e grava nulo), pop = máximo em % (no MET Norway, que não tem pop no Brasil, a
-  estimativa do pipeline para o Windy: `min(90, max(20, pico_3h × 15))`, 0 sem chuva), temperaturas = máxima e
+  estimativa `mtb_metno.pop_estimado`: `min(90, max(20, pico_3h × 15))`, 0 sem chuva), temperaturas = máxima e
   mínima. Dia sem nenhuma fonte ou campo que a fonte não tem: nulo (`patch_fds`). O
   `fds_d*_veredicto` não é refeito: fica o do pipeline.
 

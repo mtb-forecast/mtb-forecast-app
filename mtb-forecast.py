@@ -105,6 +105,7 @@ from mtb_api_logger import log_api as _log_api, gravar_uso_api as _gravar_uso_ap
 import mtb_chuva_metar as _metar
 import mtb_regras_previsao as _regras
 import mtb_grupo_clima as _grupo_clima
+import mtb_metno as _metno
 
 
 def _clat(trail: dict) -> float:
@@ -157,7 +158,6 @@ GEMINI_KEY       = os.getenv("GEMINI_API_KEY")
 GROQ_KEY         = os.getenv("GROQ_API_KEY")
 DEBUG_MODEL      = os.getenv("DEBUG_MODEL", "false").lower() == "true"
 WEATHERAPI_KEY   = os.getenv("WEATHERAPI_KEY", "")
-WINDY_API_KEY    = os.getenv("WINDY_API_KEY", "")
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
@@ -377,7 +377,7 @@ def _fetch_weatherapi_forecast_as_ow(trail: dict) -> dict | None:
         f"https://api.weatherapi.com/v1/forecast.json"
         f"?key={WEATHERAPI_KEY}&q={_clat(trail)},{_clon(trail)}&days=2&aqi=no"
     )
-    try:  # 1 tentativa: depois da WeatherAPI ainda vem o Windy
+    try:  # 1 tentativa: depois da WeatherAPI ainda vem o MET Norway
         with urllib.request.urlopen(url, timeout=20) as r:
             data = json.loads(r.read().decode("utf-8"))
         hourly = []
@@ -492,91 +492,46 @@ def _fetch_weatherapi_precip_dia(trail: dict, date_str: str) -> float:
 
 
 # ---------------------------------------------------------------------------
-# Windy Point Forecast API — fallback 4 (500 chamadas/dia, modelo GFS)
-# POST https://api.windy.com/api/point-forecast/v2
-# Temperatura retornada em Kelvin; precipitação em acumulado 3h (mm).
+# MET Norway — reserva 4 da previsão (27/12/2026, no lugar do Windy)
+# Locationforecast 2.0 `compact`, grátis e sem chave (leitura em mtb_metno.py). A chave de teste do
+# Windy devolve dados embaralhados, e não deu para confirmar o plano da nossa. No Brasil não há
+# rajada nem probabilidade de chuva: rajada fica de fora (o veredicto não vê rajada prevista nessa
+# reserva, só o vento médio) e a probabilidade é estimada pelo pico de 3h.
+# Uma consulta por ponto do grupo de clima (cache); 2 tentativas por ser a última fonte da cadeia,
+# e a falha desliga o MET Norway no resto da execução.
 # ---------------------------------------------------------------------------
+_CACHE_METNO: dict = {}      # (lat, lon) do grupo → resumo de 24/48h (ou None)
+_METNO_FORA = False
 
-def _fetch_windy_forecast(trail: dict) -> dict | None:
-    """Busca Windy Point Forecast (GFS) e retorna dict no formato de resumo_openmeteo."""
-    if not WINDY_API_KEY:
+
+def _fetch_metno_forecast(trail: dict) -> dict | None:
+    """Resumo de 24/48h do MET Norway no formato de resumo_openmeteo (rajada_max = None)."""
+    global _METNO_FORA
+    chave = (round(_clat(trail), 4), round(_clon(trail), 4))
+    if chave in _CACHE_METNO:
+        return _CACHE_METNO[chave]
+    if _METNO_FORA:
         return None
-    url     = "https://api.windy.com/api/point-forecast/v2"
-    payload = json.dumps({
-        "lat":        _clat(trail),
-        "lon":        _clon(trail),
-        "model":      "gfs",
-        "parameters": ["wind", "windGust", "temp", "past3hprecip"],
-        "levels":     ["surface"],
-        "key":        WINDY_API_KEY,
-    }).encode("utf-8")
-    for attempt in range(3):
+    for attempt in range(2):
         try:
-            req = urllib.request.Request(
-                url, data=payload,
-                headers={"Content-Type": "application/json"},
-            )
-            with urllib.request.urlopen(req, timeout=20) as r:
-                data = json.loads(r.read().decode("utf-8"))
+            data = _metno.buscar(*chave)
             break
         except Exception as exc:
-            if attempt == 2:
-                _log_api("windy", "point_forecast", sucesso=0, falhas=1)
-                print(f"  [Windy] Falha para {trail['name']}: {exc}")
+            if attempt == 1:
+                _METNO_FORA = True
+                _log_api("met_norway", "locationforecast", chamadas=2, sucesso=0, falhas=1)
+                erro = getattr(exc, "code", None) or type(exc).__name__
+                print(f"  [MET Norway] Falha para {trail['name']} ({erro}) — desligado no resto da execução")
                 return None
-            time.sleep(2 ** attempt)
-
-    agora_ms  = datetime.now(BRT).timestamp() * 1000
-    limite_ms = agora_ms + 48 * 3600 * 1000
-
-    ts         = data.get("ts", [])
-    precip_raw = data.get("past3hprecip-surface", [])
-    wu_raw     = data.get("wind_u-surface", [])
-    wv_raw     = data.get("wind_v-surface", [])
-    rajada_raw   = data.get("windGust-surface", [])
-    temp_raw   = data.get("temp-surface", [])  # Kelvin
-
-    precip_48, wind_48, rajada_48, temp_24 = [], [], [], []
-    for i, t_ms in enumerate(ts):
-        if t_ms < agora_ms or t_ms > limite_ms:
-            continue
-        p  = float(precip_raw[i]) if i < len(precip_raw) else 0.0
-        wu = float(wu_raw[i])     if i < len(wu_raw)     else 0.0
-        wv = float(wv_raw[i])     if i < len(wv_raw)     else 0.0
-        g  = float(rajada_raw[i])   if i < len(rajada_raw)   else 0.0
-        tk = float(temp_raw[i])   if i < len(temp_raw)   else 298.15
-        precip_48.append(max(p, 0.0))
-        wind_48.append((wu ** 2 + wv ** 2) ** 0.5)
-        rajada_48.append(g)
-        if len(temp_24) < 8:          # 8 × 3h = 24h
-            temp_24.append(tk - 273.15)
-
-    if not precip_48:
-        return None
-
-    # past3hprecip já é acumulado por intervalo → pico_3h = max direto
-    rain_mm = round(sum(precip_48[:8]), 1)   # 24h
-    pico_3h = round(max(precip_48, default=0.0), 1)
-    wind_max = round(max(wind_48, default=0.0), 1)
-    rajada_max = round(max(rajada_48, default=0.0), 1)
-    tmax = round(max(temp_24, default=25))
-    tmin = round(min(temp_24, default=tmax))
-
-    # GFS não retorna pop → estima a partir do pico_3h:
-    # 0mm→0%  | >0 e <1mm→20%(mínimo)  | ~5mm→75%  | cap 90%
-    pop_est = min(90, max(20, round(pico_3h * 15))) if pico_3h > 0 else 0
-
-    _log_api("windy", "point_forecast", sucesso=1)
-    print(f"  [Windy] {trail['name']}: rain={rain_mm}mm pico={pico_3h}mm pop~{pop_est}% (fallback OW+OM+WeatherAPI)")
-    return {
-        "rain":     rain_mm,
-        "wind":     wind_max,
-        "pop":      pop_est,
-        "pico_3h":  pico_3h,
-        "rajada_max": rajada_max,
-        "tmax":     tmax,
-        "tmin":     tmin,
-    }
+            time.sleep(2)
+    resumo = _metno.resumo_48h(data, datetime.now(BRT))
+    _CACHE_METNO[chave] = resumo
+    _log_api("met_norway", "locationforecast", chamadas=attempt + 1,
+             sucesso=1 if resumo else 0, falhas=0 if resumo else 1)
+    if resumo:
+        print(f"  [MET Norway] {trail['name']}: rain={resumo['rain']}mm pico={resumo['pico_3h']}mm "
+              f"pop~{resumo['pop']}% (fallback OW+OM+WeatherAPI)")
+    return resumo
 
 
 # ---------------------------------------------------------------------------
@@ -3041,16 +2996,16 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
             tmin        = wapi.get("tmin")
             fonte       = "WeatherAPI (fallback OW+OM)"
         else:
-            windy = _fetch_windy_forecast(trail)
-            if windy:
-                rain        = windy["rain"]
-                wind        = windy["wind"]
-                pop         = windy["pop"]
-                pico_3h     = windy["pico_3h"]
-                rajada_max_ms = windy.get("rajada_max", 0.0)
-                tmax        = windy.get("tmax", 25)
-                tmin        = windy.get("tmin")
-                fonte       = "Windy (fallback OW+OM+WeatherAPI)"
+            metno = _fetch_metno_forecast(trail)
+            if metno:
+                rain        = metno["rain"]
+                wind        = metno["wind"]
+                pop         = metno["pop"]
+                pico_3h     = metno["pico_3h"]
+                rajada_max_ms = metno.get("rajada_max") or 0.0   # sem rajada no Brasil
+                tmax        = metno.get("tmax", 25)
+                tmin        = metno.get("tmin")
+                fonte       = "MET Norway (fallback OW+OM+WeatherAPI)"
             else:
                 rain        = 0.0
                 wind        = 0.0
@@ -5033,14 +4988,14 @@ def _processar_pumptracks():
                     tmax_pt = wapi.get("tmax", 25)
                     tmin_pt = wapi.get("tmin")
                 else:
-                    windy = _fetch_windy_forecast(trail_proxy)
-                    if windy:
-                        rain    = windy["rain"]
-                        wind    = windy["wind"]
-                        pop     = windy["pop"]
-                        pico_3h = windy["pico_3h"]
-                        tmax_pt = windy.get("tmax", 25)
-                        tmin_pt = windy.get("tmin")
+                    metno = _fetch_metno_forecast(trail_proxy)
+                    if metno:
+                        rain    = metno["rain"]
+                        wind    = metno["wind"]
+                        pop     = metno["pop"]
+                        pico_3h = metno["pico_3h"]
+                        tmax_pt = metno.get("tmax", 25)
+                        tmin_pt = metno.get("tmin")
                     else:
                         rain    = 0.0
                         wind    = 0.0

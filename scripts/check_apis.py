@@ -34,6 +34,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 
 # Coordenadas de teste: São Paulo capital
 LAT, LON = -23.5505, -46.6333
+USER_AGENT_METNO = os.getenv("METNO_USER_AGENT", "MTBForecaster/1.0 https://mtbforecaster.com.br")
 
 ALERTA_COTA_PCT = 80
 # Resend: em 25/12/2026 o envio parou com HTTP 429 "daily_quota_exceeded" depois de 200 e-mails
@@ -45,7 +46,7 @@ RESEND_MAX_PAGINAS = 10
 
 _SEGREDOS = (
     "OPENWEATHER_API_KEY", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY", "GEMINI_API_KEY",
-    "GROQ_API_KEY", "SUPABASE_SERVICE_KEY", "WEATHERAPI_KEY", "WINDY_API_KEY",
+    "GROQ_API_KEY", "SUPABASE_SERVICE_KEY", "WEATHERAPI_KEY",
     "RESEND_API_KEY", "GH_DISPATCH_TOKEN", "INSTAGRAM_ACCESS_TOKEN", "META_APP_SECRET",
     "BREVO_API_KEY", "FIRMS_MAP_KEY",
 )
@@ -620,26 +621,6 @@ def check_consumo_resend():
     resultado_consumo_resend(emails, agora, RESEND_LIMITE_DIA, ms_total, completo)
 
 
-def check_windy():
-    chave = os.getenv("WINDY_API_KEY", "")
-    if not chave:
-        add("Windy Point Forecast", "⚠️", "—", 0, "WINDY_API_KEY ausente nos secrets", False)
-        return
-    payload = json.dumps({"lat": LAT, "lon": LON, "model": "gfs", "parameters": ["temp"],
-                          "levels": ["surface"], "key": chave}).encode("utf-8")
-    sc, body, ms, err, n = req("https://api.windy.com/api/point-forecast/v2", method="POST",
-                               data=payload, headers={"Content-Type": "application/json"})
-    if sc == 200 and isinstance(body, dict):
-        add("Windy Point Forecast", "🟢", sc, ms, f"GFS · {len(body.get('ts', []))} timestamps retornados", True, n)
-    elif sc == 401:
-        add("Windy Point Forecast", "🔴", sc, ms, "Chave inválida", False, n)
-    elif sc == 400:
-        msg = body.get("message", "parâmetros inválidos") if isinstance(body, dict) else "parâmetros inválidos"
-        add("Windy Point Forecast", "🔴", sc, ms, msg, False, n)
-    else:
-        add("Windy Point Forecast", "🔴", sc, ms, _falha_generica(sc, err), False, n)
-
-
 def check_metar():
     """METAR da NOAA (mtb_chuva_metar.py): confirma a chuva que só o OWM viu antes de ela entrar
     no solo. Fora do ar = 🟡: o pipeline segue conferindo o OWM só pelo Open-Meteo."""
@@ -655,17 +636,18 @@ def check_metar():
 
 
 def check_metno():
-    """MET Norway (mtb-forecast-only.py, fetch_metno_dias): reserva dos cards D+1 a D+3 quando o
-    Open-Meteo falha. Fora do ar = 🟡: com o Open-Meteo no ar ele nem é consultado."""
-    nome = "MET Norway (reserva dos cards D+1..D+3)"
+    """MET Norway (mtb_metno.py): última reserva da previsão no pipeline (depois de OWM, Open-Meteo e
+    WeatherAPI) e dos cards D+1 a D+3 no Hourly. Fora do ar = 🟡: com o Open-Meteo no ar ele nem é
+    consultado."""
+    nome = "MET Norway (última reserva da previsão)"
     sc, body, ms, err, n = req(f"https://api.met.no/weatherapi/locationforecast/2.0/compact?lat={LAT}&lon={LON}",
-                               headers={"User-Agent": "MTBForecaster/1.0 https://mtbforecaster.com.br"},
+                               headers={"User-Agent": USER_AGENT_METNO},
                                timeout=30)
     ts = ((body or {}).get("properties") or {}).get("timeseries") if isinstance(body, dict) else None
     if sc == 200 and ts:
         add(nome, "🟢", sc, ms, f"{len(ts)} horários de previsão", True, n)
     else:
-        add(nome, "🟡", sc, ms, f"{_falha_generica(sc, err)} · sem reserva para o D+3 se o Open-Meteo cair", True, n)
+        add(nome, "🟡", sc, ms, f"{_falha_generica(sc, err)} · sem última reserva da previsão", True, n)
 
 
 def check_inpe_queimadas():
@@ -924,7 +906,6 @@ def main() -> int:
     check_resend()
     check_consumo_resend()
     check_brevo()
-    check_windy()
     check_metno()
     check_inpe_queimadas()
     check_firms()

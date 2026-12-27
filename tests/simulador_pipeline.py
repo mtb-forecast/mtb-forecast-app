@@ -279,7 +279,7 @@ def simular(c: Cenario, *, gravar: bool = True) -> Resultado:
         st.enter_context(mock.patch.object(mf.time, "sleep"))
         st.enter_context(mock.patch.object(mf, "fetch_oni_atual", return_value=c.oni))
         st.enter_context(mock.patch.object(mf, "_fetch_weatherapi_forecast_as_ow", return_value=None))
-        st.enter_context(mock.patch.object(mf, "_fetch_windy_forecast", return_value=None))
+        st.enter_context(mock.patch.object(mf, "_fetch_metno_forecast", return_value=None))
         st.enter_context(mock.patch.object(mf, "_fetch_weatherapi_precip_dia", return_value=0.0))
         st.enter_context(mock.patch.object(mf, "_log_api"))
         for k in ("DEEPSEEK_KEY", "ANTHROPIC_KEY", "GEMINI_KEY", "GROQ_KEY", "WEATHERAPI_KEY"):

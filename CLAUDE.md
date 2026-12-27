@@ -126,7 +126,7 @@ Histórico de chuva divergia da realidade. Causa raiz tripla, confirmada em log 
 
 ### Grupo de clima por distância (27/12/2026, `mtb_grupo_clima`)
 Trilhas do mesmo grupo (`local_key`) dividem as consultas de tempo (OWM, `day_summary`, Open-Meteo,
-WeatherAPI, Windy) e usam o mesmo ponto de previsão: o centro do grupo (`clima_lat`/`clima_lon`;
+WeatherAPI, MET Norway) e usam o mesmo ponto de previsão: o centro do grupo (`clima_lat`/`clima_lon`;
 `_clat`/`_clon` no pipeline, `coord_clima` nos outros). Solo e METAR continuam pela coordenada de cada trilha.
 - **Regra**: duas trilhas a até 2 km (`LIGACAO_KM`) ficam sempre no mesmo grupo, encadeando. Grupo que
   passar de 6 km de ponta a ponta (`DIAMETRO_MAX_KM`) é dividido em pedaços de até 3 km de raio. Ordem
@@ -472,7 +472,12 @@ era de hora em hora; o nome "Hourly" ficou) que só atualiza colunas de previsã
   real: 44% contra 100% do OM no mesmo dia). Chuva e temperatura bateram com o OM em SJC. Os termos exigem
   `User-Agent` com o app e um contato (`METNO_USER_AGENT`, padrão com o site) e coordenadas com até 4 casas.
   Escolhido no lugar do Windy, cuja chave de teste devolve dados embaralhados (a nossa não está na conta do usuário
-  no Windy, então o plano não pôde ser conferido; o pipeline ainda usa o Windy como última reserva).
+  no Windy, então o plano não pôde ser conferido). Também é a última reserva da previsão no pipeline
+  (`_fetch_metno_forecast`, depois de OWM, Open-Meteo e WeatherAPI): uma consulta por ponto do grupo (cache
+  `_CACHE_METNO`), 2 tentativas por ser a última fonte, e a falha o desliga no resto da execução. Ali a rajada
+  também fica de fora: com essa reserva o veredicto não vê rajada prevista, só o vento médio. Leitura da resposta
+  num módulo só, `mtb_metno.py`, para o pipeline e o Hourly. O Windy saiu do código, dos workflows e do check de
+  APIs em 27/12/2026; o secret `WINDY_API_KEY` ficou no GitHub, sem uso.
 - **"Nunca rebaixa" compara gravidade** (24/12/2026, `deve_gravar_veredicto_12h`): só grava se o
   novo for mais grave que o `veredicto_12h` atual (ESPERAR/EVITAR > ALERTA > resto). Antes, um
   "Veja os alertas" do Hourly sobrescrevia um "MELHOR ESPERAR" do pipeline.
@@ -1029,7 +1034,7 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 
 | Dado | Cadeia |
 |---|---|
-| Previsão (pipeline) | OWM → Open-Meteo → WeatherAPI → Windy |
+| Previsão (pipeline) | OWM → Open-Meteo → WeatherAPI → MET Norway (sem rajada) |
 | Histórico de chuva, clima e vento (pipeline) | OM batch → OM individual → WeatherAPI hora a hora (`_weatherapi_hist_horario`, 1 consulta por grupo, cacheada) → última condição gravada + secagem |
 | Chuva de hoje/ontem (detector de lag) | OWM day_summary → WeatherAPI history; só entra no solo com confirmação: METAR (NOAA) → histórico horário ≥ 0.2 mm |
 | Previsão (Hourly) | OWM → OM batch → WeatherAPI por grupo (`weatherapi_para_om`, mesmo formato do batch do OM); dias D+1..D+3 que faltarem → MET Norway (`fetch_metno_dias`) |
@@ -1045,7 +1050,8 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 
 - **Disjuntores** (o primeiro sinal de "fora" desliga a fonte no resto da execução): OWM no 429
   (`_OWM_COTA_ESGOTADA` / `OWMCotaEsgotada`), Open-Meteo no 429 (`_OM_INDISPONIVEL` em
-  `_om_urlopen`, levanta `OMIndisponivel`), IA com 2 falhas seguidas (`_LLM_FALHAS_SEGUIDAS`).
+  `_om_urlopen`, levanta `OMIndisponivel`), IA com 2 falhas seguidas (`_LLM_FALHAS_SEGUIDAS`), MET Norway
+  depois de 2 tentativas no pipeline (`_METNO_FORA`) e no primeiro erro no Hourly.
 - A WeatherAPI hora a hora corta as horas de hoje que ainda não passaram (o history.json de hoje
   traz a previsão do resto do dia). Horário sempre pelo `time_epoch` (o `time` é no fuso do local).
 - O Hourly e o passo de alertas recebem `WEATHERAPI_KEY` no workflow.
@@ -1088,8 +1094,8 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 - Segredos nunca vão para o painel (`_mascarar`).
 - **METAR** (`check_metar`, 27/12/2026): linha "METAR aviationweather.gov (confirmação de chuva)".
   Fora do ar = 🟡 (não falha o job): o pipeline confere o OWM só pelo Open-Meteo.
-- **MET Norway** (`check_metno`, 27/12/2026): linha "MET Norway (reserva dos cards D+1..D+3)". Fora do ar = 🟡:
-  com o Open-Meteo no ar o Hourly nem o consulta.
+- **MET Norway** (`check_metno`, 27/12/2026): linha "MET Norway (última reserva da previsão)". Fora do ar = 🟡:
+  com o Open-Meteo no ar ninguém o consulta. Substituiu a linha do Windy.
 - **Consumo do Resend** (`check_consumo_resend`, 25/12/2026): lista os e-mails pela API e conta os
   destinatários das últimas 24h contra `RESEND_LIMITE_DIA` (200, o ponto em que o 429
   `daily_quota_exceeded` apareceu em 25/12, depois de 5 rodadas do report). 🟡 a partir de 80%, 🔴 em 100%.

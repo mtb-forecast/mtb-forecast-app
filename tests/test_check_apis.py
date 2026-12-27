@@ -334,7 +334,7 @@ class TestBrevo(Base):
 
 
 class TestMetNorway(Base):
-    NOME = "MET Norway (reserva dos cards D+1..D+3)"
+    NOME = "MET Norway (última reserva da previsão)"
 
     def test_ok(self):
         self.fila([(200, {"properties": {"timeseries": [{}, {}]}}, 50, None)])
