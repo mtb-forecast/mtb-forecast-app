@@ -1,4 +1,4 @@
-# Agenda dos workflows (26/12/2026)
+# Agenda dos workflows (27/12/2026)
 
 O schedule nativo do GitHub Actions descartava ~80% dos ticks. Desde 23/12/2026, os workflows
 principais rodam pelo **cron-job.org** (fuso America/Sao_Paulo), que chama `workflow_dispatch`
@@ -36,6 +36,8 @@ O e-mail (`mtb-email.yml`) é disparado pelo próprio pipeline.
 
 ## Cota do OpenWeather (1.000 chamadas por dia UTC)
 
-Pipeline ≈ 124 por rodada; Hourly ≈ 95 por rodada, só nas horas de `OWM_HORAS_BRT`. Total ≈ 694/dia
-(seg–qui) e ≈ 818/dia (sex–dom). Rodada nova com OWM exige refazer a conta (ver CLAUDE.md).
+Pipeline ≈ 124 por rodada; Hourly ≈ 54 por rodada (só grupos com trilha favoritada, `grupos_com_favorito`),
+nas 6 horas de `OWM_HORAS_BRT` ≈ 325/dia. Total ≈ 450/dia (seg–qui) e ≈ 570/dia (sex–dom). Se a leitura dos
+favoritos falhar, o Hourly consulta todos os grupos (≈ 694/818). Rodada nova com OWM exige refazer a conta
+(ver CLAUDE.md).
 Não agendar rodada com OWM logo depois da meia-noite UTC: a cota não zera exatamente às 00h.

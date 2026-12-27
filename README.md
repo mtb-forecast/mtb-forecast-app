@@ -39,7 +39,6 @@ Composta por dois sistemas integrados:
 - [Web App — Componentes principais](#web-app--componentes-principais)
 - [Agente Python — Pipeline completo](#agente-python--pipeline-completo)
 - [Agente Python — Hourly](#agente-python--hourly)
-- [Reservas de API](#reservas-de-api)
 - [Modelo de solo e veredicto](#modelo-de-solo-e-veredicto)
 - [Funcionalidades isoladas](#funcionalidades-isoladas)
 - [Report por e-mail](#report-por-e-mail)
@@ -57,36 +56,226 @@ Composta por dois sistemas integrados:
 
 ## Visão geral da arquitetura
 
+O sistema tem cinco camadas: **agendamento** (cron-job.org) → **execução** (GitHub Actions, Python) →
+**fontes externas** (APIs de tempo, satélite, IA, e-mail, cada uma com reserva) → **banco** (Supabase) →
+**saídas** (web app na Vercel, e-mail, Instagram). O app no navegador também consulta o tempo ao vivo,
+com reserva própria.
+
+### 1. Mapa geral
+
 ```
-┌──────────────────────────────────────────────────────────────────────────┐
-│  cron-job.org ──workflow_dispatch──► GitHub Actions                       │
-│                                                                            │
-│  mtb-forecast.py       pipeline completo (06h diário · 12h sex–dom)        │
-│  mtb-forecast-only.py  Hourly (a cada 4h): previsão + piora do 12h         │
-│  alertas_risco.py      calor e fogo nas trilhas monitoradas                │
-│  clima_sem_favorito.py clima das trilhas sem favorito                      │
-│  mtb_email_html.py     report por e-mail                                   │
-│  scripts/post_*.py     Instagram (Stories, Feed, Reels) e notícias         │
-│  check_apis.py         saúde das APIs + e-mail de status aos admins        │
-│                                                                            │
-│  Fontes: OpenWeather · Open-Meteo (batch) · WeatherAPI · Windy · NOAA ONI  │
-│          INPE Queimadas · NASA FIRMS · DeepSeek/Claude/Gemini/Groq         │
-└──────────────────────────────────┬───────────────────────────────────────┘
-                                   ▼
-┌──────────────────────────────────────────────────────────────────────────┐
-│              Supabase (PostgreSQL + Auth + Storage + RLS)                  │
-│  trilhas · condicoes · previsao_blocos · condicoes_log · favoritos         │
-│  profiles · observacoes_trilha · feed_eventos · seguidores · selecoes_*    │
-│  alertas_trilha · funcionalidades · api_usage_log · 16 tabelas do modelo   │
-└──────────────────────────────────┬───────────────────────────────────────┘
-                                   ▼
-┌──────────────────────────────────────────────────────────────────────────┐
-│                  Web App (Next.js 15 App Router / Vercel)                  │
-│  Nav inferior: Feed · Trilhas · Mapa · Perfil                              │
-│  Server Components leem o Supabase · o navegador recalcula o solo (drift)  │
-│  e busca o tempo ao vivo no Open-Meteo (reserva: /api/clima → WeatherAPI)  │
-└──────────────────────────────────────────────────────────────────────────┘
+╔═════════════════════════════ 1. AGENDAMENTO ══════════════════════════════╗
+║ cron-job.org (America/Sao_Paulo) ── POST workflow_dispatch (GH_DISPATCH_TOKEN) ║
+║   06h todo dia + 12h sex–dom ......... mtb-forecast-workflow.yml             ║
+║   02/06/10/14/18/22h ................. mtb-forecast-hourly.yml               ║
+║   06h ................................ check-apis.yml                        ║
+║   08h ................................ provas-instagram.yml                  ║
+║ GitHub schedule nativo: só reserva (descarta ~80% dos ticks) + token semanal ║
+╚═══════════════════════════════════════╤═══════════════════════════════════╝
+                                        ▼
+╔═════════════════ 2. EXECUÇÃO (GitHub Actions · Python 3.11, stdlib) ═══════╗
+║ PIPELINE COMPLETO  mtb-forecast.py → agregar_trilhas_compostas.py          ║
+║                    → alertas_risco.py → clima_sem_favorito.py              ║
+║     └─ dispara: mtb-email.yml (mtb_email_html.py)                          ║
+║     └─ workflow_run: instagram-post · noticia-clima · instagram-dica       ║
+║                      · noticia-externa ──► reels-clima-extremo             ║
+║ HOURLY             mtb-forecast-only.py → clima_sem_favorito.py            ║
+║                    → alertas_risco.py → post_instagram_alertas.py          ║
+║ CHECK              check_apis.py → e-mail de status aos admins             ║
+║ PROVAS             post_instagram_provas.py                                ║
+║ Interruptores: tabela funcionalidades (/admin/funcionalidades)             ║
+╚═══════════════╤═══════════════════════════════════════════╤═══════════════╝
+                │ consulta (reserva no 1º erro)              │ grava (service key)
+                ▼                                            ▼
+╔══════════ 3. FONTES EXTERNAS ════════════╗  ╔══════════ 4. SUPABASE ══════════╗
+║ PREVISÃO                                 ║  ║ PostgreSQL + Auth + Storage + RLS║
+║  OpenWeather One Call 3.0 → Open-Meteo   ║  ║ trilhas · condicoes ·           ║
+║  → WeatherAPI → Windy                    ║  ║ previsao_blocos · condicoes_log ║
+║ HISTÓRICO DE CHUVA E CLIMA               ║  ║ favoritos · profiles ·          ║
+║  Open-Meteo batch (ERA5 + ICON nowcast)  ║  ║ observacoes_trilha · feed_*     ║
+║  → OM individual → WeatherAPI hora a hora║  ║ alertas_trilha · provas ·       ║
+║  → última condição gravada + secagem     ║  ║ funcionalidades · api_usage_log ║
+║ CHUVA HOJE/ONTEM (detector de lag)       ║  ║ pipeline_runs · 16 tabelas do   ║
+║  OWM day_summary → WeatherAPI history    ║  ║ modelo (biomas, meia-vida, ...) ║
+║  confirmação: METAR (NOAA) → histórico   ║  ║ Storage: logos · avatars ·      ║
+║ ENSO: NOAA CPC ONI                       ║  ║ pumptrack-photos · reels        ║
+║ FOGO: INPE Queimadas → NASA FIRMS        ║  ╚════════════════╤════════════════╝
+║ CALOR: Open-Meteo → WeatherAPI           ║                   │ lê
+║ IA: DeepSeek → Claude → Gemini → Groq    ║                   ▼
+║     → texto local                        ║  ╔════════════ 5. SAÍDAS ═══════════╗
+║ BUSCA: Tavily → Claude web_search        ║  ║ WEB APP Next.js 15 (Vercel)      ║
+║ IMAGEM: Pollinations (pago → grátis)     ║  ║  Feed · Trilhas · Mapa · Perfil  ║
+║ FOTOS: Wikidata + Wikimedia Commons      ║  ║  navegador: Open-Meteo direto →  ║
+║ GEOCODING: Open-Meteo → WeatherAPI       ║  ║  /api/clima (WeatherAPI)         ║
+║ E-MAIL: Resend → Brevo                   ║  ║ E-MAIL  /api/send-email          ║
+║ INSTAGRAM: Meta Graph API (sem reserva)  ║  ║  (Resend → Brevo)                ║
+╚══════════════════════════════════════════╝  ║ INSTAGRAM Stories · Feed · Reels ║
+                                              ║  imagens /api/og/instagram/*     ║
+                                              ╚══════════════════════════════════╝
 ```
+
+### 2. Agenda (cron-job.org e encadeamento)
+
+Os workflows principais são disparados pelo **cron-job.org**, que chama a API `workflow_dispatch` do GitHub
+com o `GH_DISPATCH_TOKEN`. O schedule nativo do GitHub descartava ~80% dos ticks em dez/2026; ficou só como
+reserva de alguns jobs. Os demais rodam em cadeia por `workflow_run`. Horários em BRT; detalhes e cota em
+[.github/workflows/agenda.md](.github/workflows/agenda.md).
+
+| BRT | Seg–Qui | Sex–Dom | Disparo |
+|---|---|---|---|
+| 02h | Hourly | Hourly | cron-job.org |
+| 06h | **Pipeline completo** + Hourly + Check de APIs | idem | cron-job.org |
+| 06h30 · 07h · 07h20 | (reserva) dica · notícia externa · Reels | idem | schedule nativo, só se a cadeia não postou |
+| 08h | Provas (contagem só às segundas) | Provas | cron-job.org (reserva nativa 08h10) |
+| 10h · 14h · 18h · 22h | Hourly | Hourly | cron-job.org |
+| 12h | — | **Pipeline completo** | cron-job.org |
+| seg 07h | Token do Instagram | — | schedule nativo |
+
+```mermaid
+flowchart LR
+    CRON([cron-job.org]) -->|06h diário<br/>12h sex–dom| PIPE[mtb-forecast-workflow.yml<br/>Agent MTB Forecaster]
+    CRON -->|a cada 4h<br/>02h…22h| HOUR[mtb-forecast-hourly.yml]
+    CRON -->|06h| CHK[check-apis.yml]
+    CRON -->|08h| PROV[provas-instagram.yml]
+    GHS([schedule nativo GitHub]) -.reserva.-> DICA & NEXT & REELS & PROV
+    GHS -->|seg 07h| TOK[refresh-instagram-token.yml]
+
+    PIPE -->|workflow_dispatch<br/>pelo script| MAIL[mtb-email.yml]
+    PIPE -->|workflow_run| IGP[instagram-post.yml<br/>Story condição + mapa]
+    PIPE -->|workflow_run, só se verde| NCL[noticia-clima.yml]
+    PIPE -->|workflow_run| DICA[instagram-dica.yml]
+    PIPE -->|workflow_run| NEXT[noticia-externa.yml]
+    NEXT -->|workflow_run| REELS[reels-clima-extremo.yml]
+    MAN([manual]) --> PARC[mtb-forecast-parcial.yml<br/>estado ou trilha]
+```
+
+Dica, notícia externa e Reels postam no máximo uma vez por dia (`ig.ja_postou_hoje`): a 2ª rodada de sex–dom e
+a reserva nativa saem sem postar. Disparo manual sempre posta.
+
+### 3. Pipeline completo: fontes, reservas e gravação
+
+```mermaid
+flowchart TD
+    subgraph CARGA[1 · Carga]
+        T[(Supabase<br/>16 tabelas do modelo<br/>trilhas + favoritos)]
+        ONI[NOAA CPC ONI<br/>fase ENSO]
+    end
+
+    subgraph PREFETCH[2 · Prefetch em batch por grupo de clima ~95 grupos]
+        direction TB
+        F1[Previsão] --> OWM1{OpenWeather<br/>One Call 3.0}
+        OWM1 -->|erro / 429 desliga o OWM| OM1{Open-Meteo<br/>forecast batch}
+        OM1 -->|erro / 429 desliga o OM| WA1{WeatherAPI}
+        WA1 -->|erro| WIN[Windy]
+
+        H1[Histórico de chuva,<br/>clima e vento] --> OM2{Open-Meteo batch<br/>ERA5 anteontem 00h → agora<br/>+ ICON nowcast 6h}
+        OM2 -->|erro| OM3{Open-Meteo<br/>individual}
+        OM3 -->|erro| WA2{WeatherAPI<br/>hora a hora}
+        WA2 -->|erro| ULT[Última condição gravada<br/>+ secagem desde então]
+
+        L1[Chuva hoje/ontem<br/>detector de lag] --> OWM2{OWM day_summary<br/>menos a previsão do resto de hoje}
+        OWM2 -->|erro| WA3[WeatherAPI history]
+        OWM2 & WA3 --> CONF{Confirmação<br/>decidir_lag_owm}
+        CONF -->|1º| MET[METAR NOAA<br/>aviationweather.gov<br/>aeroporto ≤ 20–30 km]
+        CONF -->|2º sem METAR| HH[Histórico horário<br/>≥ 0.2 mm]
+    end
+
+    subgraph LOOP[3 · Para cada trilha com favorito]
+        P[processar_trilha<br/>chuva × chuva_penetracao<br/>meia-vida → acumulo_ef → aderência → score]
+        P --> O1[override chuva futura<br/>mtb_regras_previsao.py]
+        O1 --> O2[override vento futuro]
+        O2 --> O3[ajustar_por_observacoes<br/>relatos dos riders]
+        O3 --> N{finalizar_narrativa<br/>DeepSeek → Claude → Gemini<br/>→ Groq → texto local}
+        N --> G[(gravar_supabase<br/>condicoes · previsao_blocos<br/>condicoes_log)]
+    end
+
+    CARGA --> PREFETCH --> LOOP
+    G --> PUMP[Pump tracks: só previsão<br/>condicoes_pumptrack]
+    PUMP --> E[dispara mtb-email.yml]
+    E --> S1[agregar_trilhas_compostas.py<br/>pior caso dos trechos]
+    S1 --> S2[alertas_risco.py<br/>continue-on-error]
+    S2 --> S3[clima_sem_favorito.py<br/>continue-on-error]
+```
+
+**Disjuntores:** o 1º 429 do OpenWeather (`_OWM_COTA_ESGOTADA`) ou do Open-Meteo (`_OM_INDISPONIVEL`) desliga a
+fonte no resto da execução; a IA sai depois de 2 falhas seguidas (`_LLM_FALHAS_SEGUIDAS`). Nenhum erro é repetido
+quando há reserva; só a última fonte da cadeia tenta de novo.
+
+### 4. Hourly e scripts isolados
+
+```mermaid
+flowchart LR
+    subgraph HOURLY[mtb-forecast-hourly.yml · a cada 4h]
+        FO[mtb-forecast-only.py<br/>previsão de TODAS as trilhas<br/>só piora o veredicto_12h] --> CSF[clima_sem_favorito.py]
+        CSF --> AR[alertas_risco.py]
+        AR --> PIA[post_instagram_alertas.py]
+    end
+    FO -->|grupos com favorita,<br/>horas OWM_HORAS_BRT| OWMH{OpenWeather}
+    OWMH -->|outros grupos / erro / 429| OMH{Open-Meteo batch}
+    OMH -->|erro| WAH[WeatherAPI<br/>weatherapi_para_om]
+    CSF -->|mesma região| REG[report da trilha monitorada<br/>+ chuva do OM depois dele]
+    CSF -->|fora da região| OMC{Open-Meteo} -->|erro| WAC[WeatherAPI]
+    AR -->|fogo| INPE{INPE Queimadas} -->|erro| FIRMS[NASA FIRMS<br/>VIIRS ×3]
+    AR -->|calor| OMA{Open-Meteo} -->|erro| WAA[WeatherAPI]
+    PIA --> IG[Meta Graph API<br/>Stories]
+```
+
+| Script | Fontes (→ reserva) | Grava em | Interruptor |
+|---|---|---|---|
+| `mtb-forecast-only.py` | OWM → Open-Meteo → WeatherAPI | `condicoes` (só colunas de previsão), `previsao_blocos` | — |
+| `scripts/clima_sem_favorito.py` | report da região · Open-Meteo → WeatherAPI | `condicoes` (só `SEM FAVORITO`) | `clima_sem_favorito` |
+| `scripts/alertas_risco.py` | INPE → FIRMS · Open-Meteo → WeatherAPI | `alertas_trilha`, `feed_eventos` | `alertas_risco` |
+| `scripts/post_instagram_alertas.py` | Graph API | `alertas_instagram` | `alertas_instagram` |
+| `scripts/agregar_trilhas_compostas.py` | DeepSeek → Claude → texto local | `condicoes` da composta | `trilhas_compostas`, `texto_composta` |
+| `scripts/post_noticia_clima.py` | DeepSeek → Claude · Graph API | `noticias_clima`, `feed_eventos` | `noticia_clima(_instagram)` |
+| `scripts/post_noticia_externa.py` | Tavily → Claude `web_search` · DeepSeek → Claude | `noticias_externas` | `noticia_externa(_instagram)` |
+| `scripts/post_reels_clima_extremo.py` | DeepSeek · Pollinations (pago → grátis) · ffmpeg | Storage `reels` | `reels_clima_extremo`, `reels_instagram` |
+| `scripts/post_instagram_provas.py` | rota `/api/og/instagram/prova` (Open-Meteo → WeatherAPI, Wikidata/Commons) | `provas_instagram` | `instagram_provas` |
+| `scripts/importar_provas.py` (manual) | geocoding Open-Meteo → WeatherAPI | `provas` | — |
+| `scripts/check_apis.py` | todas as APIs acima + `api_usage_log` × `api_limits` | — (painel + e-mail) | — |
+
+### 5. Web app e navegador
+
+```mermaid
+flowchart LR
+    U([Usuário / PWA]) --> V[Vercel · Next.js 15 App Router<br/>middleware @supabase/ssr]
+    V -->|Server Components| SB[(Supabase<br/>condicoes, trilhas, feed…)]
+    U -->|tempo ao vivo, chuva desde o report,<br/>modal hora a hora| OMB{Open-Meteo<br/>direto do navegador}
+    OMB -->|1º erro| API["/api/clima"] --> WAB[WeatherAPI<br/>no formato do OM]
+    V --> SE["/api/send-email"] --> RS{Resend} -->|429 · 5xx · sem resposta| BR[Brevo]
+    V --> OG["/api/og/instagram/*<br/>Satori, sem cache"]
+    V --> ST[Stripe · Strava OAuth · Nominatim · OpenLandMap]
+```
+
+O navegador recalcula o solo desde o report (`recalcularSolo`, drift + chuva caída × `chuva_penetracao`).
+Chaves de API nunca vão ao navegador: o que exige chave passa por uma rota (`/api/clima`, `/api/send-email`).
+Consultar o Open-Meteo direto do navegador espalha o limite por IP entre os usuários; pelo servidor, tudo
+cairia nos IPs da Vercel.
+
+### 6. Reservas de API (resumo)
+
+| Dado | Cadeia | Onde |
+|---|---|---|
+| Previsão (pipeline) | OpenWeather → Open-Meteo → WeatherAPI → Windy | `mtb-forecast.py` |
+| Previsão (Hourly) | OpenWeather (grupos com favorita, horas de `OWM_HORAS_BRT`) → Open-Meteo batch → WeatherAPI | `mtb-forecast-only.py` |
+| Histórico de chuva, clima e vento | Open-Meteo batch → Open-Meteo individual → WeatherAPI hora a hora → última condição + secagem | `mtb-forecast.py` |
+| Chuva de hoje/ontem (lag) | OWM `day_summary` → WeatherAPI history; só entra no solo confirmada por METAR → histórico horário ≥ 0.2 mm | `mtb-forecast.py`, `mtb_chuva_metar.py` |
+| Clima das trilhas sem favorito | report da monitorada da mesma região · fora dela Open-Meteo → WeatherAPI | `clima_sem_favorito.py` |
+| Calor | Open-Meteo → WeatherAPI | `alertas_risco.py` |
+| Fogo | INPE Queimadas → NASA FIRMS | `alertas_risco.py` |
+| Narrativa | DeepSeek → Claude Haiku → Gemini → Groq → texto local | `mtb-forecast.py` |
+| Texto de composta / notícias | DeepSeek → Claude (→ texto local na composta) | scripts |
+| Busca da notícia externa | Tavily → Claude `web_search` | `post_noticia_externa.py` |
+| Imagens do Reels | Pollinations pago (`POLLINATIONS_API_KEY`) → gratuito | `post_reels_clima_extremo.py` |
+| Tempo das provas / geocoding | Open-Meteo → WeatherAPI | rota `prova`, `importar_provas.py` |
+| Tempo no navegador | Open-Meteo direto → `/api/clima` (WeatherAPI) | `lib/clima/openMeteo.ts` |
+| Previsão estendida das seleções | Open-Meteo → WeatherAPI | servidor |
+| E-mail | Resend → Brevo | `lib/email.ts` |
+| Instagram, Strava, Stripe | sem reserva | — |
+
+**Cota do OpenWeather:** 1.000 chamadas/dia UTC. Pipeline ≈ 124 por rodada; Hourly ≈ 54 por rodada nas 6 horas
+com OWM (só grupos com favorita), ≈ 325/dia. Total ≈ 450/dia (seg–qui) e ≈ 570/dia (sex–dom). Se a leitura dos
+favoritos falhar, o Hourly consulta todos os grupos (≈ 694/818).
 
 ### Middleware de autenticação
 
@@ -120,7 +309,7 @@ estáticos. Qualquer outra rota sem sessão vai para `/login`.
 | `/selecoes`, `/selecoes/nova`, `/selecoes/[id]`, `/selecoes/convite/[token]` | Grupos de trilhas compartilhados por convite |
 | `/muse` | Como ligar o report por e-mail a agentes de IA (Muse, Duet) |
 | `/planos` | Planos de assinatura (Stripe) |
-| `/admin`, `/admin/funcionalidades`, `/admin/trilhas`, `/admin/mantenedores`, `/admin/importar-strava` | Painel administrativo |
+| `/admin`, `/admin/funcionalidades`, `/admin/trilhas`, `/admin/mantenedores`, `/admin/provas`, `/admin/importar-strava` | Painel administrativo |
 
 `/dashboard` e `/gravar` foram removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`).
 
@@ -132,7 +321,7 @@ estáticos. Qualquer outra rota sem sessão vai para `/login`.
 |---|---|
 | `GET /api/clima` | Reserva do Open-Meteo para o navegador: WeatherAPI no formato do OM (mesmos parâmetros, 1 ponto → objeto, vários → array, `fonte: "weatherapi"`); cache de 10 min na CDN; 503 sem `WEATHERAPI_KEY` |
 | `POST /api/send-email` | E-mail transacional e report: Resend → Brevo (`lib/email.ts`), protegido por `SEND_EMAIL_SECRET` |
-| `GET /api/og/instagram/{stories,dica,noticia,noticia-externa,mapa,alerta}` | Imagens dos posts (Satori / `next/og`), sem cache (`SEM_CACHE`) |
+| `GET /api/og/instagram/{stories,dica,noticia,noticia-externa,mapa,alerta,prova}` | Imagens dos posts (Satori / `next/og`), sem cache (`SEM_CACHE`) |
 | `/api/feed`, `/api/delete-item` | Feed social e remoção de itens próprios |
 | `/api/selecoes/*` | CRUD de seleções, membros e convites |
 | `/api/stripe/{checkout,portal,webhook}` | Assinaturas |
@@ -178,14 +367,16 @@ Regras que valem para toda a tela:
 1. Carrega as tabelas do modelo do Supabase e o ONI da NOAA (fase ENSO).
 2. Carrega as trilhas aprovadas; o modelo de solo completo roda só nas que têm favorito.
 3. Prefetch em batch por grupo de clima (~95 grupos): Open-Meteo previsão + histórico (`past_hours=48+hora_atual`,
-   de anteontem 00h até agora) + nowcast ICON (últimas 6h), OpenWeather One Call e `day_summary`.
+   de anteontem 00h até agora) + nowcast ICON (últimas 6h), OpenWeather One Call e `day_summary`, e os METARs
+   dos aeroportos próximos (`prefetch_metar`, NOAA) para confirmar a chuva do `day_summary`.
 4. Para cada trilha: `processar_trilha` → `_aplicar_override_chuva_futura` → `_aplicar_override_vento_futuro`
    → `ajustar_por_observacoes` → `finalizar_narrativa` (texto gerado por último) → `gravar_supabase`
    (`condicoes`, `previsao_blocos`, `condicoes_log`).
 5. Pump tracks (só previsão), disparo do `mtb-email.yml`, registro em `pipeline_runs` e `api_usage_log`.
 6. Passos seguintes do workflow: `agregar_trilhas_compostas.py`, `alertas_risco.py` e `clima_sem_favorito.py`.
 
-Ao terminar, `instagram-post.yml` (Story de condição + mapa) e `noticia-clima.yml` rodam por `workflow_run`.
+Ao terminar, rodam por `workflow_run`: `instagram-post.yml` (Story de condição + mapa), `noticia-clima.yml`,
+`instagram-dica.yml` e `noticia-externa.yml` (que encadeia o `reels-clima-extremo.yml`).
 
 **Simulador:** `tests/simulador_pipeline.py` roda o caminho do loop principal para uma trilha sem rede, com a
 calibração de produção (`tests/fixtures/calibracao_modelo_25dez2026.json`). Cenários em
@@ -195,41 +386,12 @@ calibração de produção (`tests/fixtures/calibracao_modelo_25dez2026.json`). 
 
 ## Agente Python — Hourly
 
-`mtb-forecast-only.py`, a cada 4h (00/04/08/12/16/20h BRT). Atualiza só as colunas de previsão
+`mtb-forecast-only.py`, a cada 4h (02/06/10/14/18/22h BRT, cron-job.org `0 2,6,10,14,18,22 * * *`; `OWM_HORAS_BRT` tem as mesmas horas). Atualiza só as colunas de previsão
 (`previsao_blocos`, `fds_d*`, métricas de 12h) de **todas** as trilhas, com ou sem favorito, e **só piora** o
 `veredicto_12h` (nunca rebaixa a gravidade, nunca grava em trilha sem favorito). Fonte por grupo: OWM (só nas
 horas de `OWM_HORAS_BRT` e só nos grupos com trilha favoritada) → Open-Meteo batch → WeatherAPI. O log mostra
 `[fonte] <grupo>: owm|om|weatherapi`. Unidades iguais às do pipeline: vento em m/s, rajada em km/h. No fim roda
 `clima_sem_favorito.py`, `alertas_risco.py` e `post_instagram_alertas.py`.
-
----
-
-## Reservas de API
-
-Regra: **toda consulta tem reserva e passa para ela no primeiro erro.** Nova tentativa só na última fonte.
-
-| Dado | Cadeia |
-|---|---|
-| Previsão (pipeline) | OpenWeather → Open-Meteo → WeatherAPI → Windy |
-| Histórico de chuva, clima e vento | Open-Meteo batch → Open-Meteo individual → WeatherAPI hora a hora → última condição + secagem |
-| Chuva de hoje/ontem (detector de lag) | OpenWeather `day_summary` → WeatherAPI history |
-| Previsão (Hourly) | OpenWeather → Open-Meteo batch → WeatherAPI |
-| Clima das trilhas sem favorito | report da trilha monitorada da mesma região (+ chuva do Open-Meteo depois dele) · fora da região: Open-Meteo batch → WeatherAPI |
-| Calor (alertas) | Open-Meteo → WeatherAPI |
-| Fogo (alertas) | INPE Queimadas → NASA FIRMS |
-| Narrativa | DeepSeek → Claude → Gemini → Groq → texto local |
-| Texto de composta / notícias | DeepSeek → Claude (→ texto local na composta) |
-| Busca da notícia externa | Tavily → Claude com `web_search` |
-| Tempo no navegador | Open-Meteo direto → `/api/clima` (WeatherAPI) |
-| Previsão estendida das seleções | Open-Meteo → WeatherAPI |
-| E-mail | Resend → Brevo |
-
-**Disjuntores:** 429 do OpenWeather ou do Open-Meteo desliga a fonte no resto da execução; a IA sai depois de
-2 falhas seguidas. Instagram e Strava não têm alternativa.
-
-**Cota do OpenWeather:** 1.000 chamadas/dia UTC. Pipeline ≈ 124 por rodada; Hourly ≈ 54 por rodada nas horas
-com OWM (só grupos com favorita), ≈ 325/dia. Total ≈ 450/dia (seg–qui) e ≈ 570/dia (sex–dom). Se a leitura dos
-favoritos falhar, o Hourly consulta todos os grupos (≈ 694/818).
 
 ---
 
@@ -268,6 +430,7 @@ Features novas ficam fora do pipeline principal: script, tabela e interruptor pr
 | Notícia climática interna e externa (+ Instagram) | `scripts/post_noticia_clima.py`, `scripts/post_noticia_externa.py` |
 | Reels de clima extremo | `scripts/post_reels_clima_extremo.py` |
 | Clima das trilhas sem favorito (`clima_sem_favorito`) | `scripts/clima_sem_favorito.py` |
+| Stories das provas (`instagram_provas`) | `scripts/post_instagram_provas.py` |
 | Story de condição, Story do mapa, Dica do dia | `scripts/post_instagram.py`, `post_instagram_mapa.py`, `post_instagram_dica.py` |
 
 Os **alertas de risco** cobrem só as trilhas monitoradas: fogo por focos de satélite (≤ 5 km perto, 5–15 km na
@@ -303,11 +466,12 @@ vermelho.
 |---|---|---|---|
 | Condição de trilha | `post_instagram.py` | Story | depois de cada rodada do pipeline |
 | Mapa das trilhas por região | `post_instagram_mapa.py` | Story (só fundos claros) | depois do Story de condição |
-| Dica do dia | `post_instagram_dica.py` | Feed 1080×1350 com legenda | 06h30 BRT |
+| Dica do dia | `post_instagram_dica.py` | Feed 1080×1350 com legenda | no fim do pipeline, 1 por dia (reserva 06h30) |
 | Notícia climática | `post_noticia_clima.py` | Story | depois do pipeline |
-| Notícia externa | `post_noticia_externa.py` | Story | 07h BRT |
-| Reels de clima extremo | `post_reels_clima_extremo.py` | Reels com legenda | 07h20 BRT |
+| Notícia externa | `post_noticia_externa.py` | Story | no fim do pipeline, 1 por dia (reserva 07h) |
+| Reels de clima extremo | `post_reels_clima_extremo.py` | Reels com legenda | depois da notícia externa, 1 por dia (reserva 07h20) |
 | Alertas de calor e fogo | `post_instagram_alertas.py` | Story | no Hourly, só com alerta novo |
+| Provas de Enduro, DH e MTB | `post_instagram_provas.py` | Story, marca os organizadores | 08h BRT: contagem às segundas, tempo de D-3 até o fim da prova |
 
 As imagens vêm de `/api/og/instagram/*` (peças comuns em `app/api/og/instagram/_comum/og.tsx`: Barlow
 Condensed + DM Sans, 8 temas de fundo alternados por dia e tipo de post, `?tema=` força um tema). O token é de
@@ -322,13 +486,14 @@ estiver errado.
 |---|---|---|
 | `mtb-forecast-workflow.yml` | 06h diário + 12h sex–dom (cron-job.org) | Pipeline completo, compostas, alertas, clima sem favorito |
 | `mtb-forecast-hourly.yml` | a cada 4h (cron-job.org) | Previsão, clima sem favorito, alertas e Stories de alerta |
-| `mtb-forecast-parcial.yml` | manual | Rodada parcial |
+| `mtb-forecast-parcial.yml` | manual | Pipeline completo só de um estado ou de uma trilha |
 | `mtb-email.yml` | disparado pelo pipeline | Report por e-mail |
 | `instagram-post.yml` | `workflow_run` do pipeline (ou manual, `so_mapa`/região) | Story de condição + mapa |
 | `noticia-clima.yml` | `workflow_run` do pipeline verde | Notícia climática |
-| `noticia-externa.yml` | 07h BRT | Notícia externa |
-| `reels-clima-extremo.yml` | 07h20 BRT | Reels |
-| `instagram-dica.yml` | 06h30 BRT | Dica do dia |
+| `noticia-externa.yml` | `workflow_run` do pipeline (reserva 07h) | Notícia externa, 1 por dia |
+| `reels-clima-extremo.yml` | `workflow_run` da notícia externa (reserva 07h20) | Reels, 1 por dia |
+| `instagram-dica.yml` | `workflow_run` do pipeline (reserva 06h30) | Dica do dia, 1 por dia |
+| `provas-instagram.yml` | 08h BRT (cron-job.org, reserva 08h10) | Stories das provas |
 | `check-apis.yml` | 06h BRT (cron-job.org) | Saúde das APIs, cotas, modelos de IA, token do Instagram; e-mail de status |
 | `refresh-instagram-token.yml` | segunda 07h BRT | Confere/renova o token do Instagram |
 
@@ -351,6 +516,7 @@ cota em [.github/workflows/agenda.md](.github/workflows/agenda.md).
 | Seleções | `selecoes_trilhas`, `selecao_trilhas_itens`, `selecao_membros`, `selecao_convites` |
 | Pump tracks | `trilhas_pumptrack`, `condicoes_pumptrack`, `fotos_pumptrack`, `observacoes_pumptrack` |
 | Alertas | `alertas_trilha`, `alertas_instagram` |
+| Provas | `provas`, `provas_instagram` |
 | Conteúdo | `instagram_dicas`, `noticias_clima`, `noticias_externas`, `frases_motivacionais` |
 | Operação | `funcionalidades`, `api_usage_log`, `api_limits`, `pipeline_runs` |
 
@@ -372,6 +538,7 @@ devem ser reativadas: o app usa as chaves novas (publishable / secret).
 | `FIRMS_MAP_KEY` | NASA FIRMS (reserva do INPE) |
 | `DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` | Cadeia de IA |
 | `TAVILY_API_KEY` | Busca da notícia externa |
+| `POLLINATIONS_API_KEY` | Imagens pagas do Reels (sem ela, endpoint gratuito) |
 | `RESEND_API_KEY`, `BREVO_API_KEY`, `SEND_EMAIL_SECRET` | E-mail e checagem de consumo |
 | `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_BUSINESS_ACCOUNT_ID`, `META_APP_ID`, `META_APP_SECRET` | Instagram |
 | `GH_DISPATCH_TOKEN` | Disparo de workflows (e-mail) e atualização de secrets |
@@ -460,6 +627,9 @@ tempestade.
 | [NOAA CPC](https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt) | Índice ONI (ENSO) |
 | [INPE Queimadas](https://terrabrasilis.dpi.inpe.br/queimadas/) | Focos de fogo (CSV diário) |
 | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov) | Reserva dos focos de fogo (VIIRS) |
+| [NOAA Aviation Weather (METAR)](https://aviationweather.gov/data/api/) | Confirma a chuva do `day_summary` (grátis, sem chave) |
+| [Wikidata](https://www.wikidata.org) · [Wikimedia Commons](https://commons.wikimedia.org) | Foto da cidade no fundo dos Stories de provas |
+| [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api) | Coordenadas das cidades das provas (reserva: WeatherAPI) |
 | DeepSeek · Anthropic Claude · Google Gemini · Groq | Narrativa, textos e notícias |
 | [Tavily](https://tavily.com) | Busca da notícia externa (reserva: Claude com `web_search`) |
 | [Resend](https://resend.com) · [Brevo](https://www.brevo.com) | E-mail |
@@ -505,6 +675,17 @@ serve aos testes; `requirements-lock.txt` fixa as versões no CI.
 ---
 
 ## Notas de versão
+
+### V11.1 — Confirmação de chuva, regra única do 12h e provas (27/12/2026)
+
+- Chuva só do OWM `day_summary` entra no solo apenas com confirmação: METAR da NOAA ou histórico horário ≥ 0.2 mm
+  (`decidir_lag_owm`, `mtb_chuva_metar.py`).
+- Previsão não mexe mais no solo de agora (`aderencia_status`); entra no veredicto e nos cards D+N.
+- Limiares de chuva e rajada do veredicto de 12h num módulo só (`mtb_regras_previsao.py`), usado pelo pipeline e
+  pelo Hourly.
+- Hourly em 02/06/10/14/18/22h BRT; dica, notícia externa e Reels encadeados no fim do pipeline.
+- Stories de provas de Enduro, DH e Mountain Bike (`provas`, `/admin/provas`).
+- README com a arquitetura detalhada (agenda, cadeia de workflows, fontes e reservas).
 
 ### V11 — Reservas de API, alertas de risco e app novo (dez/2026)
 
