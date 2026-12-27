@@ -483,9 +483,24 @@ A tabela `biomas` tem **duas linhas** para Mata Atlântica fechada:
 | `pico_proximas_3h >= 10.0` | `chuva_iminente_alta` | +2 |
 | `pico_proximas_3h >= 5.0` | `chuva_iminente` | +1 |
 
-Override pós-modelo `_aplicar_override_chuva_futura()` escalona DROP LIBERADO:
+Override pós-modelo `_aplicar_override_chuva_futura()` escalona DROP LIBERADO, no veredicto de
+48h **e no de 12h** (27/12/2026: o de 12h ficava de fora; Mobai com 10.6 mm em 12h e "12h: DROP
+LIBERADO"; mesmos limiares do `veredicto_12h_simples` do Hourly):
 - `rain_12h > 10.0mm` → MELHOR ESPERAR (independente do score de aderência)
-- bloco 12h com > 3mm → ALERTA (se veredicto era LIBERADO com solo SECO/GRIP)
+- bloco 12h com > 3mm → ALERTA (se veredicto era LIBERADO)
+
+**Previsão não mexe no solo de agora (27/12/2026).** `aderencia_status` (o chip "Solo seco/úmido"
+do card, o bloco "Solo" do topo da página, o solo descrito no texto) vem só da chuva que caiu
+(`acumulo_ef`) e de sinais observados (garoa, umidade e nuvens). Antes, o override trocava SECO ou
+GRIP por "BOA ADERÊNCIA - ÚMIDO" quando havia chuva prevista, e o `calcular_aderencia` segurava
+BAIXA com mais de 3 mm previstos. Resultado em 27/12 às 10h: 41 de 56 cards com "Solo úmido" numa
+manhã de sol, com a régua dizendo seco e o texto "a trilha ainda está úmida" (Mobai, última chuva
+há 40h). A chuva prevista aparece no veredicto, no chip "chuva 24h", na `aderencia_futura` e nos
+cards D+N. O score continua usando a previsão, porque ele alimenta só o veredicto.
+
+**Teto do lag sem METAR (27/12/2026, `LAG_TETO_SO_MODELO`)**: quando só o histórico horário
+confirma o OWM, o OWM vale no máximo 4× o que o histórico viu. Se nem isso passa do limiar de
+1 mm, o lag é descartado (Asa Racing: 0.3 mm do modelo confirmavam 8.7 mm do OWM).
 
 ---
 
@@ -1023,3 +1038,4 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 14. **`texto_dinamico` nunca usa jargão técnico de solo/hidrologia** (meia-vida, dossel, acúmulo efetivo) — tom conversacional, números continuam
 15. **Etapas de publicação externa (Instagram, etc.) nunca engolem erro em silêncio** — sempre propagar pra falhar o workflow visivelmente, mesmo com a gravação no banco já feita
 16. **Chuva só do OWM (`day_summary`) nunca entra no solo sem confirmação** (METAR ou histórico horário ≥ 0.2 mm, `decidir_lag_owm`), e "última chuva" nunca é estimada pela hora do dia
+17. **Previsão nunca muda o solo de agora** (`aderencia_status`, `acumulo_ef`): previsão não é confirmação. Ela entra no veredicto, na `aderencia_futura` e nos cards D+N
