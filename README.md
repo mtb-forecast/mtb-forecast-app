@@ -70,6 +70,7 @@ com reserva própria.
 ║   02/06/10/14/18/22h ................. mtb-forecast-hourly.yml               ║
 ║   06h ................................ check-apis.yml                        ║
 ║   08h ................................ provas-instagram.yml                  ║
+║   09h ................................ auditoria-diaria.yml                  ║
 ║ GitHub schedule nativo: só reserva (descarta ~80% dos ticks) + token semanal ║
 ╚═══════════════════════════════════════╤═══════════════════════════════════╝
                                         ▼
@@ -83,6 +84,7 @@ com reserva própria.
 ║                    → alertas_risco.py → post_instagram_alertas.py          ║
 ║ CHECK              check_apis.py → e-mail de status aos admins             ║
 ║ PROVAS             post_instagram_provas.py                                ║
+║ AUDITORIA          auditoria_diaria.py (só lê) → Claude → e-mail aos admins ║
 ║ Interruptores: tabela funcionalidades (/admin/funcionalidades)             ║
 ╚═══════════════╤═══════════════════════════════════════════╤═══════════════╝
                 │ consulta (reserva no 1º erro)              │ grava (service key)
@@ -137,6 +139,7 @@ flowchart LR
     CRON -->|a cada 4h<br/>02h…22h| HOUR[mtb-forecast-hourly.yml]
     CRON -->|06h| CHK[check-apis.yml]
     CRON -->|08h| PROV[provas-instagram.yml]
+    CRON -->|09h| AUD[auditoria-diaria.yml]
     GHS([schedule nativo GitHub]) -.reserva.-> DICA & NEXT & REELS & PROV
     GHS -->|seg 07h| TOK[refresh-instagram-token.yml]
 
@@ -233,6 +236,7 @@ flowchart LR
 | `scripts/post_instagram_provas.py` | rota `/api/og/instagram/prova` (Open-Meteo → WeatherAPI, Wikidata/Commons) | `provas_instagram` | `instagram_provas` |
 | `scripts/importar_provas.py` (manual) | geocoding Open-Meteo → WeatherAPI | `provas` | — |
 | `scripts/check_apis.py` | todas as APIs acima + `api_usage_log` × `api_limits` | — (painel + e-mail) | — |
+| `scripts/auditoria_diaria.py` | Supabase (`condicoes`, `trilhas`, `api_usage_log`, `instagram_dicas`, `noticias_externas`, `provas`) · GitHub Actions · Claude (`claude-opus-5-5`) | — (e-mail aos admins) | `auditoria_diaria` |
 
 ### 5. Web app e navegador
 
@@ -507,6 +511,7 @@ estiver errado.
 | `instagram-dica.yml` | `workflow_run` do pipeline (reserva 06h30) | Dica do dia, 1 por dia |
 | `provas-instagram.yml` | 08h BRT (cron-job.org, reserva 08h10) | Stories das provas |
 | `check-apis.yml` | 06h BRT (cron-job.org) | Saúde das APIs, cotas, modelos de IA, token do Instagram; e-mail de status |
+| `auditoria-diaria.yml` | 09h BRT (cron-job.org) | Procura incoerências (texto × veredicto, Hourly em trilha sem favorito, report velho, chuva do OWM sem confirmação, falhas de API e workflow, posts, provas); Claude resume o que fazer; e-mail aos admins |
 | `refresh-instagram-token.yml` | segunda 07h BRT | Confere/renova o token do Instagram |
 
 O schedule nativo do GitHub descartava ~80% dos ticks; por isso os principais rodam pelo cron-job.org. Agenda e

@@ -24,6 +24,7 @@ O e-mail (`mtb-email.yml`) é disparado pelo próprio pipeline.
 |---|---|---|
 | `mtb-forecast-hourly.yml` | 02h, 06h, 10h, 14h, 18h e 22h BRT (desde 27/12/2026) | cron-job.org (`0 2,6,10,14,18,22 * * *`) |
 | `check-apis.yml` | 06h BRT | cron-job.org |
+| `auditoria-diaria.yml` | 09h BRT | cron-job.org (sem reserva nativa: mandaria 2 e-mails) |
 | `instagram-dica.yml` | depois do pipeline completo (1 por dia) | `workflow_run`; schedule nativo 06h30 (`30 9 * * *` UTC) como reserva |
 | `noticia-externa.yml` | depois do pipeline completo (1 por dia) | `workflow_run`; schedule nativo 07h (`0 10 * * *` UTC) como reserva |
 | `reels-clima-extremo.yml` | depois da notícia externa (1 por dia) | `workflow_run`; schedule nativo 07h20 (`20 10 * * *` UTC) como reserva |

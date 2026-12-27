@@ -15,7 +15,7 @@ type Funcionalidade = {
 
 // Desligar a primeira desliga a segunda junto (o script dela checa as duas)
 const DEPENDE_DE: Record<string, string> = { alertas_instagram: 'alertas_risco', texto_composta: 'trilhas_compostas' }
-const ORDEM_GRUPOS = ['Alertas', 'Instagram', 'Conteúdo', 'Trilhas']
+const ORDEM_GRUPOS = ['Alertas', 'Instagram', 'Conteúdo', 'Trilhas', 'Operação']
 
 function quando(iso: string): string {
   return new Date(iso).toLocaleString('pt-BR', {

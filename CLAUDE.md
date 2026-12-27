@@ -1129,6 +1129,29 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 - **Token do Instagram** (`check_instagram_token`, 25/12/2026): `debug_token` com o app token. 🟡 a menos de
   21 dias da expiração, 🔴 a menos de 7 ou token inválido, 🟢 se não expira (token de Página).
 
+## Auditoria diária (`auditoria-diaria.yml` → `scripts/auditoria_diaria.py`, 27/12/2026)
+
+Pedido do usuário: um agente que roda todo dia, procura incoerências e manda um resumo do que precisa ser
+feito, para ser lido pelo Duet (agente de IA no Gmail). **Só lê**: não grava em tabela nem corrige nada
+(o agente de correção automática foi descartado em 24/12/2026).
+- **Checagens determinísticas** (funções `checar_*`, puras e testadas): `veredicto_12h` de verdade em trilha
+  `SEM FAVORITO` (o texto "Favorite esta trilha..." é gravado de propósito e não conta); trilha monitorada sem
+  rodada completa há mais de 26h; texto que libera com veredicto exibido de esperar; "úmido/molhado" com SECO
+  ou GRIP PERFEITO; monitorada sem `texto_dinamico`; lag do OWM `aceito` com METAR sem chuva e modelo < 0.2 mm
+  (invariante 16); mais de 50% em MELHOR ESPERAR ou mais de 80% com última chuva < 12h (com 10+ trilhas);
+  API com ≥ 10% e ≥ 3 falhas em 24h (`api_usage_log`); dica do dia não postada hoje; 3+ dias sem notícia
+  externa; prova ativa nas próximas 6 semanas sem lat/lon; workflows que falharam em 24h (API do GitHub com o
+  `GITHUB_TOKEN`, `actions: read`). Checagem que não roda vira 🔴 (nunca um e-mail amarelo que não conferiu nada).
+  Mudou uma regra do app (rótulo de veredicto/aderência, limiar, horário do pipeline): revisar os limiares no topo do script.
+- **Resumo pelo Claude, não pelo DeepSeek** (decisão do usuário): `CLAUDE_MODEL = "claude-opus-5-5"`, effort
+  `medium`, `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`). Falha ou recusa = lista dos
+  achados montada pelo script (`resumo_local`), e o e-mail diz qual dos dois escreveu.
+- **E-mail** pelo `alerta_admin.py --de-arquivo`, assunto 🟢/🟡/🔴. Rótulos fixos que o prompt do Duet usa:
+  "Status:", "O que fazer:", "Achados:". Não renomear sem atualizar o prompt.
+- 09h BRT pelo cron-job.org, sem schedule nativo de reserva (mandaria dois e-mails). Interruptor
+  `auditoria_diaria` (grupo "Operação"). `--dry-run` imprime sem chamar o Claude.
+- Testes: `tests/test_auditoria_diaria.py`.
+
 ## INVARIANTES DO SISTEMA — nunca regredir
 
 1. **NUNCA reintroduzir timemachine como fonte de precipitação**

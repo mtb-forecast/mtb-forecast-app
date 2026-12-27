@@ -982,6 +982,7 @@ não é gravado e volta na execução seguinte. RLS sem política: só a chave d
 | `scripts/agregar_trilhas_compostas.py` | `trilha_segmentos`, `trilhas`, `condicoes`, `funcionalidades` |
 | `scripts/clima_sem_favorito.py` | `trilhas`, `favoritos`, `condicoes`, `funcionalidades` |
 | `scripts/check_apis.py` | `api_usage_log`, `api_limits` |
+| `scripts/auditoria_diaria.py` (só leitura) | `condicoes`, `trilhas`, `api_usage_log`, `instagram_dicas`, `noticias_externas`, `provas`, `funcionalidades`, `profiles` (via `alerta_admin.py`) |
 | `scripts/post_instagram_provas.py`, `scripts/importar_provas.py` | `provas`, `provas_instagram`, `funcionalidades` |
 | `app/(app)/feed/page.tsx` + `components/SuasTrilhasAgora.tsx` | `feed_eventos`, `seguidores`, `favoritos`, `trilhas` + `condicoes` + `previsao_blocos`, `alertas_trilha` |
 | `app/(app)/trilhas/page.tsx`, `favoritas`, `mantenedores/[id]` | `trilhas` + `condicoes`, `favoritos`, `profiles`, `localidades`, `trilhas_pumptrack`, `mantenedores`, `alertas_trilha` |

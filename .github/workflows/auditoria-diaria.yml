@@ -1,0 +1,58 @@
+name: Auditoria diária
+
+# Procura incoerências no app e manda aos admins o que precisa ser feito (scripts/auditoria_diaria.py).
+# Só lê: não grava no banco nem mexe no pipeline. Disparo só pelo cron-job.org às 09h BRT
+# (workflow_dispatch), depois do pipeline das 06h, da dica e da notícia. Sem schedule nativo, como o
+# check-apis: a reserva mandaria um segundo e-mail no dia.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: auditoria-diaria
+  cancel-in-progress: false
+
+jobs:
+  auditoria:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_URL:         https://eydlkvrjopffyqpdstzh.supabase.co
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      ANTHROPIC_API_KEY:    ${{ secrets.ANTHROPIC_API_KEY }}
+      GITHUB_TOKEN:         ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Auditar
+        env:
+          RELATORIO_ARQUIVO: ${{ runner.temp }}/auditoria.json
+        run: python scripts/auditoria_diaria.py
+
+      - name: E-mail aos admins
+        if: always()
+        env:
+          SEND_EMAIL_SECRET: ${{ secrets.SEND_EMAIL_SECRET }}
+          ARQ: ${{ runner.temp }}/auditoria.json
+          LINK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -s "$ARQ" ]; then
+            python scripts/alerta_admin.py --de-arquivo "$ARQ" --link "$LINK"
+          else
+            echo "Sem relatório (interruptor desligado ou erro antes do fim)."
+            if [ "${{ job.status }}" != "success" ]; then
+              python scripts/alerta_admin.py \
+                --assunto "🔴 Auditoria diária: não rodou" \
+                --mensagem "O script terminou com erro antes de montar o relatório. Veja o log." \
+                --link "$LINK"
+            fi
+          fi
