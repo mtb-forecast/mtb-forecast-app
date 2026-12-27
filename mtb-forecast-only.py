@@ -33,9 +33,9 @@ Fonte da previsão horária (métricas 12h, pico 48h, veredicto_12h, blocos 24h)
   Nenhuma consulta é repetida: no primeiro erro entra a fonte seguinte (26/12/2026).
   Se as três falham para algum grupo, grava o que deu certo e termina com exit 1.
 
-Cards D+1 a D+3 (fds_d*): OWM (só dia com as 24h) → OM/WeatherAPI → Windy (27/12/2026,
-fetch_windy_dias, 1 chamada por grupo que ficou sem algum dia: com a WeatherAPI falta o D+3,
-com só o OWM falta o D+2). O primeiro erro desliga o Windy no resto da execução. Dia sem
+Cards D+1 a D+3 (fds_d*): OWM (só dia com as 24h) → OM/WeatherAPI → MET Norway (27/12/2026,
+fetch_metno_dias, 1 chamada por grupo que ficou sem algum dia: com a WeatherAPI falta o D+3,
+com só o OWM falta o D+2; grátis e sem chave). O primeiro erro desliga a fonte no resto da execução. Dia sem
 nenhuma fonte tem os números gravados como nulos (patch_fds): o app data os cards a partir de
 hoje, e os da rodada anterior podiam ser de outro dia. O fds_d*_veredicto é do pipeline.
 
@@ -50,7 +50,7 @@ APIs por execução (165 trilhas, 96 grupos em 27/12/2026, 34 com favorita):
                               ~325–446/dia, abaixo do limite de 1.000/dia (api_limits).
                               Se a leitura de favoritos falhar, volta a 96 por rodada.
                               Conta completa no CLAUDE.md ("Quota de API OWM").
-  Windy point forecast      : 0 com o OM no ar; 1 por grupo que ficou sem algum dia D+N
+  MET Norway (sem chave)    : 0 com o OM no ar; 1 por grupo que ficou sem algum dia D+N
                               (OM fora), parando no primeiro erro.
 Agendamento: a cada 4 horas a partir das 10h (02h, 06h, 10h, 14h, 18h e 22h BRT) pelo
 cron-job.org desde 27/12/2026 (antes 00h/04h/…/20h, desde 24/12/2026), então hoje toda execução cai numa hora de OWM_HORAS_BRT. Antes rodava 24x/dia
@@ -76,7 +76,6 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "https://eydlkvrjopffyqpdstzh.supabase.
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
 OWM_KEY      = os.getenv("OPENWEATHER_KEY", "")
 WEATHERAPI_KEY = os.getenv("WEATHERAPI_KEY", "")
-WINDY_API_KEY  = os.getenv("WINDY_API_KEY", "")
 
 BRT = timezone(timedelta(hours=-3))
 
@@ -330,98 +329,113 @@ def fetch_weatherapi_grupos(grupos: dict, faltando: list) -> dict:
     return res
 
 
-# ── Windy (reserva dos dias D+1 a D+3) ───────────────────────────────────────
+# ── MET Norway (reserva dos dias D+1 a D+3) ──────────────────────────────────
 # A WeatherAPI do plano grátis traz só hoje, D+1 e D+2, e o One Call do OWM nunca cobre o D+2
-# inteiro. Grupo que fica sem algum desses dias (o OM falhou) busca os dias no Windy (GFS,
-# passos de 3h, ~10 dias), a última reserva da previsão no pipeline. Sem isso, o card ficava com
-# os números da rodada anterior e, depois da meia-noite, com os de outro dia (27/12/2026).
+# inteiro. Grupo que fica sem algum desses dias (o OM falhou) busca os dias no MET Norway
+# (Locationforecast 2.0, serviço meteorológico público da Noruega, base ECMWF, ~9 dias, grátis e
+# sem chave). Sem isso, o card ficava com os números da rodada anterior e, depois da meia-noite,
+# com os de outro dia (27/12/2026). Antes era o Windy, trocado porque a chave de teste do Windy
+# devolve dados embaralhados e não deu para confirmar o plano da nossa.
+# Os termos de uso exigem User-Agent com o nome do app e um contato.
 _DIAS_FDS = ((1, "d1"), (2, "d2"), (3, "d3"))
+METNO_URL = "https://api.met.no/weatherapi/locationforecast/2.0/compact"
+METNO_USER_AGENT = os.getenv("METNO_USER_AGENT", "MTBForecaster/1.0 https://mtbforecaster.com.br")
 
 
-def _pop_estimado_windy(pico_3h: float) -> int:
-    """GFS não tem probabilidade de chuva: mesma estimativa do pipeline (_fetch_windy_forecast)."""
+def _pop_estimado(pico_3h: float) -> int:
+    """Sem probabilidade de chuva na fonte (o MET Norway não traz no Brasil): mesma estimativa
+    do pipeline para o Windy (_fetch_windy_forecast)."""
     return min(90, max(20, round(pico_3h * 15))) if pico_3h > 0 else 0
 
 
-def windy_para_dias(data: dict, agora: datetime) -> dict:
-    """Resposta do Windy Point Forecast → {d1, d2, d3} no formato de compute_fds_om.
+def _chuva_por_hora_metno(ts: list) -> dict[datetime, float]:
+    """Chuva hora a hora (início da hora, UTC). Passo de 1h usa `next_1_hours`; depois de ~60h a
+    previsão vem em blocos de 6h, e o bloco é dividido igualmente entre as horas que ainda não
+    têm valor (o que sobra depois das horas que o passo horário já cobriu)."""
+    horas: dict[datetime, float] = {}
+    for t in ts:
+        n1 = ((t.get("data") or {}).get("next_1_hours") or {}).get("details") or {}
+        if n1.get("precipitation_amount") is not None:
+            horas.setdefault(_utc(t["time"]), max(float(n1["precipitation_amount"]), 0.0))
+    for t in ts:
+        n6 = ((t.get("data") or {}).get("next_6_hours") or {}).get("details") or {}
+        if n6.get("precipitation_amount") is None:
+            continue
+        ini = _utc(t["time"])
+        janela = [ini + timedelta(hours=k) for k in range(6)]
+        livres = [h for h in janela if h not in horas]
+        if not livres:
+            continue
+        resto = max(float(n6["precipitation_amount"]) - sum(horas.get(h, 0.0) for h in janela), 0.0)
+        for h in livres:
+            horas[h] = resto / len(livres)
+    return horas
 
-    `past3hprecip` em T é a chuva de T-3h a T, então conta no dia se T cair em (00h, 24h].
-    Vento (u, v) e rajada em m/s, temperatura em Kelvin. Só entra dia com as 8 janelas de 3h
-    (mesma regra do OWM: dia incompleto fica de fora)."""
-    ts     = data.get("ts") or []
-    precip = data.get("past3hprecip-surface") or []
-    wu     = data.get("wind_u-surface") or []
-    wv     = data.get("wind_v-surface") or []
-    gust   = data.get("windGust-surface") or []
-    temp   = data.get("temp-surface") or []
 
-    def _v(arr, i):
-        return float(arr[i]) if i < len(arr) and arr[i] is not None else None
+def _utc(iso: str) -> datetime:
+    return datetime.strptime(iso[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
 
+
+def metno_para_dias(data: dict, agora: datetime) -> dict:
+    """Resposta do MET Norway (compact) → {d1, d2, d3} no formato de compute_fds_om.
+
+    Dia BRT de 00h a 24h. Só entra dia com as 24 horas de chuva (mesma regra do OWM: dia
+    incompleto fica de fora). Vento em m/s (média de 10 min nos horários do dia), temperatura dos
+    horários do dia. Rajada e probabilidade de chuva não vêm no Brasil: rajada = None (o card
+    fica sem ela) e pop estimado pelo pico de 3h."""
+    ts = ((data or {}).get("properties") or {}).get("timeseries") or []
+    chuva = _chuva_por_hora_metno(ts)
     hoje = agora.astimezone(BRT).replace(hour=0, minute=0, second=0, microsecond=0)
     res: dict = {}
     for offset, key in _DIAS_FDS:
         ini = hoje + timedelta(days=offset)
-        fim = ini + timedelta(days=1)
-        ps, ws, gs, tcs = [], [], [], []
-        for i, t_ms in enumerate(ts):
-            t = datetime.fromtimestamp(t_ms / 1000, BRT)
-            p = _v(precip, i)
-            if ini < t <= fim and p is not None:
-                ps.append(max(p, 0.0))
-            if ini <= t < fim:
-                u, v, g, k = _v(wu, i), _v(wv, i), _v(gust, i), _v(temp, i)
-                if u is not None and v is not None:
-                    ws.append((u ** 2 + v ** 2) ** 0.5)
-                if g is not None:
-                    gs.append(g)
-                if k is not None:
-                    tcs.append(k - 273.15)
-        if len(ps) < 8:
+        horas_dia = [ini + timedelta(hours=k) for k in range(24)]
+        if any(h not in chuva for h in horas_dia):
             continue
-        pico = max(ps, default=0.0)
+        ps = [chuva[h] for h in horas_dia]
+        ws, tcs = [], []
+        for t in ts:
+            if not (ini <= _utc(t["time"]) < ini + timedelta(days=1)):
+                continue
+            det = ((t.get("data") or {}).get("instant") or {}).get("details") or {}
+            if det.get("wind_speed") is not None:
+                ws.append(float(det["wind_speed"]))
+            if det.get("air_temperature") is not None:
+                tcs.append(float(det["air_temperature"]))
+        pico = max(sum(ps[i:i + 3]) for i in range(22))
         res[key] = {
             "rain":     round(sum(ps), 1),
-            "wind":     round(max(ws, default=0.0), 1),          # m/s
-            "rajada":   round(max(gs, default=0.0) * 3.6, 1),    # m/s → km/h
-            "pop":      _pop_estimado_windy(pico),
+            "wind":     round(max(ws), 1) if ws else None,       # m/s
+            "rajada":   None,                                    # não vem no Brasil
+            "pop":      _pop_estimado(pico),
             "temp_max": round(max(tcs)) if tcs else None,
             "temp_min": round(min(tcs)) if tcs else None,
         }
     return res
 
 
-def fetch_windy_dias(grupos: dict, lks: list, agora: datetime) -> tuple[dict, int, int]:
-    """Dias D+1..D+3 do Windy para os grupos em `lks`. 1 chamada por grupo; o primeiro erro
-    desliga o Windy no resto da execução (cota de ~500/dia dividida com o pipeline).
+def fetch_metno_dias(grupos: dict, lks: list, agora: datetime) -> tuple[dict, int, int]:
+    """Dias D+1..D+3 do MET Norway para os grupos em `lks`. 1 chamada por grupo; o primeiro erro
+    desliga a fonte no resto da execução. Coordenadas com no máximo 4 casas (exigência da API).
     Devolve (local_key → {d1, d2, d3}, chamadas, falhas)."""
     if not lks:
-        return {}, 0, 0
-    if not WINDY_API_KEY:
-        print(f"  [Windy] WINDY_API_KEY ausente — {len(lks)} grupo(s) sem reserva para D+1..D+3")
         return {}, 0, 0
     res, chamadas, erro = {}, 0, None
     for lk in lks:
         g_lat, g_lon = _grupo_clima.coord_clima(grupos[lk])
-        payload = json.dumps({
-            "lat": g_lat, "lon": g_lon, "model": "gfs",
-            "parameters": ["wind", "windGust", "temp", "past3hprecip"],
-            "levels": ["surface"], "key": WINDY_API_KEY,
-        }).encode("utf-8")
+        url = f"{METNO_URL}?lat={round(float(g_lat), 4)}&lon={round(float(g_lon), 4)}"
         chamadas += 1
         try:
-            req = urllib.request.Request("https://api.windy.com/api/point-forecast/v2", data=payload,
-                                         headers={"Content-Type": "application/json"})
+            req = urllib.request.Request(url, headers={"User-Agent": METNO_USER_AGENT})
             with urllib.request.urlopen(req, timeout=20) as r:
-                dias = windy_para_dias(json.loads(r.read()), agora)
-        except Exception as exc:  # a chave nunca vai para o log (só o tipo/status)
+                dias = metno_para_dias(json.loads(r.read()), agora)
+        except Exception as exc:
             erro = getattr(exc, "code", None) or type(exc).__name__
             break
         if dias:
             res[lk] = dias
-    print(f"  [Windy] dias D+1..D+3: {len(res)} de {len(lks)} grupo(s)"
-          + (f" (falha: {erro}; Windy desligado no resto da execução)" if erro else ""))
+    print(f"  [MET Norway] dias D+1..D+3: {len(res)} de {len(lks)} grupo(s)"
+          + (f" (falha: {erro}; MET Norway desligado no resto da execução)" if erro else ""))
     return res, chamadas, 1 if erro else 0
 
 
@@ -655,17 +669,17 @@ def compute_fds_om(om_data: dict, agora: datetime) -> dict:
 
 
 def montar_fds(hourly_oc: list, om: dict | None, fonte: str | None, agora: datetime,
-               windy: dict | None = None) -> dict:
-    """{d1, d2, d3}: OWM (só quando é a fonte e o dia tem 24h) → OM/WeatherAPI → Windy.
+               reserva: dict | None = None) -> dict:
+    """{d1, d2, d3}: OWM (só quando é a fonte e o dia tem 24h) → OM/WeatherAPI → MET Norway.
     Dia sem nenhuma fonte = None."""
     fds_owm = compute_fds_owm(hourly_oc, agora) if hourly_oc and fonte == "owm" else {}
     fds_om  = compute_fds_om(om, agora) if om else {}
-    windy   = windy or {}
-    return {k: fds_owm.get(k) or fds_om.get(k) or windy.get(k) for _, k in _DIAS_FDS}
+    reserva = reserva or {}
+    return {k: fds_owm.get(k) or fds_om.get(k) or reserva.get(k) for _, k in _DIAS_FDS}
 
 
 def dias_faltando(hourly_oc: list, om: dict | None, fonte: str | None, agora: datetime) -> list[str]:
-    """Dias D+1..D+3 que o OWM e o OM/WeatherAPI não cobrem (candidatos ao Windy)."""
+    """Dias D+1..D+3 que o OWM e o OM/WeatherAPI não cobrem (candidatos ao MET Norway)."""
     return [k for k, d in montar_fds(hourly_oc, om, fonte, agora).items() if not d]
 
 
@@ -675,17 +689,14 @@ _CAMPOS_FDS = (("rain", "rain"), ("wind", "wind"), ("rajada", "rajada"), ("pop",
 
 
 def patch_fds(fds: dict) -> dict:
-    """Colunas fds_d*_ do PATCH. Dia sem fonte nenhuma vira nulo: o app data os cards a partir
-    de hoje, então os números da rodada anterior podiam ser de outro dia (27/12/2026). Campo
-    nulo dentro de um dia com fonte fica fora (mantém o que estava)."""
+    """Colunas fds_d*_ do PATCH: as 6 de cada dia, sempre. Dia sem fonte nenhuma, ou campo que a
+    fonte não tem (a rajada no MET Norway), vira nulo: o app data os cards a partir de hoje, então
+    os números da rodada anterior podiam ser de outro dia (27/12/2026)."""
     patch: dict = {}
     for _, dk in _DIAS_FDS:
-        d = fds.get(dk)
+        d = fds.get(dk) or {}
         for campo, coluna in _CAMPOS_FDS:
-            if not d:
-                patch[f"fds_{dk}_{coluna}"] = None
-            elif d.get(campo) is not None:
-                patch[f"fds_{dk}_{coluna}"] = d[campo]
+            patch[f"fds_{dk}_{coluna}"] = d.get(campo)
     return patch
 
 
@@ -799,15 +810,15 @@ def main() -> int:
         print(f"  [fonte] {lk}: {fonte or 'NENHUMA (OWM, OM e WeatherAPI falharam)'}")
 
     # 4b. Dias D+1..D+3 que o OWM/OM/WeatherAPI não cobrem (WeatherAPI = 3 dias, sem D+3;
-    #     só OWM = sem D+2): Windy por grupo. Só grupos que serão gravados.
+    #     só OWM = sem D+2): MET Norway por grupo. Só grupos que serão gravados.
     sem_dias = [lk for lk in grupos
                 if (hourly_por_grupo.get(lk) or om_cache.get(lk))
                 and dias_faltando(hourly_por_grupo.get(lk) or [], om_cache.get(lk),
                                   fonte_por_grupo.get(lk), agora)]
-    windy_por_grupo, n_windy, falhas_windy = fetch_windy_dias(grupos, sem_dias, agora)
-    if n_windy:
-        log_api("windy", "forecast_only_dias", chamadas=n_windy,
-                sucesso=len(windy_por_grupo), falhas=falhas_windy)
+    metno_por_grupo, n_metno, falhas_metno = fetch_metno_dias(grupos, sem_dias, agora)
+    if n_metno:
+        log_api("met_norway", "forecast_only_dias", chamadas=n_metno,
+                sucesso=len(metno_por_grupo), falhas=falhas_metno)
     n_owm = sum(1 for f in fonte_por_grupo.values() if f == "owm")
     n_om  = sum(1 for f in fonte_por_grupo.values() if f == "om")
     n_wa  = sum(1 for f in fonte_por_grupo.values() if f == "weatherapi")
@@ -843,8 +854,8 @@ def main() -> int:
             v12h = None
             blocos = []
 
-        # ── FDS: OWM (dia com 24h) → OM/WeatherAPI → Windy; dia sem fonte vira nulo ──
-        fds = montar_fds(hourly_oc, om, fonte, agora, windy_por_grupo.get(lk))
+        # ── FDS: OWM (dia com 24h) → OM/WeatherAPI → MET Norway; dia sem fonte vira nulo ──
+        fds = montar_fds(hourly_oc, om, fonte, agora, metno_por_grupo.get(lk))
 
         # ── monta PATCH (somente colunas de previsão) ────────────────
         patch: dict = {}

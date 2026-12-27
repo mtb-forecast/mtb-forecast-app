@@ -461,11 +461,18 @@ era de hora em hora; o nome "Hourly" ficou) que só atualiza colunas de previsã
 - Limitação conhecida: como só faz upgrade, um alerta que some da previsão fica até a próxima
   rodada completa (o job não sabe distinguir o 12h que ele gravou do que o pipeline gravou).
 - **Cards D+N**: o Hourly refaz os números (`fds_d*_rain/wind/rajada/pop/temp*`), não a cor (`fds_d*_veredicto`
-  fica a da rodada completa). Dia que o OWM e o OM/WeatherAPI não cobrem vai para o Windy (27/12/2026,
-  `fetch_windy_dias`, 1 consulta por grupo, o primeiro erro desliga o Windy no resto da execução): com a WeatherAPI
-  (`days=3`, plano grátis) falta o D+3, e com só o OWM falta o D+2. Dia sem nenhuma fonte grava os números como
-  nulos (`patch_fds`): o app data os cards a partir de hoje, e os números antigos, depois da meia-noite, eram de
-  outro dia. Fórmulas na seção 2 de `docs/formulas-modelo.md`.
+  fica a da rodada completa). Dia que o OWM e o OM/WeatherAPI não cobrem vai para o MET Norway (27/12/2026,
+  `fetch_metno_dias`, Locationforecast 2.0 `compact`, grátis e sem chave, 1 consulta por grupo, o primeiro erro o
+  desliga no resto da execução): com a WeatherAPI (`days=3`, plano grátis) falta o D+3, e com só o OWM falta o D+2.
+  Dia sem nenhuma fonte, ou campo que a fonte não tem, grava nulo (`patch_fds` manda sempre as 6 colunas de cada
+  dia): o app data os cards a partir de hoje, e os números antigos, depois da meia-noite, eram de outro dia.
+  Fórmulas na seção 2 de `docs/formulas-modelo.md`.
+- **MET Norway no Brasil (consulta real de 27/12/2026)**: só chuva (1h até ~+60h, depois blocos de 6h), vento médio
+  em m/s e temperatura. Sem rajada (o card fica sem) e sem chance de chuva (estimada pelo pico de 3h, fica abaixo da
+  real: 44% contra 100% do OM no mesmo dia). Chuva e temperatura bateram com o OM em SJC. Os termos exigem
+  `User-Agent` com o app e um contato (`METNO_USER_AGENT`, padrão com o site) e coordenadas com até 4 casas.
+  Escolhido no lugar do Windy, cuja chave de teste devolve dados embaralhados (a nossa não está na conta do usuário
+  no Windy, então o plano não pôde ser conferido; o pipeline ainda usa o Windy como última reserva).
 - **"Nunca rebaixa" compara gravidade** (24/12/2026, `deve_gravar_veredicto_12h`): só grava se o
   novo for mais grave que o `veredicto_12h` atual (ESPERAR/EVITAR > ALERTA > resto). Antes, um
   "Veja os alertas" do Hourly sobrescrevia um "MELHOR ESPERAR" do pipeline.
@@ -1025,7 +1032,7 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 | Previsão (pipeline) | OWM → Open-Meteo → WeatherAPI → Windy |
 | Histórico de chuva, clima e vento (pipeline) | OM batch → OM individual → WeatherAPI hora a hora (`_weatherapi_hist_horario`, 1 consulta por grupo, cacheada) → última condição gravada + secagem |
 | Chuva de hoje/ontem (detector de lag) | OWM day_summary → WeatherAPI history; só entra no solo com confirmação: METAR (NOAA) → histórico horário ≥ 0.2 mm |
-| Previsão (Hourly) | OWM → OM batch → WeatherAPI por grupo (`weatherapi_para_om`, mesmo formato do batch do OM); dias D+1..D+3 que faltarem → Windy (`fetch_windy_dias`) |
+| Previsão (Hourly) | OWM → OM batch → WeatherAPI por grupo (`weatherapi_para_om`, mesmo formato do batch do OM); dias D+1..D+3 que faltarem → MET Norway (`fetch_metno_dias`) |
 | Calor (alertas) | OM → WeatherAPI |
 | Fogo (alertas) | INPE Queimadas → NASA FIRMS (`buscar_focos_com_fallback`) |
 | Narrativa | DeepSeek → Claude → Gemini → Groq → texto local |
@@ -1081,6 +1088,8 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 - Segredos nunca vão para o painel (`_mascarar`).
 - **METAR** (`check_metar`, 27/12/2026): linha "METAR aviationweather.gov (confirmação de chuva)".
   Fora do ar = 🟡 (não falha o job): o pipeline confere o OWM só pelo Open-Meteo.
+- **MET Norway** (`check_metno`, 27/12/2026): linha "MET Norway (reserva dos cards D+1..D+3)". Fora do ar = 🟡:
+  com o Open-Meteo no ar o Hourly nem o consulta.
 - **Consumo do Resend** (`check_consumo_resend`, 25/12/2026): lista os e-mails pela API e conta os
   destinatários das últimas 24h contra `RESEND_LIMITE_DIA` (200, o ponto em que o 429
   `daily_quota_exceeded` apareceu em 25/12, depois de 5 rodadas do report). 🟡 a partir de 80%, 🔴 em 100%.

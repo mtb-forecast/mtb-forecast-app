@@ -654,6 +654,20 @@ def check_metar():
         add(nome, "🟡", sc, ms, f"{_falha_generica(sc, err)} · confirmação só pelos modelos", True, n)
 
 
+def check_metno():
+    """MET Norway (mtb-forecast-only.py, fetch_metno_dias): reserva dos cards D+1 a D+3 quando o
+    Open-Meteo falha. Fora do ar = 🟡: com o Open-Meteo no ar ele nem é consultado."""
+    nome = "MET Norway (reserva dos cards D+1..D+3)"
+    sc, body, ms, err, n = req(f"https://api.met.no/weatherapi/locationforecast/2.0/compact?lat={LAT}&lon={LON}",
+                               headers={"User-Agent": "MTBForecaster/1.0 https://mtbforecaster.com.br"},
+                               timeout=30)
+    ts = ((body or {}).get("properties") or {}).get("timeseries") if isinstance(body, dict) else None
+    if sc == 200 and ts:
+        add(nome, "🟢", sc, ms, f"{len(ts)} horários de previsão", True, n)
+    else:
+        add(nome, "🟡", sc, ms, f"{_falha_generica(sc, err)} · sem reserva para o D+3 se o Open-Meteo cair", True, n)
+
+
 def check_inpe_queimadas():
     """Focos de fogo do INPE (scripts/alertas_risco.py): o CSV diário de hoje (UTC) ou, logo
     depois da meia-noite UTC, o de ontem precisa estar na listagem."""
@@ -911,6 +925,7 @@ def main() -> int:
     check_consumo_resend()
     check_brevo()
     check_windy()
+    check_metno()
     check_inpe_queimadas()
     check_firms()
     check_vercel()
