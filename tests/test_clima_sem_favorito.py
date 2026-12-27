@@ -187,7 +187,11 @@ class TestMain(unittest.TestCase):
                 raise OSError("429")
             return {k: cs.serie_om(om_item(agora)) for k in grupos}
 
-        with mock.patch.object(cs.ff, "ligado", return_value=True), \
+        # Relógio fixo em AGORA: o report da monitorada só vale se for de hoje
+        # (referencia_valida), e com a hora real o teste só passava em 26/12/2026.
+        relogio = mock.patch.object(cs, "datetime", wraps=datetime)
+        with relogio as dt, \
+             mock.patch.object(cs.ff, "ligado", return_value=True), \
              mock.patch.object(cs, "carregar_trilhas", return_value=trilhas), \
              mock.patch.object(cs, "carregar_favoritos", return_value=favoritos or {"fav"}), \
              mock.patch.object(cs, "carregar_condicoes", return_value=cond), \
@@ -197,6 +201,7 @@ class TestMain(unittest.TestCase):
              mock.patch.object(cs, "_sb_insert_ignorando", side_effect=lambda t, rows: inserts.append(rows)), \
              mock.patch("mtb_api_logger.gravar_uso_api"), \
              mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            dt.now.return_value = AGORA
             rc = cs.main([])
         return rc, patches, inserts, out.getvalue()
 
