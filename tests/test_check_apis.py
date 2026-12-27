@@ -333,6 +333,22 @@ class TestBrevo(Base):
         self.assertEqual(self.linha("Brevo (fallback de e-mail)")["emoji"], "🔴")
 
 
+class TestMetNorway(Base):
+    NOME = "MET Norway (reserva dos cards D+1..D+3)"
+
+    def test_ok(self):
+        self.fila([(200, {"properties": {"timeseries": [{}, {}]}}, 50, None)])
+        ca.check_metno()
+        r = self.linha(self.NOME)
+        self.assertEqual((r["emoji"], r["ok"]), ("🟢", True))
+
+    def test_fora_do_ar_e_amarelo_sem_falhar(self):
+        self.fila([(403, None, 50, None)])
+        ca.check_metno()
+        r = self.linha(self.NOME)
+        self.assertEqual((r["emoji"], r["ok"]), ("🟡", True))
+
+
 class TestCreditoAnthropic(Base):
     def test_sem_credito_vermelho(self):
         body = {"type": "error", "error": {"type": "invalid_request_error",

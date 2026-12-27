@@ -684,7 +684,7 @@ Resultado do processamento do agente Python por trilha. Uma linha por trilha (DE
 **O que o Hourly grava aqui** (`mtb-forecast-only.py`, a cada 4h; fluxo 2c de `docs/fluxos.md`): um PATCH por
 trilha aprovada, monitorada ou não, só com `rain_12h`, `wind_12h`, `rajada_12h`, `pop_12h`, `pico_3h` e
 `fds_d1..d3_*` (`rain`, `wind` em m/s, `rajada` em km/h, `pop`, `temp`, `temp_min`). Campo sem valor fica fora do
-PATCH e mantém o que já estava. Dia D+N que o OWM e o OM/WeatherAPI não cobrem vem do Windy; dia sem nenhuma fonte tem os `fds_d*_*` numéricos gravados como nulos (o app data os cards a partir de hoje). O `veredicto_12h` só é gravado quando `deve_gravar_veredicto_12h` permite: o novo
+PATCH e mantém o que já estava. Dia D+N que o OWM e o OM/WeatherAPI não cobrem vem do MET Norway; dia sem nenhuma fonte, ou campo que a fonte não tem (a rajada no MET Norway), grava os `fds_d*_*` numéricos como nulos (o app data os cards a partir de hoje). O `veredicto_12h` só é gravado quando `deve_gravar_veredicto_12h` permite: o novo
 é mais grave que o atual e a trilha tem linha com modelo de solo (nunca `SEM FAVORITO`). Antes de calcular, ele lê
 `trilha_id, aderencia_status, veredicto_12h` de todas as linhas para essa regra. Nunca toca em `aderencia_status`,
 `acumulo_ef`, histórico de chuva, `texto_dinamico`, `veredicto`, `fds_d*_veredicto` nem `gerado_em`. Trilha sem
@@ -934,7 +934,7 @@ Interruptores de `/admin/funcionalidades` (`chave`, `nome`, `descricao`, `grupo`
 `tokens_*`, `custo_usd`, `sucesso`, `falhas`), gravada por `mtb_api_logger.py`. `api_limits`: limites por API
 (ex: One Call 3.0 = 1.000/dia UTC). O `check_apis.py` compara os dois todo dia (🟡 a partir de 80%).
 O Hourly grava `openweathermap`/`onecall_hourly`, `open_meteo`/`forecast_only_batch` e
-`weatherapi`/`forecast_only_reserva` e `windy`/`forecast_only_dias`; como o pipeline, no fim (`gravar_uso_api`) confere os limites e marca
+`weatherapi`/`forecast_only_reserva` e `met_norway`/`forecast_only_dias`; como o pipeline, no fim (`gravar_uso_api`) confere os limites e marca
 `api_limits.ultimo_alerta_em` quando algum estoura.
 
 ### `pipeline_runs`

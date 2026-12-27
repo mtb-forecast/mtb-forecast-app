@@ -348,12 +348,12 @@ class TestMain(unittest.TestCase):
             {"supabase_id": "t-c", "name": "C", "lat": -23.3, "lon": -46.3, "local_key": "LC"},
         ]
 
-    def _rodar(self, owm_permitido, fetch_owm, om_cache, status, windy=None):
+    def _rodar(self, owm_permitido, fetch_owm, om_cache, status, reserva=None):
         patches, inserts = [], []
         agora = datetime.now(BRT)
-        windy_mock = mock.Mock(return_value=windy or ({}, 0, 0))
+        metno_mock = mock.Mock(return_value=reserva or ({}, 0, 0))
         with mock.patch.object(fo.urllib.request, "urlopen", side_effect=_sem_rede), \
-             mock.patch.object(fo, "fetch_windy_dias", windy_mock), \
+             mock.patch.object(fo, "fetch_metno_dias", metno_mock), \
              mock.patch.object(fo, "load_trails", return_value=self._trilhas()), \
              mock.patch.object(fo, "load_status_atual", return_value=status), \
              mock.patch.object(fo, "fetch_om_forecast_batch", return_value=om_cache), \
@@ -366,7 +366,7 @@ class TestMain(unittest.TestCase):
              mock.patch("mtb_api_logger.gravar_uso_api"), \
              mock.patch("sys.stdout", new_callable=io.StringIO) as out:
             rc = fo.main()
-        self.windy_mock = windy_mock
+        self.metno_mock = metno_mock
         return rc, dict(patches), inserts, out.getvalue(), agora
 
     def test_owm_429_grava_om_e_termina_ok(self):
@@ -421,18 +421,18 @@ class TestMain(unittest.TestCase):
         self.assertIn("ERRO: 2 grupo(s) sem previsão horária", out)
 
 
-    def test_weatherapi_sem_d3_busca_no_windy(self):
+    def test_weatherapi_sem_d3_busca_no_met_norway(self):
         agora = datetime.now(BRT)
         om = {lk: om_fake(agora) for lk in ("LA", "LB", "LC")}
         om["LA"] = om_fake(agora, horas=72)                    # como a WeatherAPI: hoje, D+1, D+2
-        d3 = {"rain": 12.0, "wind": 5.0, "rajada": 36.0, "pop": 30, "temp_max": 27, "temp_min": 18}
+        d3 = {"rain": 12.0, "wind": 5.0, "rajada": None, "pop": 30, "temp_max": 27, "temp_min": 18}
         rc, patches, _, _, _ = self._rodar(False, lambda *a: self.fail("sem OWM"), om, {},
-                                           windy=({"LA": {"d3": d3}}, 1, 0))
+                                           reserva=({"LA": {"d3": d3}}, 1, 0))
         self.assertEqual(rc, 0)
-        self.assertEqual(self.windy_mock.call_args[0][1], ["LA"])   # só o grupo sem D+3
+        self.assertEqual(self.metno_mock.call_args[0][1], ["LA"])   # só o grupo sem D+3
         pa = patches["trilha_id=eq.t-a"]
         self.assertEqual(pa["fds_d3_rain"], 12.0)
-        self.assertEqual(pa["fds_d3_rajada"], 36.0)
+        self.assertIsNone(pa["fds_d3_rajada"])                # MET Norway sem rajada: nunca a de outro dia
         self.assertEqual(pa["fds_d3_temp"], 27)
         self.assertNotIn("fds_d3_veredicto", pa)               # a cor é do pipeline
         self.assertNotEqual(patches["trilha_id=eq.t-b"]["fds_d3_rain"], None)
@@ -441,7 +441,7 @@ class TestMain(unittest.TestCase):
         agora = datetime.now(BRT)
         om = {lk: om_fake(agora, horas=72) for lk in ("LA", "LB", "LC")}
         rc, patches, _, _, _ = self._rodar(False, lambda *a: self.fail("sem OWM"), om, {},
-                                           windy=({}, 1, 1))
+                                           reserva=({}, 1, 1))
         self.assertEqual(rc, 0)
         pa = patches["trilha_id=eq.t-a"]
         for col in ("rain", "wind", "rajada", "pop", "temp", "temp_min"):
@@ -450,69 +450,93 @@ class TestMain(unittest.TestCase):
         self.assertIsNotNone(pa["fds_d2_rain"])
 
 
-# ── Windy: reserva dos cards D+1..D+3 ────────────────────────────────────────
-def windy_fake(agora: datetime, dias: int = 10, precip=2.0, u=3.0, v=4.0, gust=10.0, kelvin=300.15) -> dict:
-    """Windy Point Forecast: passos de 3h desde hoje 00h BRT, ts em ms."""
-    inicio = agora.astimezone(BRT).replace(hour=0, minute=0, second=0, microsecond=0)
-    n = dias * 8 + 1
-    return {
-        "ts": [int((inicio + timedelta(hours=3 * i)).timestamp() * 1000) for i in range(n)],
-        "past3hprecip-surface": [precip] * n,
-        "wind_u-surface": [u] * n,
-        "wind_v-surface": [v] * n,
-        "windGust-surface": [gust] * n,
-        "temp-surface": [kelvin] * n,
-    }
+# ── MET Norway: reserva dos cards D+1..D+3 ───────────────────────────────────
+FIXTURE_METNO = RAIZ / "tests" / "fixtures" / "metno_compact_sjc_27dez2026.json"
 
 
-class TestWindyDias(unittest.TestCase):
+def metno_fake(agora: datetime, horas_1h: int = 60, dias: int = 9, chuva_1h=0.5, chuva_6h=3.0,
+               vento=4.0, temp=25.0) -> dict:
+    """compact do MET Norway: passos de 1h desde a hora atual (UTC), depois de 6h."""
+    t0 = agora.astimezone(fo.timezone.utc).replace(minute=0, second=0, microsecond=0)
+    ts, t = [], t0
+    fim = t0 + timedelta(days=dias)
+    while t < fim:
+        horario = t < t0 + timedelta(hours=horas_1h)
+        if not horario and t.hour % 6:
+            t += timedelta(hours=1)
+            continue
+        # coerente como a API real: no passo de 1h, o bloco de 6h é a soma das horas
+        dados = {"instant": {"details": {"air_temperature": temp, "wind_speed": vento}},
+                 "next_6_hours": {"details": {"precipitation_amount": chuva_1h * 6 if horario else chuva_6h}}}
+        if horario:
+            dados["next_1_hours"] = {"details": {"precipitation_amount": chuva_1h}}
+        ts.append({"time": t.strftime("%Y-%m-%dT%H:%M:%SZ"), "data": dados})
+        t += timedelta(hours=1 if horario else 6)
+    return {"properties": {"timeseries": ts}}
+
+
+class TestMetNorwayDias(unittest.TestCase):
     def setUp(self):
-        self.agora = datetime(2026, 12, 27, 2, 5, tzinfo=BRT)
+        self.agora = datetime(2026, 12, 27, 16, 5, tzinfo=BRT)
 
-    def test_conversao_do_dia(self):
-        d = fo.windy_para_dias(windy_fake(self.agora), self.agora)
+    def test_resposta_real(self):
+        data = json.loads(FIXTURE_METNO.read_text(encoding="utf-8"))
+        d = fo.metno_para_dias(data, self.agora)
         self.assertEqual(set(d), {"d1", "d2", "d3"})
-        d3 = d["d3"]
-        self.assertEqual(d3["rain"], 16.0)                     # 8 janelas de 3h × 2 mm
-        self.assertEqual(d3["wind"], 5.0)                      # (3, 4) m/s → 5 m/s
-        self.assertEqual(d3["rajada"], 36.0)                   # 10 m/s → km/h
-        self.assertEqual(d3["pop"], 30)                        # pico de 3h 2 mm × 15
-        self.assertEqual((d3["temp_max"], d3["temp_min"]), (27, 27))
+        # D+3 (30/12 BRT) = 03Z de 30/12 a 03Z de 31/12: horas de 03Z a 11Z no passo de 1h,
+        # blocos de 12Z e 18Z inteiros e metade do bloco das 00Z de 31/12 (00Z–06Z)
+        ts = {t["time"]: t["data"] for t in data["properties"]["timeseries"]}
+        n1 = sum(ts[f"2026-12-30T{h:02d}:00:00Z"]["next_1_hours"]["details"]["precipitation_amount"]
+                 for h in range(3, 12))
+        n6 = lambda k: ts[k]["next_6_hours"]["details"]["precipitation_amount"]
+        esperado = n1 + n6("2026-12-30T12:00:00Z") + n6("2026-12-30T18:00:00Z") + n6("2026-12-31T00:00:00Z") / 2
+        self.assertAlmostEqual(d["d3"]["rain"], round(esperado, 1), places=1)
+        self.assertIsNone(d["d3"]["rajada"])
+        self.assertGreater(d["d3"]["wind"], 0)
+        self.assertLess(d["d3"]["wind"], 30)                   # m/s, não km/h
+        self.assertGreaterEqual(d["d3"]["temp_max"], d["d3"]["temp_min"])
+
+    def test_bloco_de_6h_dividido_e_unidades(self):
+        d = fo.metno_para_dias(metno_fake(self.agora, horas_1h=0, chuva_6h=6.0), self.agora)
+        d3 = d["d3"]                                           # só blocos de 6h: 1 mm/h
+        self.assertAlmostEqual(d3["rain"], 24.0)
+        self.assertEqual(d3["pop"], 45)                        # pico de 3h = 3 mm × 15
+        self.assertEqual((d3["wind"], d3["temp_max"], d3["temp_min"]), (4.0, 25, 25))
+        self.assertIsNone(d3["rajada"])
 
     def test_dia_incompleto_fica_de_fora(self):
-        d = fo.windy_para_dias(windy_fake(self.agora, dias=3), self.agora)
-        self.assertIn("d2", d)
+        d = fo.metno_para_dias(metno_fake(self.agora, dias=3), self.agora)
+        self.assertIn("d1", d)
         self.assertNotIn("d3", d)
 
     def test_sem_chuva_pop_zero(self):
-        d = fo.windy_para_dias(windy_fake(self.agora, precip=0.0), self.agora)
+        d = fo.metno_para_dias(metno_fake(self.agora, chuva_1h=0.0, chuva_6h=0.0), self.agora)
         self.assertEqual((d["d3"]["rain"], d["d3"]["pop"]), (0.0, 0))
 
-    def test_primeiro_erro_desliga_o_windy(self):
+    def test_primeiro_erro_desliga(self):
         grupos = {"g0": {"lat": 1, "lon": 2}, "g1": {"lat": 3, "lon": 4}}
-        with mock.patch.object(fo, "WINDY_API_KEY", "k"), \
-             mock.patch.object(fo.urllib.request, "urlopen", side_effect=_http_error(429)) as u, \
+        with mock.patch.object(fo.urllib.request, "urlopen", side_effect=_http_error(429)) as u, \
              mock.patch("sys.stdout", new_callable=io.StringIO) as out:
-            res, chamadas, falhas = fo.fetch_windy_dias(grupos, ["g0", "g1"], self.agora)
+            res, chamadas, falhas = fo.fetch_metno_dias(grupos, ["g0", "g1"], self.agora)
         self.assertEqual((res, chamadas, falhas), ({}, 1, 1))
         self.assertEqual(u.call_count, 1)
-        self.assertIn("Windy desligado", out.getvalue())
+        self.assertIn("MET Norway desligado", out.getvalue())
 
-    def test_ok(self):
-        corpo = json.dumps(windy_fake(self.agora)).encode()
-        with mock.patch.object(fo, "WINDY_API_KEY", "k"), \
-             mock.patch.object(fo.urllib.request, "urlopen", return_value=_Resp(corpo)), \
+    def test_ok_user_agent_e_coordenada_com_4_casas(self):
+        corpo = json.dumps(metno_fake(self.agora)).encode()
+        with mock.patch.object(fo.urllib.request, "urlopen", return_value=_Resp(corpo)) as u, \
              mock.patch("sys.stdout", new_callable=io.StringIO):
-            res, chamadas, falhas = fo.fetch_windy_dias({"g0": {"lat": 1, "lon": 2}}, ["g0"], self.agora)
+            res, chamadas, falhas = fo.fetch_metno_dias(
+                {"g0": {"lat": -23.123456, "lon": -45.987654}}, ["g0"], self.agora)
         self.assertEqual((chamadas, falhas), (1, 0))
-        self.assertEqual(res["g0"]["d3"]["rain"], 16.0)
+        self.assertIn("d3", res["g0"])
+        req = u.call_args[0][0]
+        self.assertIn("lat=-23.1235&lon=-45.9877", req.full_url)
+        self.assertIn("mtbforecaster.com.br", req.get_header("User-agent"))
 
-    def test_sem_chave_nao_chama(self):
-        with mock.patch.object(fo, "WINDY_API_KEY", ""), \
-             mock.patch.object(fo.urllib.request, "urlopen") as u, \
-             mock.patch("sys.stdout", new_callable=io.StringIO):
-            self.assertEqual(fo.fetch_windy_dias({"g0": {"lat": 1, "lon": 2}}, ["g0"], self.agora),
-                             ({}, 0, 0))
+    def test_sem_grupos_nao_chama(self):
+        with mock.patch.object(fo.urllib.request, "urlopen") as u:
+            self.assertEqual(fo.fetch_metno_dias({}, [], self.agora), ({}, 0, 0))
         u.assert_not_called()
 
     def test_dias_faltando(self):
@@ -523,12 +547,13 @@ class TestWindyDias(unittest.TestCase):
         self.assertEqual(fo.dias_faltando([], om_fake(self.agora), "om", self.agora), [])
 
     def test_patch_fds(self):
-        p = fo.patch_fds({"d1": {"rain": 1.0, "wind": 2.0, "rajada": 3.0, "pop": 4,
-                                 "temp_max": None, "temp_min": 15}, "d2": None, "d3": None})
+        p = fo.patch_fds({"d1": {"rain": 1.0, "wind": 2.0, "rajada": None, "pop": 4,
+                                 "temp_max": 30, "temp_min": 15}, "d2": None, "d3": None})
         self.assertEqual(p["fds_d1_rain"], 1.0)
-        self.assertNotIn("fds_d1_temp", p)                     # campo nulo num dia com fonte: mantém
+        self.assertIsNone(p["fds_d1_rajada"])                  # campo que a fonte não tem: nulo
         self.assertIsNone(p["fds_d2_rain"])                    # dia sem fonte: nulo
         self.assertIsNone(p["fds_d3_temp_min"])
+        self.assertEqual(len(p), 18)                           # 6 colunas × 3 dias, sempre
         self.assertFalse(any(k.endswith("_veredicto") for k in p))
 
 

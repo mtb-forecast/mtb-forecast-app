@@ -270,7 +270,7 @@ cairia nos IPs da Vercel.
 | Dado | Cadeia | Onde |
 |---|---|---|
 | Previsão (pipeline) | OpenWeather → Open-Meteo → WeatherAPI → Windy | `mtb-forecast.py` |
-| Previsão (Hourly) | OpenWeather (grupos com favorita, horas de `OWM_HORAS_BRT`) → Open-Meteo batch → WeatherAPI; dias D+1..D+3 que faltarem → Windy | `mtb-forecast-only.py` |
+| Previsão (Hourly) | OpenWeather (grupos com favorita, horas de `OWM_HORAS_BRT`) → Open-Meteo batch → WeatherAPI; dias D+1..D+3 que faltarem → MET Norway | `mtb-forecast-only.py` |
 | Histórico de chuva, clima e vento | Open-Meteo batch → Open-Meteo individual → WeatherAPI hora a hora → última condição + secagem | `mtb-forecast.py` |
 | Chuva de hoje/ontem (lag) | OWM `day_summary` → WeatherAPI history; só entra no solo confirmada por METAR → histórico horário ≥ 0.2 mm | `mtb-forecast.py`, `mtb_chuva_metar.py` |
 | Clima das trilhas sem favorito | report da monitorada do mesmo grupo de clima · fora dele Open-Meteo → WeatherAPI | `clima_sem_favorito.py` |
@@ -425,7 +425,7 @@ solo (`aderencia_status`, `acumulo_ef`), histórico de chuva nem `texto_dinamico
 5. Por trilha, com a previsão do grupo dela: métricas de 12h, 4 blocos de 6h, D+1 a D+3 (OWM só em dia com 24h,
    senão Open-Meteo) e o `veredicto_12h` pela regra de `mtb_regras_previsao.py` (a mesma do pipeline). A cor de
    cada dia (`fds_d*_veredicto`) não é refeita, fica a da rodada completa. Dia que o OWM e o Open-Meteo/WeatherAPI
-   não cobrem (com a WeatherAPI, que traz 3 dias, falta o D+3) vem do Windy, 1 consulta por grupo; dia sem nenhuma
+   não cobrem (com a WeatherAPI, que traz 3 dias, falta o D+3) vem do MET Norway (grátis, sem chave), 1 consulta por grupo; dia sem nenhuma
    fonte tem os números gravados como nulos, nunca os de outro dia. Fórmulas em
    [docs/formulas-modelo.md](docs/formulas-modelo.md), seção 2.
 6. Grava em `condicoes` só as colunas de previsão (`rain_12h`, `wind_12h`, `rajada_12h`, `pop_12h`, `pico_3h`,
@@ -678,7 +678,8 @@ previsão · ≥ 40 km/h soma 2 e nunca sai DROP LIBERADO limpo · ≥ 50 km/h s
 | [OpenWeather One Call 3.0](https://openweathermap.org/api/one-call-3) | Previsão horária (agora → +47h) e `day_summary` hoje/ontem |
 | [Open-Meteo](https://open-meteo.com) | Previsão, histórico (`past_hours`) e nowcast ICON em batch multi-coordenada; tempo ao vivo no navegador |
 | [WeatherAPI](https://www.weatherapi.com) | Reserva de previsão, histórico, chuva diária, calor e do Open-Meteo do navegador |
-| [Windy](https://api.windy.com) | Última reserva da previsão |
+| [Windy](https://api.windy.com) | Última reserva da previsão (pipeline) |
+| [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation) | Reserva dos cards D+1 a D+3 no Hourly (grátis, sem chave) |
 | [NOAA CPC](https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt) | Índice ONI (ENSO) |
 | [INPE Queimadas](https://terrabrasilis.dpi.inpe.br/queimadas/) | Focos de fogo (CSV diário) |
 | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov) | Reserva dos focos de fogo (VIIRS) |
