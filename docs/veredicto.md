@@ -12,14 +12,15 @@ O veredicto junta duas coisas que vêm de lugares diferentes:
 
 | Entrada | Vem de | Fatores |
 |---|---|---|
-| Tempo (previsto e passado) | **ponto do grupo de clima** (`mtb_grupo_clima`: trilhas a até 2 km no mesmo grupo, ponto no centro; ver [fluxos.md, fluxo 2b](fluxos.md)) | chuva prevista, pico de 3h, próximas 3h, vento e rajada previstos, vento histórico, regra das 12h, vento dos próximos 3 dias |
+| Tempo (previsto e passado) | **ponto do grupo de clima** (`mtb_grupo_clima`: trilhas a até 2 km no mesmo grupo, ponto no centro; ver [fluxos.md, fluxo 2b](fluxos.md#2b-grupo-de-clima-por-distância-mtb_grupo_clima)) | chuva prevista, pico de 3h, próximas 3h, vento e rajada previstos, vento histórico, regra das 12h, vento dos próximos 3 dias |
 | Solo e trilha | **cada trilha** | aderência (pela mata e pelo solo da trilha, `chuva_penetracao`), inclinação, `trail_type`, exposição (limiar da rajada), confirmação do lag pelo METAR mais próximo da trilha, relatos |
 
 Por isso duas trilhas do mesmo grupo recebem a mesma previsão, mas podem ter veredictos diferentes: a mata
 fechada segura mais chuva, o solo seca em ritmos diferentes, e a inclinação e o tipo de trilha mudam o risco.
 O Hourly busca a previsão uma vez por grupo e calcula o `veredicto_12h` de cada trilha com favorito a partir
 dela. Como a regra das 12h só olha o tempo, trilhas do mesmo grupo recebem o mesmo nível do Hourly, e cada uma
-só grava se ele for mais grave que o 12h dela.
+só grava se ele for mais grave que o 12h dela. Fluxo do Hourly em
+[fluxos.md, fluxo 2c](fluxos.md#2c-hourly-mtb-forecast-onlypy--previsão-por-grupo-de-clima).
 
 ## Escala de risco
 
