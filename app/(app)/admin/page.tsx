@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { IconToggleRight, IconRoute, IconBuildingCommunity, IconBrandStrava } from '@tabler/icons-react'
+import { IconToggleRight, IconRoute, IconBuildingCommunity, IconBrandStrava, IconTrophy } from '@tabler/icons-react'
 import { supabase } from '@/lib/supabase'
 import {
   useAdmin, Carregando, AdminHero, Secao, GRADE, BotaoAdmin, EstilosAdmin, FUNDO, type Tile,
@@ -55,6 +55,13 @@ export default function AdminPage() {
               descricao="Parques e clubes que cuidam das trilhas" href="/admin/mantenedores" />
             <BotaoAdmin Icone={IconBrandStrava} rotulo="Importar Strava" titulo="Importar segmentos"
               descricao="Segmentos favoritos viram trilhas" href="/admin/importar-strava" cor="#FC4C02" />
+          </div>
+        </Secao>
+
+        <Secao titulo="Instagram">
+          <div style={GRADE}>
+            <BotaoAdmin Icone={IconTrophy} rotulo="Provas" titulo="Provas Enduro e DH"
+              descricao="Calendário e Stories das provas" href="/admin/provas" cor="#c2410c" />
           </div>
         </Secao>
 

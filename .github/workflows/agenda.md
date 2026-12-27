@@ -26,6 +26,7 @@ O e-mail (`mtb-email.yml`) é disparado pelo próprio pipeline.
 | `noticia-externa.yml` | 07h BRT | schedule nativo (`0 10 * * *` UTC) |
 | `reels-clima-extremo.yml` | 07h20 BRT | schedule nativo (`20 10 * * *` UTC) |
 | `refresh-instagram-token.yml` | segunda, 07h BRT | schedule nativo (`0 10 * * 1` UTC) |
+| `provas-instagram.yml` | 08h BRT (contagem às segundas) | cron-job.org; schedule nativo 08h10 (`10 11 * * *` UTC) como reserva |
 | `instagram-post.yml` | depois do pipeline completo | `workflow_run` (ou manual, com `so_mapa`/região) |
 | `noticia-clima.yml` | depois do pipeline completo, se verde | `workflow_run` |
 | `mtb-email.yml` | depois do pipeline completo | `workflow_dispatch` |

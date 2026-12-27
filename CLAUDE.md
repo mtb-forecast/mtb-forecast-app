@@ -544,6 +544,7 @@ Groq (`_GROQ_MODEL = "openai/gpt-oss-120b"`) → texto local.
 | Notícia climática (interna) | `scripts/post_noticia_clima.py` | Stories (sem caption) | após cada rodada do pipeline |
 | Notícia externa (busca web) | `scripts/post_noticia_externa.py` | Stories (sem caption) | diário, 07h BRT |
 | Alerta de calor e fogo | `scripts/post_instagram_alertas.py` | Stories (sem caption) | no Hourly (a cada 4h), só com alerta novo |
+| Provas de Enduro e DH | `scripts/post_instagram_provas.py` | Stories (sem caption), marca os organizadores | diário 08h BRT: contagem às segundas, tempo de 3 dias antes até o fim da prova |
 
 Stories não aceita `caption` na Graph API — todo texto vai renderizado dentro da imagem
 OG 1080x1920 (`/api/og/instagram/...`). Só a Dica do Dia é post de Feed de verdade.
@@ -787,6 +788,39 @@ o chip de chuva desde o report: não muda status, cor, ordem nem o modelo.
   a notícia climática só roda com o pipeline verde e caiu por causa dele em 26/12/2026. No Hourly
   a falha continua deixando o job vermelho. O check diário de APIs tem a linha "INPE Queimadas (alertas de fogo)".
 - Testes: `tests/test_alertas_risco.py`.
+
+## Provas de Enduro e Downhill no Instagram (27/12/2026)
+
+Stories com o calendário de provas que o usuário monta (CSV do painel dele). **Só Stories**, isolado do
+pipeline (não lê nem grava `condicoes`, não gasta OWM). Decisões do usuário:
+- **Contagem regressiva** toda **segunda**, de **6 semanas antes** até a semana da prova (faltam 4 a 42 dias).
+- **Tempo no local**: **um Story por dia**, de 3 dias antes até o último dia da prova. Prova de 2 dias = 5 Stories.
+- Prova "Em confirmação" entra com aviso amarelo; festival sem cronômetro (Flowripa) entra.
+- Cada Story **marca o Instagram dos organizadores** (`user_tags`, aceito em Stories pela Graph API desde
+  07/2025). Se o Instagram recusar o container com a marcação, publica sem ela e avisa no log.
+
+Peças:
+- **Tabela `provas`** (migration `20261227120000_provas.sql`): chave = nome normalizado; `instagram` = usernames
+  sem @; `lat/lon` da cidade; `ativo` (liga/desliga a prova em `/admin/provas`). Leitura pública.
+  **`provas_instagram`**: (prova, tipo, dia de referência) já postado; post que falha não é gravado e volta
+  na execução seguinte.
+- **Carga**: `python scripts/importar_provas.py <csv> [--dry-run]`. Reimportar atualiza pela chave e preserva
+  `ativo`; prova fora do CSV não é apagada (só listada). Coordenadas pelo geocoding do Open-Meteo e, no
+  primeiro erro, WeatherAPI. Cidade que não é única ("A definir", "SP · MG · RJ") fica sem coordenada:
+  sai a contagem, não o Story de clima. Linha sem data não posta.
+- **Imagem**: `/api/og/instagram/prova?id=&tipo=semana|clima&hoje=` (padrão `_comum/og.tsx`, cor por
+  modalidade: DH laranja, Enduro azul, DH + Enduro lilás). O tempo é buscado pela rota: Open-Meteo hora a
+  hora (`precipitation`, 3 dias atrás a 16 à frente, somado por dia BRT) e, no primeiro erro, WeatherAPI
+  (`weatherapiComoOM`; só 3 dias, o dia fora do alcance sai como "Previsão ainda não disponível"). Status
+  do dia com os limiares do pipeline: chuva ≥ 10 mm ou rajada ≥ 50 km/h vermelho; ≥ 1 mm, chance ≥ 50% ou
+  rajada ≥ 40 amarelo. "Nos 3 dias antes" = chuva de D-3 a D-1 (caída + prevista). Sem fonte: 503 e o
+  script não posta. Fora de produção, `?exemplo=mendanha|dinossauros|flowripa|aovivo` (prévia).
+- **Script** `scripts/post_instagram_provas.py` (`planejar` é puro e testado), workflow
+  `provas-instagram.yml` (cron-job.org 08h BRT; schedule nativo 08h10 como reserva). `--dry-run`,
+  `HOJE=AAAA-MM-DD` simula a data. Teto de 12 Stories por execução. No calendário 2027: no máximo 6
+  contagens numa segunda e ~270 Stories no ano.
+- Desligar: interruptor `instagram_provas`; prova a prova em `/admin/provas` (com link para ver cada Story).
+- Testes: `tests/test_provas.py` (CSV real em `tests/fixtures/provas_2027.csv`).
 
 ## Clima das trilhas sem favorito (`scripts/clima_sem_favorito.py`, 26/12/2026)
 

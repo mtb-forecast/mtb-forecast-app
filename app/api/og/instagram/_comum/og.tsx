@@ -111,7 +111,7 @@ export const TEMAS: Record<NomeTema, Tema> = {
 const ORDEM_TEMAS: NomeTema[] = ['floresta', 'bege', 'nevoa', 'argila', 'noite', 'offwhite', 'salvia', 'lilas']
 
 // Posição de cada tipo de post na rodada: posts do mesmo dia caem em fundos diferentes.
-export const TIPO_POST = { dica: 0, noticiaExterna: 1, trilha: 2, panorama: 3, fogo: 1, calor: 2, mapa: 5 } as const
+export const TIPO_POST = { dica: 0, noticiaExterna: 1, trilha: 2, panorama: 3, fogo: 1, calor: 2, prova: 4, mapa: 5 } as const
 
 function hashTexto(s: string): number {
   let h = 0

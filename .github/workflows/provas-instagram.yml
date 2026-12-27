@@ -1,0 +1,59 @@
+name: Instagram Provas Enduro e DH
+
+# Stories das provas de Enduro e Downhill (scripts/post_instagram_provas.py, 27/12/2026).
+# Disparo: cron-job.org, todo dia às 08h BRT (workflow_dispatch). O schedule nativo fica como
+# reserva até o cron-job.org estar configurado (ele descarta ticks, ver agenda.md).
+# - segunda: contagem regressiva das provas a 6 semanas ou menos;
+# - todo dia: tempo no local, de 3 dias antes até o último dia de cada prova.
+# Rodar de novo no mesmo dia só publica o que faltou (tabela provas_instagram).
+
+on:
+  schedule:
+    - cron: "10 11 * * *"  # 08h10 BRT, reserva do cron-job.org (08h)
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "DRY RUN (não posta de verdade)"
+        required: false
+        default: false
+        type: boolean
+      hoje:
+        description: "Simular a data (YYYY-MM-DD), só com DRY RUN"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: provas-instagram
+  cancel-in-progress: false
+
+jobs:
+  provas:
+    runs-on: ubuntu-latest
+
+    env:
+      OG_API_BASE:                   https://mtbforecaster.com.br
+      NEXT_PUBLIC_SUPABASE_URL:      https://eydlkvrjopffyqpdstzh.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY:     ${{ secrets.SUPABASE_SERVICE_KEY }}
+      INSTAGRAM_ACCESS_TOKEN:        ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+      INSTAGRAM_BUSINESS_ACCOUNT_ID: ${{ secrets.INSTAGRAM_BUSINESS_ACCOUNT_ID }}
+      DRY_RUN:                       ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true && '1' || '0' }}
+      HOJE:                          ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run == true && inputs.hoje || '' }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Instalar dependências
+        run: pip install requests
+
+      - name: Postar Stories das provas
+        run: python scripts/post_instagram_provas.py
