@@ -4274,6 +4274,21 @@ def _gerar_narrativa_claude(r: dict) -> tuple:
     return texto, cor, bg
 
 
+def _com_sufixo_pedalar(narrativa: str, sev: int) -> str:
+    """Fecha com "Avalie as condições antes de pedalar." quando o texto não fala em pedalar.
+    Checagem por palavra-chave, não por frase exata: a LLM parafraseia a recomendação
+    ("avalie as condições no local antes de pedalar") e o match exato duplicava o sufixo.
+    Com veredicto de esperar (sev >= 2) não entra (27/12/2026): o texto já manda esperar, e
+    saía "chuva chegando! — avalie as condições antes de pedalar" (Mobai). Vira frase própria,
+    em vez de ser colado com travessão depois de "!" ou "?"."""
+    if not narrativa or sev >= 2 or "pedalar" in narrativa.lower():
+        return narrativa
+    texto = narrativa.rstrip()
+    if texto[-1:] not in ".!?":
+        texto += "."
+    return texto + " Avalie as condições antes de pedalar."
+
+
 def finalizar_narrativa(dados: dict) -> dict:
     """Gera o texto_dinamico com o veredicto e a aderência FINAIS (depois dos overrides
     de chuva futura, vento futuro e relato de rider). Chamar logo antes de gravar."""
@@ -4287,12 +4302,7 @@ def finalizar_narrativa(dados: dict) -> dict:
     })
     ctx.setdefault("trail_name", dados.get("name", "trilha"))
     narrativa, cor_n, bg_n = _gerar_narrativa_claude(ctx)
-    # Checagem por palavra-chave, não por frase exata: a LLM parafraseia a recomendação
-    # (ex: "avalie as condições no local antes de pedalar") e um match de substring
-    # exata deixava passar variações, duplicando o sufixo no final do texto.
-    _SUFIXO = " — avalie as condições antes de pedalar"
-    if narrativa and "pedalar" not in narrativa.lower():
-        narrativa = narrativa.rstrip().rstrip(".") + _SUFIXO
+    narrativa = _com_sufixo_pedalar(narrativa, _sev_veredicto(_veredicto_exibido(ctx)))
     dados.setdefault("veredicto", {})["texto_dinamico"] = narrativa
     dados["resumo_secagem_frase"] = narrativa
     dados["resumo_secagem_cor"]   = cor_n
