@@ -681,6 +681,15 @@ Preenchida no cadastro da trilha (`getOrCreateLocalidade` em `/trilhas/cadastrar
 
 Resultado do processamento do agente Python por trilha. Uma linha por trilha (DELETE + INSERT a cada rodada completa; o Hourly atualiza só as colunas de previsão e piora o `veredicto_12h`). Colunas conferidas no banco em 27/12/2026.
 
+**O que o Hourly grava aqui** (`mtb-forecast-only.py`, a cada 4h; fluxo 2c de `docs/fluxos.md`): um PATCH por
+trilha aprovada, monitorada ou não, só com `rain_12h`, `wind_12h`, `rajada_12h`, `pop_12h`, `pico_3h` e
+`fds_d1..d3_*` (`rain`, `wind` em m/s, `rajada` em km/h, `pop`, `temp`, `temp_min`). Campo sem valor fica fora do
+PATCH e mantém o que já estava. O `veredicto_12h` só é gravado quando `deve_gravar_veredicto_12h` permite: o novo
+é mais grave que o atual e a trilha tem linha com modelo de solo (nunca `SEM FAVORITO`). Antes de calcular, ele lê
+`trilha_id, aderencia_status, veredicto_12h` de todas as linhas para essa regra. Nunca toca em `aderencia_status`,
+`acumulo_ef`, histórico de chuva, `texto_dinamico`, `veredicto`, `fds_d*_veredicto` nem `gerado_em`. Trilha sem
+linha em `condicoes` não ganha uma: o PATCH não cria linhas.
+
 | Coluna | Tipo | Descrição |
 |---|---|---|
 | `id` | uuid PK | Gerado pelo banco |
@@ -743,6 +752,7 @@ Resultado do processamento do agente Python por trilha. Uma linha por trilha (DE
 
 **Usado em:**
 - `mtb-forecast.py` → `gravar_supabase()` — DELETE + INSERT a cada execução
+- `mtb-forecast-only.py` (Hourly) → `load_status_atual()` (leitura) e PATCH das colunas de previsão (acima)
 - `app/(app)/trilhas/[id]/page.tsx` → via join: `trilhas.select("*, condicoes(*)")`
 - `components/CardTrilhaAgora.tsx` (`resumirTrilha`) → cards do Feed, `/favoritas`, `/trilhas`, mantenedor, popup do mapa
 
@@ -764,6 +774,11 @@ Hourly. Não é coluna de `condicoes`: o app monta `previsao_24h` em runtime jun
 | `pop_max` | integer | Probabilidade máxima de chuva (%) |
 | `temp_med` | integer | Temperatura média (°C) |
 | `gerado_em` | timestamptz | Quando foi calculado |
+
+O Hourly troca as 4 linhas de cada trilha aprovada (DELETE por `trilha_id` + INSERT) a cada 4h, inclusive
+nas trilhas sem favorito, que mostram a previsão climática. Os blocos saem da fonte do grupo de clima da trilha
+(OWM só em grupo com favorita e nas horas de `OWM_HORAS_BRT`; senão Open-Meteo ou WeatherAPI). Sem blocos
+calculados (grupo sem nenhuma fonte), as linhas antigas ficam.
 
 **Usado em:** cards (chip "chuva em 24h"), `Previsao24h.tsx`, mapa, e-mail, Story de condição.
 
@@ -804,7 +819,8 @@ existem no banco, mas não são mais usados (o Telegram saiu).
 
 Trilhas monitoradas (`user_id`, `trilha_id`). **Limite de 10 por usuário** (`LIMITE_FAVORITAS` em
 `lib/limites.ts` + trigger `favoritos_limite`). Só trilhas com favorito recebem o modelo de solo completo,
-os alertas de risco e o `texto_dinamico`.
+os alertas de risco e o `texto_dinamico`. O Hourly lê `select=trilha_id` para saber quais grupos de clima
+têm favorita (`grupos_com_favorito`): só esses consultam o OWM. Se a leitura falhar, todos os grupos consultam.
 
 ### `seguidores`
 
@@ -917,6 +933,9 @@ Interruptores de `/admin/funcionalidades` (`chave`, `nome`, `descricao`, `grupo`
 `api_usage_log`: uma linha por API/endpoint por execução (`execucao_id`, `api_name`, `endpoint`, `chamadas`,
 `tokens_*`, `custo_usd`, `sucesso`, `falhas`), gravada por `mtb_api_logger.py`. `api_limits`: limites por API
 (ex: One Call 3.0 = 1.000/dia UTC). O `check_apis.py` compara os dois todo dia (🟡 a partir de 80%).
+O Hourly grava `openweathermap`/`onecall_hourly`, `open_meteo`/`forecast_only_batch` e
+`weatherapi`/`forecast_only_reserva`; como o pipeline, no fim (`gravar_uso_api`) confere os limites e marca
+`api_limits.ultimo_alerta_em` quando algum estoura.
 
 ### `pipeline_runs`
 
@@ -990,7 +1009,7 @@ não é gravado e volta na execução seguinte. RLS sem política: só a chave d
 | Arquivo | Tabelas acessadas |
 |---|---|
 | `mtb-forecast.py` | todas do Grupo 1, `trilhas`, `localidades`, `favoritos`, `condicoes`, `condicoes_log`, `previsao_blocos`, `observacoes_trilha`, `trilhas_pumptrack`, `condicoes_pumptrack`, `feed_eventos`, `pipeline_runs`, `api_usage_log` |
-| `mtb-forecast-only.py` (Hourly) | `trilhas`, `favoritos`, `condicoes`, `previsao_blocos`, `trilhas_pumptrack`, `condicoes_pumptrack`, `api_usage_log` |
+| `mtb-forecast-only.py` (Hourly) | `trilhas` + `localidades` (join), `favoritos`, `condicoes` (só colunas de previsão), `previsao_blocos`, `api_usage_log`, `api_limits`. Não toca em pump track. Os passos seguintes do job (`clima_sem_favorito.py`, `alertas_risco.py`, `post_instagram_alertas.py`) estão nas linhas próprias |
 | `mtb_email_html.py` | `profiles`, `favoritos`, `trilhas`, `condicoes`, `previsao_blocos`, `observacoes_trilha`, `alertas_trilha` |
 | `scripts/alertas_risco.py` | `trilhas`, `favoritos`, `alertas_trilha`, `feed_eventos`, `funcionalidades` |
 | `scripts/post_instagram*.py`, `post_noticia_*.py` | `condicoes`, `previsao_blocos`, `instagram_dicas`, `noticias_*`, `alertas_instagram`, `feed_eventos`, `funcionalidades` |
