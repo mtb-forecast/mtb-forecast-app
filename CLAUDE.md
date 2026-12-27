@@ -506,6 +506,13 @@ LIBERADO"; mesmos limiares do `veredicto_12h_simples` do Hourly):
   - `tests/test_regras_previsao.py` roda os dois scripts com os mesmos números e falha se divergirem.
     Mudou limiar: mudar só no módulo.
 
+**Rajada e relato com a mesma régua (27/12/2026).** Rajada prevista de 40–50 km/h soma 2 pontos
+(`rajada_tempestade` em `veredicto_pesos`, era 3; migration `20261227150000`), e o `veredicto()` tem
+pisos: ≥ 40 km/h nunca sai DROP LIBERADO limpo, ≥ 50 km/h sempre MELHOR ESPERAR (constantes de
+`mtb_regras_previsao`). Com peso 3, grip perfeito + 40 km/h em trilha natural dava MELHOR ESPERAR.
+O ajuste por relato (`ajustar_por_observacoes`) usa o limiar do modelo (ESPERAR acima de
+`veredicto_limiares[1]`, hoje 3); antes era ≥ 3. "Lama" continua forçando ESPERAR.
+
 **Previsão não mexe no solo de agora (27/12/2026).** `aderencia_status` (o chip "Solo seco/úmido"
 do card, o bloco "Solo" do topo da página, o solo descrito no texto) vem só da chuva que caiu
 (`acumulo_ef`) e de sinais observados (garoa, umidade e nuvens). Antes, o override trocava SECO ou

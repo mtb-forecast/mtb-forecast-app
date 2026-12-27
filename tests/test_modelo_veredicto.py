@@ -128,6 +128,17 @@ class TestVeredicto(_Base):
                 v = self.vered(status, trail, ef=0.0 if status == "SECO" else 1.0)
                 self.assertEqual(v["texto"], "DROP LIBERADO", (trail["name"], status, v["motivo"]))
 
+    def test_rajada_de_40_a_50_e_alerta_e_de_50_e_esperar(self):
+        """27/12/2026: mesma régua da regra das 12h e dos 3 dias. Antes, grip perfeito em trilha
+        natural + 40 km/h dava 4 pontos = MELHOR ESPERAR."""
+        for trail in TRILHAS[::5]:
+            for status in ("SECO", "GRIP PERFEITO"):
+                ef = 0.0 if status == "SECO" else 1.0
+                v42 = self.vered(status, trail, rajada=42.0, ef=ef)
+                self.assertEqual(v42["texto"], "DROP LIBERADO - Veja os alertas", (trail["name"], status))
+                v50 = self.vered(status, trail, rajada=50.0, ef=ef)
+                self.assertEqual(v50["texto"], "MELHOR ESPERAR", (trail["name"], status))
+
     def test_rajada_de_tempestade_prevista_nunca_libera_limpo(self):
         for trail in TRILHAS[::5]:
             v = self.vered("SECO", trail, rajada=45.0, ef=0.0)
@@ -188,3 +199,29 @@ class TestOverrides(_Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRelatoMesmaRegua(_Base):
+    """27/12/2026: o ajuste por relato usa o limiar do modelo (ESPERAR acima de 3)."""
+
+    def _ajustar(self, risco, *conds):
+        resp = mock.MagicMock()
+        resp.read.return_value = json.dumps([{"condicao_encontrada": c} for c in conds]).encode()
+        resp.__enter__.return_value = resp
+        r = {"veredicto": {"texto": "DROP LIBERADO - Veja os alertas", "risco": risco, "motivo": ""},
+             "aderencia": {"status": "GRIP PERFEITO"}}
+        with mock.patch.object(mf.urllib.request, "urlopen", return_value=resp), \
+                mock.patch.object(mf, "SUPABASE_KEY", "x"), mock.patch.object(mf, "SUPABASE_URL", "https://x.supabase.co"), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            texto = mf.ajustar_por_observacoes(r, {"supabase_id": "t1", "name": "T"})["veredicto"]["texto"]
+        self.assertNotIn("erro ignorado", out.getvalue())
+        return texto
+
+    def test_escorregadio_com_risco_2_fica_em_alerta(self):
+        self.assertEqual(self._ajustar(2, "baixa"), "DROP LIBERADO - Veja os alertas")
+
+    def test_escorregadio_com_risco_3_vira_esperar(self):
+        self.assertEqual(self._ajustar(3, "baixa"), "MELHOR ESPERAR")
+
+    def test_lama_sempre_esperar(self):
+        self.assertEqual(self._ajustar(0, "lama"), "MELHOR ESPERAR")

@@ -2518,12 +2518,12 @@ def veredicto(aderencia: dict, rain_mm: float, wind_ms: float, pico_3h: float = 
     rajada_kmh = trail.get("rajada_max_kmh", 0.0) if trail else 0.0
     exposicao = (trail or {}).get("exposicao", "aberta")
     thresh_rajada = 25.0 if exposicao == "aberta" else 30.0
-    if rajada_kmh >= 40.0:
-        # Rajada de tempestade: aplicado à rajada PREVISTA (não histórica) --
-        # cobre o caso de tempestade ainda não observada nas últimas 48h mas
-        # já presente no forecast. Limiar recalibrado (era 90, mesmo do
-        # nivel_vento==3 historico) para sinalizar mais cedo.
-        risco += peso_por_fator.get("rajada_tempestade", 3)
+    if rajada_kmh >= _regras.RAJADA_ALERTA_KMH:
+        # Rajada de tempestade PREVISTA (não histórica). Peso 2 desde 27/12/2026 (era 3): com 3,
+        # 40 km/h levava grip perfeito em trilha natural a MELHOR ESPERAR, enquanto a regra das
+        # 12h e a dos 3 dias dizem que 40–50 km/h é alerta. Os pisos abaixo garantem a mesma
+        # régua: >= 40 nunca DROP LIBERADO limpo, >= 50 sempre MELHOR ESPERAR.
+        risco += peso_por_fator.get("rajada_tempestade", 2)
         motivos.append(f"rajada de tempestade prevista {rajada_kmh} km/h — risco severo de queda de árvores")
     elif rajada_kmh >= thresh_rajada:
         risco += peso_por_fator.get("rajada_prevista", 1)
@@ -2545,6 +2545,10 @@ def veredicto(aderencia: dict, rain_mm: float, wind_ms: float, pico_3h: float = 
             motivos.append("melhora prevista")
 
     risco = max(0, risco)
+    if rajada_kmh >= _regras.RAJADA_ESPERAR_KMH:
+        risco = max(risco, lim_alertas + 1)
+    elif rajada_kmh >= _regras.RAJADA_ALERTA_KMH:
+        risco = max(risco, lim_liberado + 1)
 
     if risco <= lim_liberado:
         return {
@@ -3704,13 +3708,17 @@ def ajustar_por_observacoes(resultado: dict, trail: dict) -> dict:
         vered = resultado.get("veredicto", {})
         risco_atual = vered.get("risco", 0)
         novo_risco  = risco_atual + delta
+        # Mesma régua do veredicto() (27/12/2026): MELHOR ESPERAR acima do limiar de alertas
+        # (hoje 3, ou seja, a partir de 4). Antes era ">= 3": um "escorregadio" levava uma
+        # trilha com risco 2 direto a ESPERAR, onde o modelo daria só alerta.
+        limiares    = _carregar_veredicto_limiares()
+        lim_alertas = limiares[1]["limiar_max"] if len(limiares) > 1 else 3
         if "lama" in condicoes_negativas:
             # Lama relatada põe a aderência em BAIXA, e no modelo BAIXA sozinha já dá
-            # MELHOR ESPERAR (peso aderencia_baixa >= limiar). Com o teto de +2, um
-            # dia seco ficava em "Veja os alertas" com a trilha relatada como lama.
-            novo_risco = max(novo_risco, 3)
+            # MELHOR ESPERAR. Com o teto de +2, um dia seco ficava em "Veja os alertas".
+            novo_risco = max(novo_risco, lim_alertas + 1)
 
-        if novo_risco >= 3 and vered.get("texto") != "MELHOR ESPERAR":
+        if novo_risco > lim_alertas and vered.get("texto") != "MELHOR ESPERAR":
             vered["texto"]  = "MELHOR ESPERAR"
             vered["emoji"]  = "🛑"
             vered["cor"]    = "#dc2626"
