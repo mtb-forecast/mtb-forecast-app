@@ -18,6 +18,31 @@ As rodadas de 16h e 20h foram desligadas em dez/2026. Ao terminar, o pipeline di
 externa conferem se já postaram hoje (00h BRT) e só a primeira execução automática do dia posta.
 O e-mail (`mtb-email.yml`) é disparado pelo próprio pipeline.
 
+## Hourly (`mtb-forecast-hourly.yml`), via cron-job.org
+
+| Horário BRT | 02h | 06h | 10h | 14h | 18h | 22h |
+|---|---|---|---|---|---|---|
+| Todo dia | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| OWM (`OWM_HORAS_BRT`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ (01h UTC, conta no dia UTC seguinte) |
+
+cron-job.org `0 2,6,10,14,18,22 * * *` desde 27/12/2026 (de 24 a 27/12 era a cada 4h a partir de 00h; antes, de
+hora em hora). `OWM_HORAS_BRT` (padrão `2,6,10,14,18,22` no `mtb-forecast-only.py`) tem que ter as mesmas horas
+do cron: rodada fora dessas horas usa só o Open-Meteo, e se nenhuma coincidir o OWM nunca é usado. Job de 10 min,
+sem `concurrency` e sem schedule nativo de reserva.
+
+Passos do job, cada um com `if: !cancelled()` (um passo que falha não impede os seguintes, mas deixa o job vermelho):
+
+1. `mtb-forecast-only.py`: grupos de clima por distância com todas as trilhas aprovadas; Open-Meteo em lote no
+   ponto de cada grupo (WeatherAPI nos grupos sem resposta); OWM só nos grupos com favorita e só nas horas de
+   `OWM_HORAS_BRT`. Grava as colunas de previsão de todas as trilhas e só piora o `veredicto_12h`. Grupo sem
+   nenhuma fonte = exit 1. Fluxo completo no 2c de `docs/fluxos.md`.
+2. `scripts/clima_sem_favorito.py`: última chuva, chuva de ontem e hoje e previsão de 24h das trilhas sem favorito.
+3. `scripts/alertas_risco.py`: fogo (INPE → NASA FIRMS) e calor (um ponto por grupo de clima).
+4. `scripts/post_instagram_alertas.py`: Stories de alerta novo ou que piorou.
+
+Nenhum passo do Hourly gasta OWM além do 1º: são 33 grupos com favorita × 6 rodadas = 198 consultas por dia
+(conta abaixo).
+
 ## Demais workflows
 
 | Workflow | Quando | Disparo |
