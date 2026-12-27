@@ -1,3 +1,20 @@
+## Documentação — onde fica cada coisa (27/12/2026)
+
+| Arquivo | Conteúdo | Atualizar quando |
+|---|---|---|
+| `README.md`, seção "Visão geral da arquitetura" | Mapa geral em 5 camadas, agenda do cron-job.org, cadeia de `workflow_run`, fontes com cada reserva, Hourly, scripts isolados, app no navegador | API, reserva, workflow, horário ou script novo/alterado |
+| `.github/workflows/agenda.md` | Horários de cada workflow e conta da cota do OWM | Mudou o cron-job.org (e `lib/schedule.ts` junto) |
+| `docs/fluxos.md` | Fluxos internos (pipeline por trilha, meia-vida, `acumulo_ef`, ENSO, e-mail, alertas) | Mudou a ordem ou a regra de um fluxo |
+| `docs/formulas-modelo.md` | Fórmulas do modelo de solo, detector de lag, aderência | Mudou cálculo, limiar ou fonte do modelo |
+| `docs/veredicto.md` | Pesos, limiares, overrides e veredicto exibido | Mudou `veredicto_pesos`, override ou `mtb_regras_previsao.py` |
+| `docs/supabase-tabelas.md` | Inventário das tabelas (58 em 27/12/2026), colunas, RLS e matriz de uso | Migration nova (conferir no banco, não só no código) |
+| `CLAUDE.md` | Regras, lições e invariantes | Toda decisão ou incidente que não pode voltar |
+
+Mudança que altera o comportamento atualiza o doc correspondente no mesmo PR. Os docs citam nomes de
+função e constante: conferir no código antes de escrever.
+
+---
+
 ## Histórico de chuva — arquitetura e lições (jun/2026)
 
 ### Bug original (resolvido)
@@ -616,7 +633,7 @@ Groq (`_GROQ_MODEL = "openai/gpt-oss-120b"`) → texto local.
 | Notícia climática (interna) | `scripts/post_noticia_clima.py` | Stories (sem caption) | após cada rodada do pipeline |
 | Notícia externa (busca web) | `scripts/post_noticia_externa.py` | Stories (sem caption) | 1 por dia, no fim do pipeline (06h BRT) |
 | Alerta de calor e fogo | `scripts/post_instagram_alertas.py` | Stories (sem caption) | no Hourly (a cada 4h), só com alerta novo |
-| Provas de Enduro e DH | `scripts/post_instagram_provas.py` | Stories (sem caption), marca os organizadores | diário 08h BRT: contagem às segundas, tempo de 3 dias antes até o fim da prova |
+| Provas de Enduro, DH e Mountain Bike | `scripts/post_instagram_provas.py` | Stories (sem caption), marca os organizadores | diário 08h BRT: contagem às segundas, tempo de 3 dias antes até o fim da prova |
 
 Stories não aceita `caption` na Graph API — todo texto vai renderizado dentro da imagem
 OG 1080x1920 (`/api/og/instagram/...`). Só a Dica do Dia é post de Feed de verdade.
@@ -1000,6 +1017,8 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 | Tempo no navegador (chuva desde o report, clima ao vivo, modal hora a hora) | Open-Meteo direto do navegador → `/api/clima` (WeatherAPI no formato do OM) |
 | Previsão estendida das seleções (servidor) | Open-Meteo → WeatherAPI no formato do OM (só 3 dias) |
 | Busca da notícia externa | Tavily → tool `web_search` do Claude (fontes só dos `web_search_tool_result`) |
+| Imagens do Reels | Pollinations pago (`POLLINATIONS_API_KEY`) → gratuito |
+| Tempo das provas e geocoding das cidades | Open-Meteo → WeatherAPI (rota `prova`, `importar_provas.py`) |
 | E-mail | Resend → Brevo (`lib/email.ts`, usado por `/api/send-email` e pelas notificações de seleção e de trilha aprovada; só 400/422 não vão para o Brevo) |
 
 - **Disjuntores** (o primeiro sinal de "fora" desliga a fonte no resto da execução): OWM no 429
