@@ -759,7 +759,11 @@ Hourly. Não é coluna de `condicoes`: o app monta `previsao_24h` em runtime jun
 
 Histórico de cada rodada por trilha (a `condicoes` guarda só a última). Colunas: `trilha_id`, `gerado_em`,
 `veredicto`, `pop_12h`, `pop_24h`, `pico_3h`, `rain_12h`, `chuva_solo_48h`, `acumulo_ef`, `ultima_chuva_h`,
-`created_at`.
+`created_at` e, desde 27/12/2026 (migration `20261227143906_condicoes_log_colunas_veredicto.sql`),
+`veredicto_12h`, `aderencia_status`, `motivo_veredicto` e `rajada_12h` (NUMERIC(5,1)). Com elas dá para ver o
+veredicto que o rider viu (o pior entre 12h e 48h) e qual gatilho causou cada cor; as linhas anteriores ficam
+com essas colunas nulas. Append-only (nunca apagado, ~1 MB/mês), uma linha por trilha monitorada a cada rodada
+completa. O Hourly não grava aqui.
 Usado para diagnóstico e calibração.
 
 ---
