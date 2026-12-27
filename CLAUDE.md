@@ -820,6 +820,14 @@ Peças:
   `HOJE=AAAA-MM-DD` simula a data. Teto de 12 Stories por execução. No calendário 2027: no máximo 6
   contagens numa segunda e ~270 Stories no ano.
 - Desligar: interruptor `instagram_provas`; prova a prova em `/admin/provas` (com link para ver cada Story).
+- **Foto da cidade no fundo (27/12/2026)**, pedido do usuário: foto oficial do município no Wikidata (P18, Wikimedia
+  Commons), baixada com 120 px (`FOTO_LARGURA`) e esticada até 1080×1920, que é o desfoque (o Satori não tem filtro de
+  blur). Com foto, o fundo é sempre o escuro (texto claro sobre o véu do `FundoTopo`); sem foto, nada muda. Colagem é
+  descartada pelo nome do arquivo (`COLAGEM`; a foto de Goiânia é uma). Crédito do autor e da licença numa linha
+  pequena acima do rodapé (exigência das licenças CC). Em `/admin/provas`, cada prova tem "trocar" (cola o link de
+  outra imagem do Commons; vira `provas.foto_arquivo`, só o nome do arquivo) e "sem foto" (`foto_desligada`). A rota
+  monta os endereços com hosts fixos (query.wikidata.org, commons.wikimedia.org e as miniaturas em
+  upload/thumb.wikimedia.org) e nunca recebe URL pronta, pela regra do SSRF (ver Reels). Falha na busca = Story sem foto.
 - **Mountain Bike (27/12/2026)**: modalidade nova para maratonas fora de Enduro/DH, pedido do usuário. Primeiro
   caso: as 7 etapas do Desafio Brou 2027 (@desafiobrou), em `tests/fixtures/provas_desafio_brou_2027.csv`, fora do
   CSV do Muse (reimportar o CSV do Muse não as apaga). Etapa "local a definir" fica sem coordenada até o local sair:
