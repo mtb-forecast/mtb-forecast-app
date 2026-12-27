@@ -1,7 +1,8 @@
 # MTB Forecast — Diagramas de Fluxo do Sistema
 
 > Diagramas Mermaid e ASCII dos fluxos operacionais do MTB Forecaster.
-> **Revisado em 27/12/2026** (arquitetura geral movida para o README; confirmação de chuva por METAR no fluxo do lag).
+> **Revisado em 27/12/2026** (arquitetura geral movida para o README; confirmação de chuva por METAR no fluxo do lag;
+> fluxo 3b do veredicto: teto da previsão, pisos de rajada, override das 12h com 20/10 mm, relato pelo limiar do modelo).
 > Revisão de 26/12/2026: agenda pelo cron-job.org, cadeia de reservas de API, janela do histórico
 > de anteontem 00h até agora, nowcast com concordância, narrativa por último, e-mail via Resend/Brevo,
 > alertas de calor e fogo, clima das trilhas sem favorito, navegação Feed · Trilhas · Mapa · Perfil. Saíram: `/dashboard`, Telegram,
@@ -29,11 +30,11 @@ flowchart TD
     BATCH[Prefetch em batch por grupo de clima\nOM previsão + OM histórico + ICON nowcast\nOWM onecall + day_summary\nreservas no 1º erro, disjuntor em 429] --> LOOP
     LOOP{Para cada trilha} --> PIPELINE
     PIPELINE[processar_trilha\nVer fluxo 3] --> OVR1
-    OVR1[_aplicar_override_chuva_futura\nrain_12h > 10 mm → MELHOR ESPERAR] --> OVR2
-    OVR2[_aplicar_override_vento_futuro\nrajada D+1..D+3 ≥ 50 km/h → ESPERAR] --> OBS
-    OBS[ajustar_por_observacoes\nrelatos das últimas 24h\nlama → MELHOR ESPERAR] --> NARR
+    OVR1[_aplicar_override_chuva_futura\n12h e 48h, mtb_regras_previsao\n> 20 mm ou ≥ 10 mm em 3h ou rajada ≥ 50 → ESPERAR\n> 3 mm ou rajada ≥ 40 → alerta\nnão mexe na aderência] --> OVR2
+    OVR2[_aplicar_override_vento_futuro\nrajada D+1..D+3 ≥ 50 km/h → ESPERAR\n40–50 → alerta] --> OBS
+    OBS[ajustar_por_observacoes\nrelatos das últimas 24h, teto +2\nESPERAR acima do limiar do modelo\nlama → MELHOR ESPERAR] --> NARR
     NARR[finalizar_narrativa\ntexto_dinamico gerado por último\nconferido por _narrativa_contradiz] --> GRAVAR
-    GRAVAR[gravar_supabase\ncondicoes + previsao_blocos + condicoes_log] --> MAIS
+    GRAVAR[gravar_supabase\ncondicoes + previsao_blocos\ncondicoes_log com veredicto_12h,\naderencia_status, motivo e rajada_12h] --> MAIS
     MAIS{Mais trilhas?} -->|Sim| LOOP
     MAIS -->|Não| PUMPS
     PUMPS[Pump tracks\nsó previsão → condicoes_pumptrack] --> EMAIL
@@ -57,9 +58,41 @@ flowchart TD
     ENSO[_enso_mult_regional\nfase_raw × macro-região] --> MEIAVIDA
     MEIAVIDA[meia-vida: base por solo/exposição/região\n× clima × trail_type, clamp 4–72h] --> ACUMULO
     ACUMULO[acumulo_ef = Σ p × chuva_penetracao × 0.5^t/τ\n+ lag] --> ADERENCIA
-    ADERENCIA[calcular_aderencia\nef_normalizado = ef / fator_tolerancia\nrecuperação < limiar × 1.5\ngaroa ativa: GRIP → BOA] --> FUTURA
+    ADERENCIA[calcular_aderencia\nsó chuva caída e sinais observados\nef_normalizado = ef / fator_tolerancia\nrecuperação < limiar × 1.5\ngaroa ativa: GRIP → BOA] --> FUTURA
     FUTURA[aderência futura por blocos de 6h\nchuva prevista × chuva_penetracao] --> VEREDICTO
-    VEREDICTO[veredicto\nver docs/veredicto.md] --> RESULTADO([resultado + _narrativa_ctx])
+    VEREDICTO[veredicto\nver fluxo 3b e docs/veredicto.md] --> RESULTADO([resultado + _narrativa_ctx])
+```
+
+---
+
+## 3b. Veredicto (`veredicto()` e ajustes depois do modelo)
+
+Pesos em `veredicto_pesos`, limiares em `veredicto_limiares` (1 e 3). A previsão conta uma vez só: os
+fatores que vêm só dela somam no máximo `_TETO_PONTOS_PREVISAO = 2`. Com solo seco ou grip, a previsão
+sozinha leva no máximo a "Veja os alertas"; MELHOR ESPERAR por previsão vem só das regras fortes (pisos de
+rajada e override das 12h).
+
+```mermaid
+flowchart TD
+    IN([aderência de agora + previsão + trilha]) --> SOLO
+    SOLO[Solo e estrutura: risco\nBAIXA 4 · BOA - ÚMIDO 2 · GRIP 1 · SECO 0\ninclinação > 30% +2 / > 20% +1 só com solo úmido\nnatural úmida +1 · bikepark −1, saturado +2\nvento histórico nível 3 +2, nível 2 +1, encharcado +1\nrajada prevista ≥ 40 km/h +2] --> SOMA
+    IN --> PREVF
+    PREVF[Só previsão: risco_prev\npico 3h ≥ 15 +3 / ≥ 10 +1\npróximas 3h ≥ 10 +2 / ≥ 5 +1\nchuva ≥ 8 mm +1 · vento ≥ 12 m/s +1\nrajada prevista 25–30 a 40 km/h +1\nnatural inclinada com chuva +1\npiora prevista +2/+1 · melhora −1] --> TETO
+    TETO[min risco_prev, 2\n_TETO_PONTOS_PREVISAO] --> SOMA
+    SOMA[risco = max 0, solo + teto] --> PISO
+    PISO{Pisos de rajada prevista\nmtb_regras_previsao} -->|≥ 50 km/h| P50[risco ≥ 4]
+    PISO -->|40–50 km/h| P40[risco ≥ 2]
+    PISO -->|< 40| CLASS
+    P50 --> CLASS
+    P40 --> CLASS
+    CLASS{risco} -->|≤ 1| LIB[DROP LIBERADO]
+    CLASS -->|2–3| ALE[Veja os alertas]
+    CLASS -->|≥ 4| ESP[MELHOR ESPERAR]
+    LIB & ALE & ESP --> O1
+    O1[override das 12h, nos veredictos de 12h e 48h\nnivel_previsao_12h, a mesma regra do Hourly\n> 20 mm, ≥ 10 mm em 3h ou rajada ≥ 50 → ESPERAR\n> 3 mm, bloco de 6h > 3, ≥ 3 mm em 3h ou rajada ≥ 40 → alerta\nnão mexe na aderência; BAIXA fica como está] --> O2
+    O2[override de vento D+1..D+3\n≥ 50 km/h → ESPERAR · 40–50 → alerta] --> O3
+    O3[relatos das últimas 24h\nseco −1 · baixa +1 · lama +2, teto +2, só piora\nESPERAR com risco > veredicto_limiares 1, hoje 3\nlama → aderência BAIXA e ESPERAR] --> EXIB
+    EXIB([Exibido: pior entre 12h e 48h\nfechada pelos riders vence\nHourly só piora o 12h])
 ```
 
 ---
