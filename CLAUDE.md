@@ -107,7 +107,7 @@ OWM responde HTTP 429. Consumo medido no `api_usage_log` em 24/12/2026:
   (só grupos com favoritas). Rodadas: 06h todo dia + 12h sex–dom.
 - **Hourly** (`mtb-forecast-only.py`, roda a cada 4h): onecall **só nos grupos com trilha favoritada**
   (~54 de ~95 desde 26/12/2026, `grupos_com_favorito`; os outros usam o Open-Meteo) e **só nas horas
-  BRT de `OWM_HORAS_BRT` (padrão 0,4,8,12,16,20)** ≈ 325/dia. Se a leitura de favoritos falhar, volta
+  BRT de `OWM_HORAS_BRT` (padrão 2,6,10,14,18,22 desde 27/12/2026)** ≈ 325/dia. Se a leitura de favoritos falhar, volta
   a consultar todos os grupos (~570/dia). Hoje toda rodada cai num desses horários; se o job voltar a
   rodar de hora em hora, as outras horas usam o Open-Meteo e o consumo não sobe.
 - Total ≈ 450/dia (seg–qui) e ≈ 570/dia (sex–dom); no pior caso (favoritos sem leitura) ≈ 694/818.
@@ -369,7 +369,7 @@ Nunca exibir o valor bruto de `condicoes.acumulo_ef` — sempre aplicar drift.
 
 ## Forecast-only horário (`mtb-forecast-only.py`) — alinhamento com o pipeline (dez/2026)
 
-Job a cada 4 horas (00/04/08/12/16/20h BRT, cron-job.org `0 */4 * * *` desde 24/12/2026; antes
+Job a cada 4 horas (02/06/10/14/18/22h BRT, cron-job.org `0 2,6,10,14,18,22 * * *` desde 27/12/2026; de 24 a 27/12 era 00/04/…/20h. `OWM_HORAS_BRT` tem que ser as mesmas horas do cron, senão nenhuma rodada usa o OWM; antes
 era de hora em hora; o nome "Hourly" ficou) que só atualiza colunas de previsão e faz UPGRADE do `veredicto_12h`
 (nunca rebaixa). Divergências corrigidas em 23/12/2026 — manter alinhado:
 - **Unidades iguais ao pipeline completo**: `fds_d*_wind` em **m/s** (OM entrega km/h →
