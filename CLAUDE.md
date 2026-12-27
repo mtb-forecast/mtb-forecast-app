@@ -3,8 +3,8 @@
 | Arquivo | Conteúdo | Atualizar quando |
 |---|---|---|
 | `README.md`, seção "Visão geral da arquitetura" | Mapa geral em 5 camadas, agenda do cron-job.org, cadeia de `workflow_run`, fontes com cada reserva, Hourly, scripts isolados, app no navegador | API, reserva, workflow, horário ou script novo/alterado |
-| `.github/workflows/agenda.md` | Horários de cada workflow e conta da cota do OWM | Mudou o cron-job.org (e `lib/schedule.ts` junto) |
-| `docs/fluxos.md` | Fluxos internos (pipeline por trilha, grupo de clima (2b), meia-vida, `acumulo_ef`, ENSO, e-mail, alertas) | Mudou a ordem ou a regra de um fluxo |
+| `.github/workflows/agenda.md` | Horários de cada workflow (seção própria do Hourly, com as horas do OWM e os passos do job) e conta da cota do OWM | Mudou o cron-job.org (e `lib/schedule.ts` junto) |
+| `docs/fluxos.md` | Fluxos internos (pipeline por trilha, grupo de clima (2b), Hourly (2c), meia-vida, `acumulo_ef`, ENSO, e-mail, alertas) | Mudou a ordem ou a regra de um fluxo |
 | `docs/formulas-modelo.md` | Fórmulas do modelo de solo, grupo de clima, detector de lag, aderência | Mudou cálculo, limiar ou fonte do modelo |
 | `docs/veredicto.md` | Pesos, limiares, overrides e veredicto exibido | Mudou `veredicto_pesos`, override ou `mtb_regras_previsao.py` |
 | `docs/supabase-tabelas.md` | Inventário das tabelas (58 em 27/12/2026), colunas, RLS e matriz de uso | Migration nova (conferir no banco, não só no código) |
@@ -440,6 +440,15 @@ Nunca exibir o valor bruto de `condicoes.acumulo_ef` — sempre aplicar drift.
 Job a cada 4 horas (02/06/10/14/18/22h BRT, cron-job.org `0 2,6,10,14,18,22 * * *` desde 27/12/2026; de 24 a 27/12 era 00/04/…/20h. `OWM_HORAS_BRT` tem que ser as mesmas horas do cron, senão nenhuma rodada usa o OWM; antes
 era de hora em hora; o nome "Hourly" ficou) que só atualiza colunas de previsão e faz UPGRADE do `veredicto_12h`
 (nunca rebaixa). Divergências corrigidas em 23/12/2026 — manter alinhado:
+- **Onde está o fluxo (27/12/2026)**: diagrama no fluxo 2c de `docs/fluxos.md`, passo a passo na seção "Agente
+  Python — Hourly" do README e horários/passos do job na seção do Hourly em `.github/workflows/agenda.md`. Ordem:
+  `load_trails` (grupos de clima com todas as aprovadas) → um representante por `local_key` →
+  `grupos_com_favorito` → OM batch no ponto de cada grupo → WeatherAPI nos grupos sem OM → `escolher_fontes`
+  (OWM só em grupo com favorita e hora de `OWM_HORAS_BRT`) → por trilha, métricas de 12h, blocos, D+N e
+  `veredicto_12h_simples` → PATCH só das colunas de previsão + `previsao_blocos`. Depois, no mesmo job:
+  `clima_sem_favorito.py` → `alertas_risco.py` → `post_instagram_alertas.py`, cada passo com `if: !cancelled()`
+  (roda mesmo se o anterior falhar; a falha deixa o job vermelho). Mudou a ordem, uma fonte ou uma coluna
+  gravada: atualizar os três docs no mesmo PR.
 - **Unidades iguais ao pipeline completo**: `fds_d*_wind` em **m/s** (OM entrega km/h →
   dividir por 3.6), `*_rajada` em km/h. Sem a conversão, 160/184 trilhas exibiam vento do
   D+3 3.6× maior (maior que a própria rajada).
