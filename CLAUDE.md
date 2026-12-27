@@ -517,14 +517,24 @@ LIBERADO"; mesmos limiares do `veredicto_12h_simples` do Hourly):
 - **Regra única em `mtb_regras_previsao.py` (`nivel_previsao_12h`, 27/12/2026)**, usada pelo pipeline
   e pelo Hourly (`veredicto_12h_simples`). Antes divergiam: 10.0 mm era alerta num e ESPERAR no
   outro, e 7 mm em 3h só pesava no Hourly. A trilha mudava de cor sem o tempo mudar.
-  - MELHOR ESPERAR: chuva em 12h > 10 mm, ou ≥ 7 mm em 3h, ou rajada em 12h ≥ 50 km/h
+  - MELHOR ESPERAR: chuva em 12h > 20 mm, ou ≥ 10 mm em 3h, ou rajada em 12h ≥ 50 km/h (eram 10 mm e
+    7 mm até 27/12/2026: o Mobai, com grip, céu limpo e 10.6 mm previstos, saía ESPERAR)
   - tira o DROP LIBERADO limpo: chuva em 12h > 3 mm, ou um dos 2 primeiros blocos de 6h > 3 mm, ou
     ≥ 3 mm em 3h, ou rajada em 12h ≥ 40 km/h
   - `tests/test_regras_previsao.py` roda os dois scripts com os mesmos números e falha se divergirem.
     Mudou limiar: mudar só no módulo.
 
+**A previsão conta uma vez só (27/12/2026, `_TETO_PONTOS_PREVISAO = 2`).** No `veredicto()`, os
+pontos que vêm só da previsão (pico de 3h, chuva iminente, `rain_alto`, `vento_alto`, inclinada
+com chuva prevista, rajada prevista < 40, piora/melhora prevista do solo) somam no máximo 2. A
+mesma chuva prevista entrava 4–5 vezes: em 27/12, 6 trilhas com grip perfeito e céu limpo estavam
+em MELHOR ESPERAR (ZigZag com 9 mm previstos, Trilha do cipó com 7.7 mm). Com solo bom, a previsão
+sozinha leva no máximo a "Veja os alertas". ESPERAR por previsão vem só das regras fortes
+(`mtb_regras_previsao` e pisos de rajada). A inclinação só pesa com o solo úmido ou em baixa
+aderência (antes bastava chuva prevista ou 0.1 mm no solo).
+
 **Rajada e relato com a mesma régua (27/12/2026).** Rajada prevista de 40–50 km/h soma 2 pontos
-(`rajada_tempestade` em `veredicto_pesos`, era 3; migration `20261227150000`), e o `veredicto()` tem
+(`rajada_tempestade` em `veredicto_pesos`, era 3; migration `20261227150000`, aplicada em produção em 27/12), e o `veredicto()` tem
 pisos: ≥ 40 km/h nunca sai DROP LIBERADO limpo, ≥ 50 km/h sempre MELHOR ESPERAR (constantes de
 `mtb_regras_previsao`). Com peso 3, grip perfeito + 40 km/h em trilha natural dava MELHOR ESPERAR.
 O ajuste por relato (`ajustar_por_observacoes`) usa o limiar do modelo (ESPERAR acima de

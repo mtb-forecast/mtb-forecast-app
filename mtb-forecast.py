@@ -2416,6 +2416,9 @@ def calcular_aderencia(rain_mm: float, trail: dict, acumulo_ef: float = 0.0,
         "grip_threshold_ef": grip_threshold_ef,
     }
 
+_TETO_PONTOS_PREVISAO = 2
+
+
 def veredicto(aderencia: dict, rain_mm: float, wind_ms: float, pico_3h: float = 0.0,
               inclinacao: float | None = None, trail: dict | None = None,
               acumulo_ef: float = 0.0, vento_hist: dict | None = None,
@@ -2430,6 +2433,13 @@ def veredicto(aderencia: dict, rain_mm: float, wind_ms: float, pico_3h: float = 
 
     status = aderencia["status"]
     risco = 0
+    # Pontos que vêm só da PREVISÃO (chuva, pancada, vento, piora prevista do solo) somam no
+    # máximo _TETO_PONTOS_PREVISAO (27/12/2026). Antes a mesma chuva prevista entrava 4–5 vezes
+    # (rain_alto, pico, piora_prevista_severa, inclinada com chuva...) e grip perfeito com 7–9 mm
+    # previstos e céu limpo saía MELHOR ESPERAR (ZigZag, Trilha do cipó). Com o solo bom, a
+    # previsão sozinha leva no máximo a "Veja os alertas"; ESPERAR por previsão vem das regras
+    # fortes (mtb_regras_previsao e pisos de rajada).
+    risco_prev = 0
     motivos = []
 
     if status == "BAIXA ADERÊNCIA":
@@ -2443,30 +2453,31 @@ def veredicto(aderencia: dict, rain_mm: float, wind_ms: float, pico_3h: float = 
         motivos.append("aderência boa")
 
     if pico_3h >= 15.0:
-        risco += peso_por_fator.get("pico_3h_muito_alto", 2)
+        risco_prev += peso_por_fator.get("pico_3h_muito_alto", 2)
         motivos.append("pico_3h muito alto")
     elif pico_3h >= 10.0:
-        risco += peso_por_fator.get("pico_3h_alto", 1)
+        risco_prev += peso_por_fator.get("pico_3h_alto", 1)
         motivos.append("pico_3h alto")
 
     if pico_proximas_3h >= 10.0:
-        risco += peso_por_fator.get("chuva_iminente_alta", 2)
+        risco_prev += peso_por_fator.get("chuva_iminente_alta", 2)
         motivos.append("chuva intensa iminente nas próximas 3h")
     elif pico_proximas_3h >= 5.0:
-        risco += peso_por_fator.get("chuva_iminente", 1)
+        risco_prev += peso_por_fator.get("chuva_iminente", 1)
         motivos.append("chuva iminente nas próximas 3h")
 
     if rain_mm >= 8.0:
-        risco += peso_por_fator.get("rain_alto", 1)
+        risco_prev += peso_por_fator.get("rain_alto", 1)
         motivos.append("chuva acumulada relevante")
 
     if wind_ms >= 12.0:
-        risco += peso_por_fator.get("vento_alto", 1)
+        risco_prev += peso_por_fator.get("vento_alto", 1)
         motivos.append("vento forte")
 
     if inclinacao is not None:
-        # FIX #4: inclinação só agrava risco quando há umidade real ou chuva prevista
-        solo_com_umidade = rain_mm > 0 or acumulo_ef > 0
+        # Inclinação só agrava com o solo molhado de verdade (27/12/2026). Antes bastava chuva
+        # prevista ou 0.1mm no solo, e grip perfeito em trilha íngreme ganhava +2.
+        solo_com_umidade = status in ("BOA ADERÊNCIA - ÚMIDO", "BAIXA ADERÊNCIA")
         if solo_com_umidade:
             if inclinacao > 30:
                 risco += peso_por_fator.get("inclinacao_alta", 2)
@@ -2489,7 +2500,7 @@ def veredicto(aderencia: dict, rain_mm: float, wind_ms: float, pico_3h: float = 
             risco += peso_por_fator.get("trilha_natural_umida", 1)
             motivos.append("trilha natural com solo úmido")
         elif inclinacao is not None and inclinacao > 20 and rain_mm > 0:
-            risco += peso_por_fator.get("trilha_natural_inclinada", 1)
+            risco_prev += peso_por_fator.get("trilha_natural_inclinada", 1)
             motivos.append("trilha natural inclinada com chuva prevista")
 
     # Vento histórico: impacto no veredicto por nível graduado
@@ -2526,7 +2537,7 @@ def veredicto(aderencia: dict, rain_mm: float, wind_ms: float, pico_3h: float = 
         risco += peso_por_fator.get("rajada_tempestade", 2)
         motivos.append(f"rajada de tempestade prevista {rajada_kmh} km/h — risco severo de queda de árvores")
     elif rajada_kmh >= thresh_rajada:
-        risco += peso_por_fator.get("rajada_prevista", 1)
+        risco_prev += peso_por_fator.get("rajada_prevista", 1)
         motivos.append(f"rajada prevista {rajada_kmh} km/h ({exposicao})")
 
     _sev = {"SECO": 0, "GRIP PERFEITO": 1, "BOA ADERÊNCIA - ÚMIDO": 2, "BAIXA ADERÊNCIA": 3}
@@ -2535,16 +2546,16 @@ def veredicto(aderencia: dict, rain_mm: float, wind_ms: float, pico_3h: float = 
         sev_f = _sev.get(aderencia_futura.get("status", status), 0)
         if sev_f > sev_a:
             if aderencia_futura["status"] == "BAIXA ADERÊNCIA" and status != "BAIXA ADERÊNCIA":
-                risco += peso_por_fator.get("piora_prevista_severa", 2)
+                risco_prev += peso_por_fator.get("piora_prevista_severa", 2)
                 motivos.append("piora prevista severa")
             elif aderencia_futura["status"] == "BOA ADERÊNCIA - ÚMIDO" and status in ("SECO", "GRIP PERFEITO"):
-                risco += peso_por_fator.get("piora_prevista", 1)
+                risco_prev += peso_por_fator.get("piora_prevista", 1)
                 motivos.append("piora prevista")
         elif sev_f < sev_a:
-            risco = max(0, risco - peso_por_fator.get("melhora_prevista", 1))
+            risco_prev -= peso_por_fator.get("melhora_prevista", 1)
             motivos.append("melhora prevista")
 
-    risco = max(0, risco)
+    risco = max(0, risco + min(risco_prev, _TETO_PONTOS_PREVISAO))
     if rajada_kmh >= _regras.RAJADA_ESPERAR_KMH:
         risco = max(risco, lim_alertas + 1)
     elif rajada_kmh >= _regras.RAJADA_ALERTA_KMH:

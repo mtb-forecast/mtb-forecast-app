@@ -31,8 +31,8 @@ import mtb_regras_previsao as regras  # noqa: E402
 
 GRAVIDADE = {"DROP LIBERADO": 0, "DROP LIBERADO - Veja os alertas": 1, "MELHOR ESPERAR": 2}
 
-CHUVAS_12H = [0.0, 2.9, 3.0, 3.1, 6.0, 9.9, 10.0, 10.1, 25.0]
-PICOS_3H   = [0.0, 2.9, 3.0, 6.9, 7.0, 12.0]
+CHUVAS_12H = [0.0, 2.9, 3.0, 3.1, 6.0, 10.0, 10.1, 19.9, 20.0, 20.1, 30.0]
+PICOS_3H   = [0.0, 2.9, 3.0, 7.0, 9.9, 10.0, 14.0]
 RAJADAS    = [0.0, 39.9, 40.0, 49.9, 50.0, 70.0]
 BLOCOS     = [[0.0, 0.0], [3.0, 0.0], [3.1, 0.0], [0.0, 3.5], [0.0, 0.0, 9.0]]
 
@@ -84,11 +84,14 @@ class TestParidade(unittest.TestCase):
     def test_casos_que_divergiam(self):
         self.assertEqual(_pipeline(10.0, 0, 0, [5, 5])[0], "DROP LIBERADO - Veja os alertas")
         self.assertEqual(_hourly(10.0, 0, 0, [5, 5]), "DROP LIBERADO - Veja os alertas")
-        self.assertEqual(_pipeline(8.0, 7.0, 0, [8, 0])[0], "MELHOR ESPERAR")
-        self.assertEqual(_hourly(8.0, 7.0, 0, [8, 0]), "MELHOR ESPERAR")
+        self.assertEqual(_pipeline(12.0, 10.0, 0, [12, 0])[0], "MELHOR ESPERAR")
+        self.assertEqual(_hourly(12.0, 10.0, 0, [12, 0]), "MELHOR ESPERAR")
+        # 27/12/2026: Mobai, 10.6 mm e pancada de 9.9 mm em 3h → alerta nos dois
+        self.assertEqual(_pipeline(10.6, 9.9, 26.5, [9.1, 1.5])[0], "DROP LIBERADO - Veja os alertas")
+        self.assertEqual(_hourly(10.6, 9.9, 26.5, [9.1, 1.5]), "DROP LIBERADO - Veja os alertas")
 
     def test_48h_tambem_recebe_a_regra(self):
-        self.assertEqual(_pipeline(12.0, 4.0, 0, [6, 6])[1], "MELHOR ESPERAR")
+        self.assertEqual(_pipeline(22.0, 4.0, 0, [11, 11])[1], "MELHOR ESPERAR")
         self.assertEqual(_pipeline(0, 0, 52.0, [0, 0])[1], "MELHOR ESPERAR")
         self.assertEqual(_pipeline(4.0, 2.0, 0, [2, 2])[1], "DROP LIBERADO - Veja os alertas")
 

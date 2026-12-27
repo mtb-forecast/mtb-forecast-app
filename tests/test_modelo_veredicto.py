@@ -128,6 +128,24 @@ class TestVeredicto(_Base):
                 v = self.vered(status, trail, ef=0.0 if status == "SECO" else 1.0)
                 self.assertEqual(v["texto"], "DROP LIBERADO", (trail["name"], status, v["motivo"]))
 
+    def test_previsao_sozinha_com_solo_bom_nunca_manda_esperar(self):
+        """27/12/2026: a previsão soma no máximo 2 pontos. ZigZag (grip, 9 mm previstos, piora
+        severa) e Trilha do cipó (grip, inclinação > 30%, 7.7 mm) saíam MELHOR ESPERAR."""
+        baixa = {"status": "BAIXA ADERÊNCIA", "label": "24h"}
+        for trail in TRILHAS[::5]:
+            for status in ("SECO", "GRIP PERFEITO"):
+                t = dict(trail, rajada_max_kmh=35.0)
+                v = mf.veredicto({"status": status, "saturado": False, "solo_descansado": True},
+                                 9.0, 12.0, 14.0, 35.0, t, 0.1, None, baixa, 9.0)
+                self.assertNotEqual(v["texto"], "MELHOR ESPERAR", (trail["name"], status, v["motivo"]))
+
+    def test_inclinacao_nao_pesa_com_solo_bom(self):
+        for trail in TRILHAS[::5]:
+            v = self.vered("GRIP PERFEITO", trail, inc=35.0, rain=5.0, ef=0.5)
+            self.assertNotIn("inclinação", v["motivo"], trail["name"])
+            v = self.vered("BOA ADERÊNCIA - ÚMIDO", trail, inc=35.0, ef=3.0)
+            self.assertIn("inclinação muito alta", v["motivo"], trail["name"])
+
     def test_rajada_de_40_a_50_e_alerta_e_de_50_e_esperar(self):
         """27/12/2026: mesma régua da regra das 12h e dos 3 dias. Antes, grip perfeito em trilha
         natural + 40 km/h dava 4 pontos = MELHOR ESPERAR."""
@@ -168,10 +186,16 @@ class TestOverrides(_Base):
             self.assertGreaterEqual(ADER_SEV[r["aderencia"]["status"]], ADER_SEV[status], caso)
 
     def test_chuva_forte_nas_proximas_12h_manda_esperar(self):
-        r = mf._aplicar_override_chuva_futura(self._res("SECO", "DROP LIBERADO", rain_12h=12.0))
+        r = mf._aplicar_override_chuva_futura(self._res("SECO", "DROP LIBERADO", rain_12h=22.0))
         self.assertEqual(r["veredicto"]["texto"], "MELHOR ESPERAR")
         # o veredicto de 12h é o da janela da chuva (Mobai, 27/12: 10.6mm e "12h: DROP LIBERADO")
         self.assertEqual(r["veredicto_12h"]["veredicto"]["texto"], "MELHOR ESPERAR")
+
+    def test_mobai_10mm_previstos_com_grip_e_alerta(self):
+        """27/12/2026: 10.6 mm previstos com céu limpo e grip perfeito davam MELHOR ESPERAR."""
+        r = mf._aplicar_override_chuva_futura(self._res("GRIP PERFEITO", "DROP LIBERADO", 10.6, (9.1, 1.5)))
+        self.assertEqual(r["veredicto"]["texto"], "DROP LIBERADO - Veja os alertas")
+        self.assertEqual(r["veredicto_12h"]["veredicto"]["texto"], "DROP LIBERADO - Veja os alertas")
 
     def test_chuva_prevista_nao_muda_o_solo_de_agora(self):
         # Previsão não é chuva que caiu: 41 de 56 cards em "Solo úmido" numa manhã de sol.
