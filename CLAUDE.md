@@ -809,7 +809,7 @@ Peças:
   primeiro erro, WeatherAPI. Cidade que não é única ("A definir", "SP · MG · RJ") fica sem coordenada:
   sai a contagem, não o Story de clima. Linha sem data não posta.
 - **Imagem**: `/api/og/instagram/prova?id=&tipo=semana|clima&hoje=` (padrão `_comum/og.tsx`, cor por
-  modalidade: DH laranja, Enduro azul, DH + Enduro lilás). O tempo é buscado pela rota: Open-Meteo hora a
+  modalidade: DH laranja, Enduro azul, DH + Enduro lilás, Mountain Bike verde-água). O tempo é buscado pela rota: Open-Meteo hora a
   hora (`precipitation`, 3 dias atrás a 16 à frente, somado por dia BRT) e, no primeiro erro, WeatherAPI
   (`weatherapiComoOM`; só 3 dias, o dia fora do alcance sai como "Previsão ainda não disponível"). Status
   do dia com os limiares do pipeline: chuva ≥ 10 mm ou rajada ≥ 50 km/h vermelho; ≥ 1 mm, chance ≥ 50% ou
@@ -820,6 +820,10 @@ Peças:
   `HOJE=AAAA-MM-DD` simula a data. Teto de 12 Stories por execução. No calendário 2027: no máximo 6
   contagens numa segunda e ~270 Stories no ano.
 - Desligar: interruptor `instagram_provas`; prova a prova em `/admin/provas` (com link para ver cada Story).
+- **Mountain Bike (27/12/2026)**: modalidade nova para maratonas fora de Enduro/DH, pedido do usuário. Primeiro
+  caso: as 7 etapas do Desafio Brou 2027 (@desafiobrou), em `tests/fixtures/provas_desafio_brou_2027.csv`, fora do
+  CSV do Muse (reimportar o CSV do Muse não as apaga). Etapa "local a definir" fica sem coordenada até o local sair:
+  aí, atualizar `cidade`/`uf`/`lat`/`lon` da linha (sem mudar o nome, que é a chave).
 - Testes: `tests/test_provas.py` (CSV real em `tests/fixtures/provas_2027.csv`).
 
 ## Clima das trilhas sem favorito (`scripts/clima_sem_favorito.py`, 26/12/2026)

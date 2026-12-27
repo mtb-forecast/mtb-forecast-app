@@ -20,7 +20,7 @@ export const dynamic = 'force-dynamic'
 const L = 1080
 const A = 1920
 
-type Modalidade = 'Downhill' | 'Enduro' | 'Downhill + Enduro'
+type Modalidade = 'Downhill' | 'Enduro' | 'Downhill + Enduro' | 'Mountain Bike'
 interface Prova {
   nome: string
   modalidade: Modalidade
@@ -56,6 +56,7 @@ const COR_MOD: Record<Modalidade, { cor: string; rgb: string }> = {
   'Downhill': { cor: '#fb923c', rgb: '251,146,60' },
   'Enduro': { cor: '#7dd3fc', rgb: '125,211,252' },
   'Downhill + Enduro': { cor: '#c4b5fd', rgb: '196,181,253' },
+  'Mountain Bike': { cor: '#5eead4', rgb: '94,234,212' },
 }
 
 // Tempo do dia, com os limiares do pipeline: rajada ≥ 40 km/h alerta, ≥ 50 MELHOR ESPERAR;

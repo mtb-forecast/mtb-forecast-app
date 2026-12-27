@@ -75,6 +75,32 @@ class TestLerCsv(unittest.TestCase):
         self.assertIn("modalidade desconhecida", avisos[0])
 
 
+class TestDesafioBrou(unittest.TestCase):
+    """Etapas do Desafio Brou 2027 (modalidade Mountain Bike, calendário do @desafiobrou)."""
+
+    def setUp(self):
+        texto = open(os.path.join(RAIZ, "tests", "fixtures", "provas_desafio_brou_2027.csv"), encoding="utf-8").read()
+        self.provas, self.avisos = imp.ler_csv(texto)
+
+    def test_sete_etapas_mountain_bike(self):
+        self.assertEqual(self.avisos, [])
+        self.assertEqual(len(self.provas), 7)
+        self.assertTrue(all(p["modalidade"] == "Mountain Bike" for p in self.provas))
+        self.assertTrue(all(p["instagram"] == ["desafiobrou"] for p in self.provas))
+
+    def test_chaves_nao_colidem_com_o_calendario(self):
+        chaves = {p["chave"] for p in imp.ler_csv(CSV)[0]}
+        self.assertFalse(chaves & {p["chave"] for p in self.provas})
+
+    def test_local_a_definir_nao_geocodifica(self):
+        sem_local = [p for p in self.provas if not imp.cidade_unica(p["cidade"] or "", p["uf"] or "")]
+        self.assertEqual(len(sem_local), 2)
+
+    def test_apelidos_da_modalidade(self):
+        for nome in ("Mountain Bike", "MTB", "xcm"):
+            self.assertEqual(imp.MODALIDADES[imp.sem_acento(nome)], "Mountain Bike")
+
+
 class TestAuxiliares(unittest.TestCase):
     def test_usernames(self):
         self.assertEqual(imp.usernames("@a.b ; @c_d"), ["a.b", "c_d"])

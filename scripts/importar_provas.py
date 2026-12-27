@@ -31,7 +31,10 @@ from datetime import datetime, timezone
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-MODALIDADES = {"downhill": "Downhill", "enduro": "Enduro", "downhill + enduro": "Downhill + Enduro"}
+MODALIDADES = {
+    "downhill": "Downhill", "enduro": "Enduro", "downhill + enduro": "Downhill + Enduro",
+    "mountain bike": "Mountain Bike", "mtb": "Mountain Bike", "xcm": "Mountain Bike",
+}
 UF_NOME = {
     "AC": "Acre", "AL": "Alagoas", "AP": "Amapá", "AM": "Amazonas", "BA": "Bahia", "CE": "Ceará",
     "DF": "Distrito Federal", "ES": "Espírito Santo", "GO": "Goiás", "MA": "Maranhão", "MT": "Mato Grosso",

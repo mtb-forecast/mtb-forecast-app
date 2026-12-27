@@ -17,7 +17,7 @@ type Prova = {
 }
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
-const COR_MOD: Record<string, string> = { 'Downhill': '#c2410c', 'Enduro': '#0369a1', 'Downhill + Enduro': '#6d28d9' }
+const COR_MOD: Record<string, string> = { 'Downhill': '#c2410c', 'Enduro': '#0369a1', 'Downhill + Enduro': '#6d28d9', 'Mountain Bike': '#0f766e' }
 
 function dataCurta(iso: string): string {
   const [, m, d] = iso.split('-').map(Number)
