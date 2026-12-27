@@ -124,15 +124,27 @@ Histórico de chuva divergia da realidade. Causa raiz tripla, confirmada em log 
   só `rain` (perde pancadas convectivas) nem somar rain + precipitation (dupla
   contagem).
 
-### Quota de API OWM (27/12/2026: 165 trilhas, 96 grupos de clima, 34 com favorita)
+### Grupo de clima = localidade + cidade (27/12/2026, `mtb_grupo_clima.chave_grupo_clima`)
+Trilhas do mesmo `local_key` dividem as consultas de tempo e usam a coordenada da primeira trilha do
+grupo. A chave era só o nome da localidade, e bairro de mesmo nome em cidades diferentes virava um grupo:
+"Boa Vista" juntava a Asa Racing (São Vicente, litoral) com a DH42 (Mairiporã, a 72 km), com números
+idênticos, e "Centro" juntava Serra Negra, Vinhedo e Extrema. Agora é "Localidade (Cidade)" (só um nome
+quando são iguais ou falta um). Pipeline, Hourly e `clima_sem_favorito` usam o mesmo módulo: nunca montar
+a chave à mão. Efeito na cota: 96 → 99 grupos, 34 → 36 com favorita. Pendente, para decidir: agrupar por
+distância (~3 km). Hoje trilhas a menos de 1 km na Cantareira caem em bairros diferentes e recebem números
+diferentes (Hopi Hari em grip perfeito, Trilha dos Macacos 2026 a 770 m em baixa aderência). Testes:
+`tests/test_grupo_clima.py`.
+
+### Quota de API OWM (27/12/2026: 165 trilhas, 99 grupos de clima, 36 com favorita)
 Limite One Call 3.0: **1.000 chamadas/dia (dia UTC)**, cadastrado em `api_limits`. Acima disso o
 OWM responde HTTP 429. Consumo medido no `api_usage_log` em 26 e 27/12/2026:
 - **Pipeline completo** (`mtb-forecast.py`): 53 onecall + 68 day_summary = **121 por rodada**
   (só trilhas favoritadas; o pipeline agrupa por coordenada, por isso dá mais que os 34 grupos do
   Hourly). Rodadas: 06h todo dia + 12h sex–dom. Cada rodada manual extra soma mais 121.
 - **Hourly** (`mtb-forecast-only.py`, a cada 4h): onecall **só nos grupos com trilha favoritada**
-  (34 de 96, `grupos_com_favorito`; os outros usam o Open-Meteo) e **só nas horas BRT de
-  `OWM_HORAS_BRT` (padrão 2,6,10,14,18,22 desde 27/12/2026)**: 34 × 6 = **204/dia**. Se a leitura de
+  (34 de 96, `grupos_com_favorito`; os outros usam o Open-Meteo; 36 de 99 desde a chave localidade +
+  cidade) e **só nas horas BRT de `OWM_HORAS_BRT` (padrão 2,6,10,14,18,22 desde 27/12/2026)**:
+  34 × 6 = **204/dia** (36 × 6 = 216 com a chave nova). Se a leitura de
   favoritos falhar, volta a consultar os 96 grupos (576/dia). Hoje toda rodada cai num desses
   horários; se o job voltar a rodar de hora em hora, as outras horas usam o Open-Meteo e o consumo
   não sobe.

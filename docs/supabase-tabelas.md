@@ -605,7 +605,7 @@ Textos descritivos de condição de solo exibidos no card do rider.
 **Bucket Storage:** `logos` — público, aceita jpeg/png/webp. Upload via `POST /api/admin/upload-logo` (canvas comprime para WebP antes do envio).
 
 **Usado em:**
-- `mtb-forecast.py` → JOIN em `_carregar_trilhas_supabase()` — carrega para gravar `local_key`
+- `mtb-forecast.py` → JOIN em `_carregar_trilhas_supabase()` — carrega para montar o `local_key` (grupo de clima = localidade + cidade, `mtb_grupo_clima.py`)
 - `app/(app)/trilhas/page.tsx` → `select('*, condicoes(*), localidades(*), mantenedores(*)')`
 - `app/(app)/trilhas/[id]/page.tsx` → `LogoMantenedor` no header da trilha
 - `app/(app)/mantenedores/[id]/page.tsx` → hero + grid de TrilhaCards
