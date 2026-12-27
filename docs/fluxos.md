@@ -3,7 +3,7 @@
 > Diagramas Mermaid e ASCII dos fluxos operacionais do MTB Forecaster.
 > **Revisado em 27/12/2026** (arquitetura geral movida para o README; confirmação de chuva por METAR no fluxo do lag;
 > fluxo 3b do veredicto: teto da previsão, pisos de rajada, override das 12h com 20/10 mm, relato pelo limiar do modelo;
-> fluxo 2b do grupo de clima por distância).
+> fluxo 2b do grupo de clima por distância; fluxo 2c do Hourly com a fonte por grupo).
 > Revisão de 26/12/2026: agenda pelo cron-job.org, cadeia de reservas de API, janela do histórico
 > de anteontem 00h até agora, nowcast com concordância, narrativa por último, e-mail via Resend/Brevo,
 > alertas de calor e fogo, clima das trilhas sem favorito, navegação Feed · Trilhas · Mapa · Perfil. Saíram: `/dashboard`, Telegram,
@@ -76,6 +76,78 @@ flowchart TD
   72 km, com números idênticos; e trilhas vizinhas em bairros diferentes tinham pontos diferentes (Hopi Hari em
   grip perfeito, Trilha dos Macacos 2026 a 770 m em baixa aderência).
 - Nunca montar a chave à mão nem usar `trail["lat"]` numa URL de tempo. Testes: `tests/test_grupo_clima.py`.
+
+---
+
+## 2c. Hourly (`mtb-forecast-only.py`) — previsão por grupo de clima
+
+`mtb-forecast-hourly.yml`, a cada 4h (02/06/10/14/18/22h BRT, cron-job.org). Atualiza só as colunas de previsão
+de **todas** as trilhas aprovadas, com e sem favorito. Não toca em solo (`aderencia_status`, `acumulo_ef`),
+histórico de chuva nem `texto_dinamico`. A previsão é escolhida uma vez por grupo de clima e copiada para todas
+as trilhas do grupo.
+
+```mermaid
+flowchart TD
+    START([cron-job.org → workflow_dispatch]) --> HORA{Hora BRT em OWM_HORAS_BRT
+e OPENWEATHER_KEY presente?}
+    HORA --> LOAD[load_trails: todas as aprovadas
+mtb_grupo_clima.aplicar → local_key e ponto do grupo
+load_status_atual: status e veredicto_12h]
+    LOAD --> GRUPOS[Um representante por local_key
+102 grupos em 27/12/2026]
+    GRUPOS --> FAV[grupos_com_favorito
+33 grupos elegíveis ao OWM
+leitura falhou → None = todos]
+    FAV --> OMB[fetch_om_forecast_batch
+1 chamada multi-coordenada
+no ponto de cada grupo]
+    OMB --> FALT{Grupo sem resposta do OM?}
+    FALT -->|Sim| WA[fetch_weatherapi_grupos
+1 consulta por grupo faltante
+weatherapi_para_om: mesmo formato do OM]
+    FALT -->|Não| ESC
+    WA --> ESC[escolher_fontes, grupo a grupo]
+    ESC --> Q{OWM liberado nesta hora,
+cota não esgotada e
+grupo com favorita?}
+    Q -->|Sim| OWM[OWM One Call no ponto do grupo
+coord_clima]
+    OWM -->|429| OFF[Desliga o OWM no resto da execução]
+    OWM -->|ok| F1[fonte = owm]
+    OWM -->|erro| CONV
+    OFF --> CONV
+    Q -->|Não| CONV[om_para_hourly_owm
+km/h → m/s, pop 0–1, corte na hora atual
+precipitation, nunca só rain]
+    CONV -->|horas suficientes| F2[fonte = om ou weatherapi]
+    CONV -->|sem dado| F3[fonte = nenhuma]
+    F1 & F2 --> TR[Para cada trilha: hourly do grupo dela]
+    TR --> MET[compute_12h_metrics · compute_blocos_24h
+veredicto_12h_simples, regra de mtb_regras_previsao
+D+1/D+2 do OWM só com 24h, senão OM; D+3 do OM]
+    MET --> GRAV{deve_gravar_veredicto_12h?
+só se mais grave que o atual
+nunca em SEM FAVORITO}
+    GRAV --> PATCH[(PATCH condicoes: rain/wind/rajada/pop/pico_3h 12h,
+fds_d1..d3, veredicto_12h se aprovado
+previsao_blocos: DELETE + INSERT de 4 blocos de 6h)]
+    F3 --> EXIT[Grava o resto e termina com exit 1]
+    PATCH --> NEXT[clima_sem_favorito.py → alertas_risco.py
+→ post_instagram_alertas.py]
+```
+
+- **Uma previsão por grupo**: trilhas do mesmo grupo recebem exatamente os mesmos números de previsão. Uma trilha
+  sem favorito no grupo de uma monitorada recebe a previsão do OWM; grupo só com trilhas sem favorito usa o
+  Open-Meteo.
+- **Cota**: OWM só nas 6 horas de `OWM_HORAS_BRT` e só nos grupos com favorita: 33 × 6 = 198 por dia. Se a
+  leitura dos favoritos falhar, todos os 102 grupos ficam elegíveis (612 por dia). Conta em
+  `.github/workflows/agenda.md`.
+- **Log**: uma linha `[fonte] <grupo>: owm|om|weatherapi` por grupo e o resumo
+  `Fontes: OWM=… · Open-Meteo=… · WeatherAPI=… · nenhuma=…`.
+- **Nenhum erro é repetido**: no primeiro erro, entra a reserva; o 429 do OWM desliga a fonte no resto da execução.
+- Alinhamento com o pipeline completo (invariante 18): mesmos limiares (`mtb_regras_previsao.py`), mesmas
+  unidades (vento em m/s, rajada em km/h) e o mesmo grupo de clima. Testes: `tests/test_forecast_only.py` e
+  `tests/test_regras_previsao.py`.
 
 ---
 
