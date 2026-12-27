@@ -164,7 +164,7 @@ flowchart TD
         ONI[NOAA CPC ONI<br/>fase ENSO]
     end
 
-    subgraph PREFETCH[2 · Prefetch em batch por grupo de clima · 99 grupos, localidade + cidade]
+    subgraph PREFETCH[2 · Prefetch em batch por grupo de clima · 102 grupos por distância]
         direction TB
         F1[Previsão] --> OWM1{OpenWeather<br/>One Call 3.0}
         OWM1 -->|erro / 429 desliga o OWM| OM1{Open-Meteo<br/>forecast batch}
@@ -277,17 +277,17 @@ cairia nos IPs da Vercel.
 | E-mail | Resend → Brevo | `lib/email.ts` |
 | Instagram, Strava, Stripe | sem reserva | — |
 
-**Cota do OpenWeather:** 1.000 chamadas/dia UTC. Em 27/12/2026: 99 grupos de clima (localidade + cidade),
-36 com trilha favoritada, 19 pump tracks.
+**Cota do OpenWeather:** 1.000 chamadas/dia UTC. Em 27/12/2026: 102 grupos de clima (por distância,
+`mtb_grupo_clima.py`), 33 com trilha favoritada, 19 pump tracks.
 
 | Consumidor | Conta | Por dia |
 |---|---|---|
-| Pipeline completo | 36 grupos × (1 onecall + 2 day_summary) + 19 pump tracks = 127 por rodada | 127 (seg–qui) · 254 (sex–dom) |
-| Hourly | 36 grupos × 1 onecall, nas 6 horas de `OWM_HORAS_BRT` | 216 |
+| Pipeline completo | 33 grupos × (1 onecall + 2 day_summary) + 19 pump tracks = 118 por rodada | 118 (seg–qui) · 236 (sex–dom) |
+| Hourly | 33 grupos × 1 onecall, nas 6 horas de `OWM_HORAS_BRT` | 198 |
 | Check de APIs | 1 onecall + 1 day_summary | 2 |
-| **Total** | | **≈ 345 (seg–qui) · ≈ 472 (sex–dom)** |
+| **Total** | | **≈ 318 (seg–qui) · ≈ 436 (sex–dom)** |
 
-Se a leitura dos favoritos falhar, o Hourly consulta os 99 grupos (594/dia): ≈ 723/850. Grupo novo com favorita,
+Se a leitura dos favoritos falhar, o Hourly consulta os 102 grupos (612/dia): ≈ 732/850. Grupo novo com favorita,
 rodada extra ou horário novo no cron-job.org exigem refazer a conta.
 
 ### Middleware de autenticação
@@ -379,7 +379,7 @@ Regras que valem para toda a tela:
 
 1. Carrega as tabelas do modelo do Supabase e o ONI da NOAA (fase ENSO).
 2. Carrega as trilhas aprovadas; o modelo de solo completo roda só nas que têm favorito.
-3. Prefetch em batch por grupo de clima (~99 grupos; chave = localidade + cidade, `mtb_grupo_clima.py`): Open-Meteo previsão + histórico (`past_hours=48+hora_atual`,
+3. Prefetch em batch por grupo de clima (102 grupos: trilhas a até 2 km juntas, ponto no centro do grupo, `mtb_grupo_clima.py`): Open-Meteo previsão + histórico (`past_hours=48+hora_atual`,
    de anteontem 00h até agora) + nowcast ICON (últimas 6h), OpenWeather One Call e `day_summary`, e os METARs
    dos aeroportos próximos (`prefetch_metar`, NOAA) para confirmar a chuva do `day_summary`.
 4. Para cada trilha: `processar_trilha` → `_aplicar_override_chuva_futura` → `_aplicar_override_vento_futuro`

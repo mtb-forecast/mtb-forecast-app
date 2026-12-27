@@ -124,35 +124,43 @@ Histórico de chuva divergia da realidade. Causa raiz tripla, confirmada em log 
   só `rain` (perde pancadas convectivas) nem somar rain + precipitation (dupla
   contagem).
 
-### Grupo de clima = localidade + cidade (27/12/2026, `mtb_grupo_clima.chave_grupo_clima`)
-Trilhas do mesmo `local_key` dividem as consultas de tempo e usam a coordenada da primeira trilha do
-grupo. A chave era só o nome da localidade, e bairro de mesmo nome em cidades diferentes virava um grupo:
-"Boa Vista" juntava a Asa Racing (São Vicente, litoral) com a DH42 (Mairiporã, a 72 km), com números
-idênticos, e "Centro" juntava Serra Negra, Vinhedo e Extrema. Agora é "Localidade (Cidade)" (só um nome
-quando são iguais ou falta um). Pipeline, Hourly e `clima_sem_favorito` usam o mesmo módulo: nunca montar
-a chave à mão. Efeito na cota: 96 → 99 grupos, 34 → 36 com favorita. Pendente, para decidir: agrupar por
-distância (~3 km). Hoje trilhas a menos de 1 km na Cantareira caem em bairros diferentes e recebem números
-diferentes (Hopi Hari em grip perfeito, Trilha dos Macacos 2026 a 770 m em baixa aderência). Testes:
-`tests/test_grupo_clima.py`.
+### Grupo de clima por distância (27/12/2026, `mtb_grupo_clima`)
+Trilhas do mesmo grupo (`local_key`) dividem as consultas de tempo (OWM, `day_summary`, Open-Meteo,
+WeatherAPI, Windy) e usam o mesmo ponto de previsão: o centro do grupo (`clima_lat`/`clima_lon`;
+`_clat`/`_clon` no pipeline, `coord_clima` nos outros). Solo e METAR continuam pela coordenada de cada trilha.
+- **Regra**: duas trilhas a até 2 km (`LIGACAO_KM`) ficam sempre no mesmo grupo, encadeando. Grupo que
+  passar de 6 km de ponta a ponta (`DIAMETRO_MAX_KM`) é dividido em pedaços de até 3 km de raio. Ordem
+  fixa (latitude, longitude, id). Em 27/12/2026: 102 grupos, 33 com favorita, nenhuma trilha a mais
+  de 1.9 km do ponto do grupo.
+- **Sempre com todas as trilhas aprovadas**: o pipeline só processa as favoritas, mas busca as
+  coordenadas de todas (`select=id,lat,lon`) para agrupar igual ao Hourly, ao `clima_sem_favorito`
+  ("mesma região" depende disso) e ao calor do `alertas_risco` (`pontos_de_calor`). Se essa consulta
+  falhar, agrupa só entre as que carregou e avisa no log.
+- **Por que**: até 27/12/2026 o grupo era o nome do bairro. "Boa Vista" juntava a Asa Racing (São
+  Vicente, litoral) com a DH42 (Mairiporã, a 72 km), com números idênticos; e trilhas vizinhas em
+  bairros diferentes tinham pontos diferentes (Hopi Hari em grip perfeito, Trilha dos Macacos 2026 a
+  770 m em baixa aderência). Antes, o ponto era a coordenada da primeira trilha processada do grupo.
+- Nunca montar a chave à mão nem usar `trail["lat"]` numa URL de tempo: usar o ponto do grupo.
+  Testes: `tests/test_grupo_clima.py`.
 
-### Quota de API OWM (27/12/2026: 165 trilhas, 99 grupos de clima, 36 com favorita)
+### Quota de API OWM (27/12/2026: 165 trilhas, 102 grupos de clima, 33 com favorita)
 Limite One Call 3.0: **1.000 chamadas/dia (dia UTC)**, cadastrado em `api_limits`. Acima disso o
 OWM responde HTTP 429. Consumo medido no `api_usage_log` em 26 e 27/12/2026:
 - **Pipeline completo** (`mtb-forecast.py`): por grupo com favorita, 1 onecall + 2 day_summary (hoje e
   ontem), ambos em cache por `local_key`; mais 1 onecall por pump track (o `trail_proxy` não tem
   `local_key`, então não há cache). Conta: **grupos com favorita × 3 + pump tracks**. Medido em 26 e
-  27/12/2026 com 34 grupos: 53 onecall (34 + 19 pump tracks) + 68 day_summary = 121. Com a chave
-  localidade + cidade (36 grupos): 55 + 72 = **127 por rodada**. Rodadas: 06h todo dia + 12h sex–dom.
-  Cada rodada manual extra soma mais 127 (a parcial não processa pump tracks: 3 × grupos do recorte).
+  27/12/2026 com 34 grupos: 53 onecall (34 + 19 pump tracks) + 68 day_summary = 121. Com o grupo por
+  distância (33 grupos): 52 + 66 = **118 por rodada**. Rodadas: 06h todo dia + 12h sex–dom.
+  Cada rodada manual extra soma mais 118 (a parcial não processa pump tracks: 3 × grupos do recorte).
 - **Hourly** (`mtb-forecast-only.py`, a cada 4h): onecall **só nos grupos com trilha favoritada**
-  (36 de 99, `grupos_com_favorito`; os outros usam o Open-Meteo) e **só nas horas BRT de
-  `OWM_HORAS_BRT` (padrão 2,6,10,14,18,22 desde 27/12/2026)**: 36 × 6 = **216/dia** (medido 34 por
-  rodada antes da chave nova). Se a leitura de favoritos falhar, volta a consultar os 99 grupos
-  (594/dia). Hoje toda rodada cai num desses horários; se o job voltar a rodar de hora em hora, as
+  (33 de 102, `grupos_com_favorito`; os outros usam o Open-Meteo) e **só nas horas BRT de
+  `OWM_HORAS_BRT` (padrão 2,6,10,14,18,22 desde 27/12/2026)**: 33 × 6 = **198/dia** (medido 34 por
+  rodada antes do grupo por distância). Se a leitura de favoritos falhar, volta a consultar os 102 grupos
+  (612/dia). Hoje toda rodada cai num desses horários; se o job voltar a rodar de hora em hora, as
   outras horas usam o Open-Meteo e o consumo não sobe.
 - **Check de APIs**: 1 onecall + 1 day_summary por dia.
-- **Total ≈ 345/dia (seg–qui) e ≈ 472/dia (sex–dom)**; no pior caso (favoritos sem leitura)
-  ≈ 723/850. Folga para ~5 rodadas manuais do pipeline num dia de semana.
+- **Total ≈ 318/dia (seg–qui) e ≈ 436/dia (sex–dom)**; no pior caso (favoritos sem leitura)
+  ≈ 732/850. Folga para ~5 rodadas manuais do pipeline num dia de semana.
   Grupo novo com favorita, rodada extra do pipeline ou mudança no cron-job.org exigem refazer a conta
   (grupos com favorita × nº de rodadas com OWM). Conferir com:
   `select endpoint, sum(chamadas) from api_usage_log where api_name='openweathermap' and criado_em >= now() - interval '24 hours' group by 1`.
@@ -910,8 +918,9 @@ o chip de chuva desde o report: não muda status, cor, ordem nem o modelo.
 - **Relato do rider "Incêndio Florestal"** (`status_trilha = 'incendio'`, 26/12/2026) é outra coisa: é
   o que o rider viu na avaliação, expira em 7 dias como os outros status e aparece como aviso no card
   (antes de "sem manutenção"/"árvore caída") e no e-mail. Não deixa a trilha vermelha como "fechada".
-- **Trilhas vizinhas, mesmo ponto de previsão (27/12/2026, `pontos_de_calor`)**: trilhas a até 2 km
-  dividem um ponto do Open-Meteo e, por isso, o mesmo alerta de calor. Antes cada uma usava a
+- **Trilhas vizinhas, mesmo ponto de previsão (27/12/2026, `pontos_de_calor`)**: o ponto de calor é o
+  centro do grupo de clima (`mtb_grupo_clima`, o mesmo do pipeline): trilhas do mesmo grupo dividem um
+  ponto do Open-Meteo e, por isso, o mesmo alerta de calor. Antes cada uma usava a
   coordenada arredondada em 2 casas, e as linhas 1 e 2 da DH42 (34 m de distância) caíram em -46.59 e
   -46.58: só uma mostrava "Calor forte".
 - **Classificação pelo número mostrado**: o nível sai dos valores arredondados (`_arred`), os mesmos

@@ -46,7 +46,7 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import funcionalidades as ff  # noqa: E402 — interruptores em /admin/funcionalidades
-from mtb_grupo_clima import chave_grupo_clima  # noqa: E402 — mesma chave do pipeline e do Hourly
+import mtb_grupo_clima as grupo_clima  # noqa: E402 — mesmo agrupamento do pipeline e do Hourly
 
 SUPABASE_URL = (os.getenv("SUPABASE_URL") or "https://eydlkvrjopffyqpdstzh.supabase.co").rstrip("/")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY") or ""
@@ -103,19 +103,15 @@ def _em_lotes(seq: list, n: int):
 
 # ── Carga ────────────────────────────────────────────────────────────────────
 def carregar_trilhas() -> list[dict]:
-    rows = _sb_get("trilhas?select=id,name,lat,lon,localidades(cidade,localidade)"
+    rows = _sb_get("trilhas?select=id,name,lat,lon"
                    "&aprovada=eq.true&order=name.asc")
     out = []
     for r in rows:
         if r.get("lat") is None or r.get("lon") is None:
             continue
-        loc = r.get("localidades") or {}
-        if isinstance(loc, list):
-            loc = loc[0] if loc else {}
-        lat, lon = float(r["lat"]), float(r["lon"])
-        out.append({"id": r["id"], "name": r["name"], "lat": lat, "lon": lon,
-                    # Sem localidade: o grupo é a própria coordenada (não some do clima)
-                    "local_key": chave_grupo_clima(loc) or f"coord:{lat:.3f},{lon:.3f}"})
+        out.append({"id": r["id"], "name": r["name"], "lat": float(r["lat"]), "lon": float(r["lon"])})
+    # Grupo de clima por distância, com todas as trilhas aprovadas (o mesmo do pipeline)
+    grupo_clima.aplicar(out)
     return out
 
 
@@ -161,7 +157,8 @@ def montar_grupos(trilhas: list[dict], favoritos: set[str], condicoes: dict[str,
     for t in trilhas:
         if t["id"] in favoritos:
             continue
-        g = grupos.setdefault(t["local_key"], {"lat": t["lat"], "lon": t["lon"], "ids": [], "ref": None})
+        lat_g, lon_g = grupo_clima.coord_clima(t)
+        g = grupos.setdefault(t["local_key"], {"lat": lat_g, "lon": lon_g, "ids": [], "ref": None})
         g["ids"].append(t["id"])
     nomes = {t["id"]: t["name"] for t in trilhas}
     for t in trilhas:

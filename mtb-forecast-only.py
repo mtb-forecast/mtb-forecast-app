@@ -39,7 +39,7 @@ previsão da monitorada.
 
 APIs por execução (165 trilhas, 96 grupos em 27/12/2026, 34 com favorita):
   Open-Meteo forecast batch : 1 chamada (gratuita)
-  OWM onecall               : 34 chamadas (só grupos com favorita), só 6x/dia (204/dia).
+  OWM onecall               : 33 chamadas (só grupos com favorita), só 6x/dia (198/dia).
                               Somado ao pipeline completo (121 por rodada) fica em
                               ~325–446/dia, abaixo do limite de 1.000/dia (api_limits).
                               Se a leitura de favoritos falhar, volta a 96 por rodada.
@@ -47,7 +47,7 @@ APIs por execução (165 trilhas, 96 grupos em 27/12/2026, 34 com favorita):
 Agendamento: a cada 4 horas a partir das 10h (02h, 06h, 10h, 14h, 18h e 22h BRT) pelo
 cron-job.org desde 27/12/2026 (antes 00h/04h/…/20h, desde 24/12/2026), então hoje toda execução cai numa hora de OWM_HORAS_BRT. Antes rodava 24x/dia
 com OWM em toda execução (commit 8578441) → ~2.400 chamadas/dia e 429 a partir de ~1.000.
-Se voltar a rodar de hora em hora, OWM_HORAS_BRT segura o consumo nos mesmos 204/dia.
+Se voltar a rodar de hora em hora, OWM_HORAS_BRT segura o consumo nos mesmos 198/dia.
 
 Para remover: delete este arquivo e .github/workflows/mtb-forecast-hourly.yml.
 """
@@ -61,7 +61,7 @@ import urllib.error
 from datetime import datetime, timedelta, timezone
 
 import mtb_regras_previsao as _regras
-from mtb_grupo_clima import chave_grupo_clima as _chave_grupo_clima
+import mtb_grupo_clima as _grupo_clima
 
 # ── Configuração ─────────────────────────────────────────────────────────────
 SUPABASE_URL = os.getenv("SUPABASE_URL", "https://eydlkvrjopffyqpdstzh.supabase.co")
@@ -154,7 +154,6 @@ def load_trails() -> list[dict]:
         loc = row.get("localidades") or {}
         if isinstance(loc, list):
             loc = loc[0] if loc else {}
-        local_key = _chave_grupo_clima(loc)  # localidade + cidade, igual ao pipeline
         trails.append({
             "supabase_id": row["id"],
             "name":        row["name"],
@@ -165,8 +164,9 @@ def load_trails() -> list[dict]:
             "altitude_m":  int(row.get("altitude_m") or 900),
             "trail_type":  row.get("trail_type", "natural"),
             "regiao":      row.get("regiao"),
-            "local_key":   local_key,
         })
+    # Grupo de clima por distância, com todas as trilhas aprovadas (o mesmo do pipeline)
+    _grupo_clima.aplicar(trails, campo_id="supabase_id")
     print(f"[Forecast-only] {len(trails)} trilha(s) carregada(s)")
     return trails
 
@@ -247,8 +247,8 @@ def fetch_om_forecast_batch(grupos: dict) -> dict:
     Resposta com 1 coord = objeto; 2+ = lista — normaliza para lista.
     """
     keys  = list(grupos.keys())
-    lat_s = ",".join(str(grupos[k]["lat"]) for k in keys)
-    lon_s = ",".join(str(grupos[k]["lon"]) for k in keys)
+    lat_s = ",".join(str(_grupo_clima.coord_clima(grupos[k])[0]) for k in keys)
+    lon_s = ",".join(str(_grupo_clima.coord_clima(grupos[k])[1]) for k in keys)
 
     url = (
         "https://api.open-meteo.com/v1/forecast"
@@ -308,9 +308,9 @@ def fetch_weatherapi_grupos(grupos: dict, faltando: list) -> dict:
         return {}
     res, erro = {}, None
     for lk in faltando:
-        g = grupos[lk]
+        g_lat, g_lon = _grupo_clima.coord_clima(grupos[lk])
         url = ("https://api.weatherapi.com/v1/forecast.json"
-               f"?key={WEATHERAPI_KEY}&q={g['lat']},{g['lon']}&days=3&aqi=no&alerts=no")
+               f"?key={WEATHERAPI_KEY}&q={g_lat},{g_lon}&days=3&aqi=no&alerts=no")
         try:
             with urllib.request.urlopen(url, timeout=20) as r:
                 res[lk] = weatherapi_para_om(json.loads(r.read()))
@@ -576,7 +576,7 @@ def escolher_fontes(grupos: dict, om_cache: dict, agora: datetime,
 
         if owm_ativo and (grupos_owm is None or lk in grupos_owm):
             try:
-                data, tentativas = fetch_owm(grupo["lat"], grupo["lon"])
+                data, tentativas = fetch_owm(*_grupo_clima.coord_clima(grupo))
             except OWMCotaEsgotada as exc:
                 data, tentativas = None, exc.tentativas
                 owm_ativo = False
@@ -624,7 +624,7 @@ def main() -> int:
     trails = load_trails()
     status_atual = load_status_atual()
 
-    # 2. Deduplica grupos de clima por local_key
+    # 2. Deduplica grupos de clima por local_key (ponto = centro do grupo, mtb_grupo_clima)
     grupos: dict[str, dict] = {}
     for t in trails:
         lk = t.get("local_key")
