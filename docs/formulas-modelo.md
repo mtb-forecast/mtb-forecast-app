@@ -3,7 +3,8 @@
 > Gerado a partir de `mtb-forecast.py`. **Revisado em 27/12/2026**: o lag do OWM só entra no solo com
 > confirmação (METAR ou histórico horário, teto de 4×), a previsão não mexe mais no solo de agora
 > (`aderencia_status`), a regra de chuva e rajada das 12h fica num módulo só (`mtb_regras_previsao.py`), e o
-> tempo é consultado no ponto do grupo de clima por distância (`mtb_grupo_clima.py`).
+> tempo é consultado no ponto do grupo de clima por distância (`mtb_grupo_clima.py`). As fórmulas da previsão
+> que o Hourly recalcula a cada 4h estão na seção 2.
 > Revisão de 26/12/2026: cascata de fontes com reserva no
 > primeiro erro (a fusão 70/30 saiu), janela do histórico de anteontem 00h até agora, nowcast ICON
 > com concordância, nomes atuais do bioma (`chuva_penetracao`, `sol_penetracao`, `vento_penetracao`,
@@ -192,6 +193,42 @@ chuva passada. `historico_atualizado_em` ficou no banco sem uso.
 
 A chuva **prevista** só vira acúmulo no solo multiplicada por `chuva_penetracao` (aderência futura,
 `acumulo_ate`, `ef_pos_chuva` dos cards D+N, `estimar_horas_para_grip`).
+
+### Previsão recalculada pelo Hourly (`mtb-forecast-only.py`, a cada 4h)
+
+Entre as rodadas completas, o Hourly refaz só os campos de previsão da tabela acima, por grupo de clima (ordem
+dos passos no fluxo 2c de [`docs/fluxos.md`](fluxos.md)). Não calcula solo, aderência, `acumulo_ef`, histórico,
+score nem o veredicto de 48h. Todas as fórmulas partem de uma lista horária no formato `hourly` do OWM, a partir
+da hora atual:
+
+- **Fonte do grupo:** OWM só em grupo com favorita e nas horas de `OWM_HORAS_BRT` (padrão 2, 6, 10, 14, 18 e
+  22h BRT); senão o batch do Open-Meteo, e nos grupos sem OM a WeatherAPI, já no formato do OM
+  (`weatherapi_para_om`, `days=3`: hoje, D+1 e D+2, então o D+3 não é atualizado). `om_para_hourly_owm()`
+  converte os dois: corta as horas antes da hora atual (o OM começa hoje 00h BRT), usa `precipitation` (nunca só `rain`), vento e rajada de km/h para m/s (÷ 3.6) e pop de 0–100 para 0–1. Chuva,
+  vento e pop nulos viram 0; temperatura nula fica de fora.
+- **Métricas de 12h e 48h** (`compute_12h_metrics`), com `p` = chuva da hora:
+  ```
+  rain_12h   = Σ p(h), h = 0..11                       (mm)
+  wind_12h   = max wind_speed(h), h = 0..11            (m/s)
+  rajada_12h = max wind_gust(h), h = 0..11 × 3.6       (km/h)
+  pop_12h    = max pop(h), h = 0..11 × 100             (%)
+  pico_3h    = max Σ p(i..i+2), janelas de 3h em 0..47 (mm, gravado)
+  pico_12h   = max Σ p(i..i+2), janelas de 3h em 0..11 (mm, só para a regra de 12h)
+  ```
+- **Blocos de 24h** (`compute_blocos_24h`): 4 blocos de 6h que começam em `agora` (rótulo `HHh→HHh`). Por
+  bloco: chuva = soma, pop e vento = máximo, rajada = máximo × 3.6 (km/h), temperatura = média arredondada (0 sem
+  temperatura).
+- **`veredicto_12h`** (`veredicto_12h_simples`): `mtb_regras_previsao.nivel_previsao_12h(rain_12h, pico_12h,
+  rajada_12h, chuva dos blocos)`, a mesma regra do override do pipeline (seção 9). ESPERAR → "MELHOR ESPERAR";
+  ALERTA → "DROP LIBERADO - Veja os alertas"; nada disparou → não grava. Só grava se for mais grave que o atual
+  (ESPERAR/EVITAR 2 > ALERTA 1 > resto 0, `deve_gravar_veredicto_12h`) e nunca em trilha `SEM FAVORITO`.
+- **Cards D+1 a D+3** (`fds_d*_*`): D+1 e D+2 pelo OWM (`compute_fds_owm`) só quando ele é a fonte e o dia tem as
+  24h; senão pelo OM (`compute_fds_om`). D+3 sempre pelo OM. Por dia: chuva = soma, vento = máximo em m/s (o OM
+  dividido por 3.6), rajada = máximo em km/h (OWM × 3.6; o OM já vem em km/h), pop = máximo em %, temperaturas =
+  máxima e mínima. O `fds_d*_veredicto` não é refeito: fica o do pipeline.
+
+Unidades, campo de chuva e limiares são os do pipeline (checklist no `CLAUDE.md`, invariante 18). Como só piora o
+`veredicto_12h`, um alerta que some da previsão só sai na próxima rodada completa.
 
 ---
 
