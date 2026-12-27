@@ -16,11 +16,31 @@ Histórico de chuva divergia da realidade. Causa raiz tripla, confirmada em log 
 - **Precipitação histórica**: Open-Meteo batch (primário, horário ERA5) + OpenWeather
   `/data/3.0/onecall/day_summary` hoje+ontem (detector de lag).
   Regra: se `ow_chuva_solo_mm > om_chuva_solo_48h_mm + 1.0mm` → lag detectado → soma a diferença ao
-  efetivo com peso 0.9 (conservador, protege o rider de falso "solo seco").
+  efetivo com peso 0.9 (conservador, protege o rider de falso "solo seco"), **só se confirmado**
+  (abaixo).
+- **Lag do OWM só com confirmação (27/12/2026, `decidir_lag_owm` + `mtb_chuva_metar.py`)**. O
+  `day_summary` do OWM NÃO é chuva medida: o "ontem" repete a previsão do dia mesmo quando a chuva
+  não veio. Caso: Mobai Bike Park (SJC), 26/12. O OWM deu 17.7 mm como "hoje" e 16.1 mm como
+  "ontem" no dia seguinte, e o METAR de SJC (9 km) não teve chuva. O app gravou "choveu 19.5mm",
+  BAIXA ADERÊNCIA e MELHOR ESPERAR sob céu limpo. Na rodada de 27/12 06h, 20 de 25 "lags" tinham o
+  Open-Meteo em 0.0 mm. Os 5 reais (Joinville, Florianópolis) tinham METAR com chuva. Ordem da
+  decisão: (1) METAR "sem chuva" (aeroporto até 20 km, ≥ 75% das horas com boletim, sem TS/VCSH/CB)
+  descarta; (2) METAR com chuva até 30 km confirma; (3) senão, o histórico horário (OM/ICON ou
+  WeatherAPI) precisa ter ≥ 0.2 mm do céu na janela; (4) sem histórico horário (Supabase/nada), o
+  OWM vale sozinho. Lag descartado = a chuva do OWM não entra em `acumulo_ef`, `chuva_solo_48h`,
+  `chuva_bruta_mm` (texto) nem em "última chuva". O antigo `chuva-timing` (hora do dia / 2: "há 3h"
+  às 06h em todas as trilhas com lag) foi removido; com lag confirmado, o horário vem do METAR ou
+  fica em 2.0h. METARs: `prefetch_metar` (Data API da NOAA, aviationweather.gov, grátis e sem
+  chave: 1 consulta de estações + lotes de 8 aeroportos, porque a API corta em 400 boletins).
+  Falha = "sem_dado" e vale a regra (3). Auditoria em `dados_json.chuva_confirmacao` e no resumo
+  `[chuva-conf]` no fim do log. Aeroporto pequeno fecha de madrugada (SBSJ, SBMT: ~70% das horas)
+  e fica "incerto": não veta sozinho, mas a regra (3) ainda descarta se o modelo deu zero.
+  Testes: `tests/test_chuva_metar.py` e `TestLagFalsoDoOpenWeather` em `tests/test_pipeline_cenarios.py`.
 - **O `day_summary` de HOJE inclui a previsão do resto do dia (25/12/2026)**. O One Call devolve o
   dia inteiro, e as horas que ainda não passaram vêm da previsão. `chuva_prevista_resto_de_hoje()`
   desconta a chuva prevista do agora até 24h, pelo One Call ou, sem ele, pelo Open-Meteo, antes do
-  detector de lag, do `chuva_bruta_mm` e do `chuva-timing`. Ontem é dia fechado e não muda. Vale
+  detector de lag e do `chuva_bruta_mm`. Ontem NÃO é dia fechado no OWM (ver "Lag do OWM só com
+  confirmação"): o desconto resolve só o resto de hoje, a confirmação cobre os dois dias. Vale
   também para o WeatherAPI (fallback com o OWM em 429), que faz o mesmo. Na Reserva, às 16h20 de
   25/12, ele deu "hoje=1.2mm" com os 4 modelos em zero, e isso virou "última chuva há 8.2h". Caso: Reserva Natural Park, 25/12 às 15h50,
   com céu limpo. O OWM deu "hoje=6.2mm" por causa da chuva prevista para 17h–22h. O efeito foi lag
@@ -69,6 +89,8 @@ Histórico de chuva divergia da realidade. Causa raiz tripla, confirmada em log 
   Na tela, no e-mail e na narrativa, o rótulo é "chuva de ontem e hoje" (25/12/2026).
 - NUNCA reintroduzir timemachine como fonte de precipitação.
 - NUNCA comparar acumulados de fontes sem normalizar `chuva_penetracao` em ambas.
+- NUNCA deixar o `day_summary` do OWM criar chuva sozinho (sem METAR nem histórico horário que
+  confirme) nem estimar "última chuva" pela hora do dia (27/12/2026, Mobai).
 - O zero-rain shortcircuit foi REMOVIDO em jun/2026 (ver git history).
   Não recriar otimizações que pulem o histórico com base em forecast=0 —
   forecast zero não prova ausência de chuva passada. Com o batch OM a economia
@@ -106,6 +128,7 @@ OWM responde HTTP 429. Consumo medido no `api_usage_log` em 24/12/2026:
 - A cota parece **não zerar exatamente às 00h UTC**: em 24/12 o 429 continuou às 00h15 UTC e
   sumiu às 01h15 UTC. Não agendar rodada com OWM logo depois da meia-noite UTC.
 OM: **3 chamadas batch** no pipeline completo (forecast + histórico ERA5 + nowcast ICON) e 1 no Hourly.
+METAR (NOAA, sem cota conhecida): 1 consulta de estações + 1 por lote de 8 aeroportos (hoje 1 lote) por rodada completa.
 Testes da janela do histórico: `tests/test_om_historico_janela.py`, com respostas reais gravadas em
 `tests/fixtures/om_historico_24dez2026.json`.
 
@@ -908,7 +931,7 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 |---|---|
 | Previsão (pipeline) | OWM → Open-Meteo → WeatherAPI → Windy |
 | Histórico de chuva, clima e vento (pipeline) | OM batch → OM individual → WeatherAPI hora a hora (`_weatherapi_hist_horario`, 1 consulta por grupo, cacheada) → última condição gravada + secagem |
-| Chuva de hoje/ontem (detector de lag) | OWM day_summary → WeatherAPI history |
+| Chuva de hoje/ontem (detector de lag) | OWM day_summary → WeatherAPI history; só entra no solo com confirmação: METAR (NOAA) → histórico horário ≥ 0.2 mm |
 | Previsão (Hourly) | OWM → OM batch → WeatherAPI por grupo (`weatherapi_para_om`, mesmo formato do batch do OM) |
 | Calor (alertas) | OM → WeatherAPI |
 | Fogo (alertas) | INPE Queimadas → NASA FIRMS (`buscar_focos_com_fallback`) |
@@ -962,6 +985,8 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 - **Uma vez por dia, às 06h BRT** (era a cada 6h até 25/12/2026): só o cron-job.org (`workflow_dispatch`). O schedule nativo foi removido em
   25/12/2026 porque atrasava ou descartava os ticks.
 - Segredos nunca vão para o painel (`_mascarar`).
+- **METAR** (`check_metar`, 27/12/2026): linha "METAR aviationweather.gov (confirmação de chuva)".
+  Fora do ar = 🟡 (não falha o job): o pipeline confere o OWM só pelo Open-Meteo.
 - **Consumo do Resend** (`check_consumo_resend`, 25/12/2026): lista os e-mails pela API e conta os
   destinatários das últimas 24h contra `RESEND_LIMITE_DIA` (200, o ponto em que o 429
   `daily_quota_exceeded` apareceu em 25/12, depois de 5 rodadas do report). 🟡 a partir de 80%, 🔴 em 100%.
@@ -997,3 +1022,4 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 13. **NUNCA modificar o array ERA5 in-place no nowcast overlay** — sempre copiar com `list()` antes
 14. **`texto_dinamico` nunca usa jargão técnico de solo/hidrologia** (meia-vida, dossel, acúmulo efetivo) — tom conversacional, números continuam
 15. **Etapas de publicação externa (Instagram, etc.) nunca engolem erro em silêncio** — sempre propagar pra falhar o workflow visivelmente, mesmo com a gravação no banco já feita
+16. **Chuva só do OWM (`day_summary`) nunca entra no solo sem confirmação** (METAR ou histórico horário ≥ 0.2 mm, `decidir_lag_owm`), e "última chuva" nunca é estimada pela hora do dia

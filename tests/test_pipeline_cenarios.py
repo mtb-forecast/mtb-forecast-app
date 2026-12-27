@@ -151,12 +151,20 @@ class TestHistoricoDeChuva(_Base):
         c = self.sim(chuva_passada={10: 0.4}, nowcast={2: 0.0}).condicoes
         self.assertGreaterEqual(c["ultima_chuva_h"], 10.0)
 
-    def test_lag_do_open_meteo_e_coberto_pelo_day_summary(self):
-        r = self.sim(ow_hoje=10.0)
+    def test_lag_do_open_meteo_confirmado_pelo_metar_entra_no_solo(self):
+        # Joinville, 26/12: SBJV com -TSRA e o OM vendo pouco. A chuva do OWM entra.
+        r = self.sim(ow_hoje=10.0, metar="chuva", metar_chuva_h=(3,))
         c = r.condicoes
         pen = coef_bioma(Cenario())["chuva_penetracao"]
         self.assertAlmostEqual(c["acumulo_ef"], round(10.0 * pen * 0.9, 2), delta=0.06)
-        self.assertEqual(c["ultima_chuva_h"], 2.0)
+        self.assertAlmostEqual(c["ultima_chuva_h"], horas_desde(3), delta=0.11)   # horário do METAR
+        self.assertIn("METAR SBSI", r.saida)
+
+    def test_lag_sem_metar_mas_com_chuva_no_historico_entra(self):
+        chuva = {k_antes_de_ontem(-20): 0.5}   # um traço ontem: o modelo viu alguma coisa
+        r = self.sim(chuva_passada=chuva, ow_hoje=10.0)
+        self.assertIn("lag OM detectado", r.saida)
+        self.assertGreater(r.condicoes["acumulo_ef"], 3.0)
 
     def test_sem_lag_quando_as_fontes_batem_com_dossel_nos_dois_lados(self):
         """Invariante 2: OW e OM comparados já interceptados — mesma chuva não vira lag."""
@@ -166,6 +174,70 @@ class TestHistoricoDeChuva(_Base):
         pen = coef_bioma(Cenario())["chuva_penetracao"]
         self.assertAlmostEqual(c["acumulo_ef"], ef_esperado(chuva, pen, c["meia_vida_h"]), delta=0.11)
         self.assertNotIn("lag OM detectado", r.saida)
+
+
+class TestLagFalsoDoOpenWeather(_Base):
+    """Mobai Bike Park, 27/12/2026 06h: OWM "ontem" = 16.1mm (a previsão do temporal que não
+    veio), "hoje" = 3.4mm depois de descontar a previsão; Open-Meteo e ICON em 0.0; METAR de
+    SJC (9 km) sem chuva. O app gravou BAIXA ADERÊNCIA, MELHOR ESPERAR, "última chuva há 3h" e
+    "choveu 19.5mm". 20 das 25 trilhas com lag naquela rodada tinham o OM em 0.0."""
+
+    MOBAI = dict(nome="Mobai", trail_type="bikepark", exposicao="fechada", ow_ontem=16.1, ow_hoje=3.4)
+
+    def assertSoloSeco(self, r):
+        c = r.condicoes
+        self.assertEqual(c["acumulo_ef"], 0.0)
+        self.assertEqual(c["chuva_solo_48h"], 0.0)
+        self.assertIsNone(c["ultima_chuva_h"])
+        self.assertEqual(c["aderencia_status"], "SECO")
+        self.assertEqual(c["veredicto"], "DROP LIBERADO")
+        self.assertEqual(r.dados.get("chuva_bruta_mm"), 0.0)
+        self.assertNotIn("lag OM detectado", r.saida)
+        self.assertNotIn("[chuva-timing]", r.saida)
+        self.assertTextoCoerente(r)
+
+    def test_mobai_metar_sem_chuva_descarta_o_owm(self):
+        r = self.sim(**self.MOBAI, metar="seco")
+        self.assertSoloSeco(r)
+        self.assertIn("lag OWM descartado", r.saida)
+        self.assertIn("METAR SBSI a 9.0 km sem chuva", r.saida)
+        conf = r.dados["chuva_confirmacao"]
+        self.assertEqual(conf["lag"], "descartado")
+        self.assertEqual(conf["metar"]["estado"], "sem_chuva")
+
+    def test_mobai_sem_aeroporto_perto_tambem_descarta(self):
+        # Sem observação: o OWM sozinho, com OM e ICON em zero, não cria chuva.
+        self.assertSoloSeco(self.sim(**self.MOBAI))
+
+    def test_metar_vence_o_modelo_que_viu_um_traco(self):
+        r = self.sim(**self.MOBAI, chuva_passada={2: 0.0, 20: 0.4}, metar="seco")
+        self.assertIn("lag OWM descartado", r.saida)
+        self.assertLess(r.condicoes["acumulo_ef"], 0.5)
+
+    def test_trovoada_perto_do_aeroporto_nao_vale_como_sem_chuva(self):
+        # Taubaté, 26/12: TS/CB perto, a pancada pode ter caído na trilha. Sem chuva no
+        # aeroporto nem no modelo, o OWM continua sem confirmação.
+        r = self.sim(**self.MOBAI, metar="trovoada", metar_chuva_h=(12,))
+        self.assertEqual(r.dados["chuva_confirmacao"]["metar"]["estado"], "incerto")
+        self.assertNotIn("lag OM detectado", r.saida)
+
+    def test_aeroporto_longe_nao_veta(self):
+        r = self.sim(**self.MOBAI, chuva_passada={20: 0.5}, metar="seco", metar_dist_km=25.0)
+        self.assertEqual(r.dados["chuva_confirmacao"]["metar"]["estado"], "incerto")
+        self.assertIn("lag OM detectado", r.saida)   # o modelo viu chuva; o aeroporto está longe
+
+    def test_sem_historico_horario_o_owm_vale_sozinho(self):
+        # Open-Meteo e WeatherAPI fora, sem condição anterior: nada para conferir.
+        r = self.sim(ow_hoje=10.0, om_hist_fora=True)
+        self.assertIn("lag OM detectado", r.saida)
+        self.assertGreater(r.condicoes["acumulo_ef"], 0)
+
+    def test_confirmacao_vai_para_o_dados_json(self):
+        import json
+        r = self.sim(**self.MOBAI, metar="seco")
+        dj = json.loads(r.condicoes["dados_json"])
+        self.assertEqual(dj["chuva_confirmacao"]["lag"], "descartado")
+        self.assertEqual(dj["chuva_ceu_48h"], 0.0)   # antes saía sempre nulo
 
 
 class TestHojeDoOpenWeather(_Base):
@@ -200,7 +272,8 @@ class TestHojeDoOpenWeather(_Base):
     def test_lag_real_continua_detectado_descontando_a_previsao(self):
         ks = self._horas_restantes_hoje()
         prev = {ks[0]: 3.0}
-        r = self.sim(chuva_futura=prev, ow_hoje=10.0)   # 7mm já caíram, o OM não viu
+        # 7mm já caíram, o OM não viu, o aeroporto viu
+        r = self.sim(chuva_futura=prev, ow_hoje=10.0, metar="chuva", metar_chuva_h=(2,))
         c = r.condicoes
         pen = coef_bioma(Cenario())["chuva_penetracao"]
         self.assertIn("lag OM detectado", r.saida)
