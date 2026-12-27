@@ -1,4 +1,4 @@
-# Agenda dos workflows (27/12/2026)
+# Agenda dos workflows (revisada em 27/12/2026)
 
 O schedule nativo do GitHub Actions descartava ~80% dos ticks. Desde 23/12/2026, os workflows
 principais rodam pelo **cron-job.org** (fuso America/Sao_Paulo), que chama `workflow_dispatch`
@@ -33,6 +33,43 @@ O e-mail (`mtb-email.yml`) é disparado pelo próprio pipeline.
 | `noticia-clima.yml` | depois do pipeline completo, se verde | `workflow_run` |
 | `mtb-email.yml` | depois do pipeline completo | `workflow_dispatch` |
 | `mtb-forecast-parcial.yml` | manual | `workflow_dispatch` |
+
+## Linha do tempo de um dia (BRT)
+
+| Hora | Seg–Qui | Sex–Dom | Disparo |
+|---|---|---|---|
+| 02h | Hourly | Hourly | cron-job.org |
+| 06h | Pipeline completo, Hourly e check de APIs, em paralelo | idem | cron-job.org |
+| logo depois do pipeline | e-mail, Story de condição + mapa, notícia climática (se verde), dica, notícia externa → Reels | idem | `workflow_dispatch` pelo script / `workflow_run` |
+| 06h30 · 07h · 07h20 | reserva da dica, da notícia externa e do Reels (só postam se a cadeia não postou) | idem | schedule nativo |
+| 07h (seg) | renovação do token do Instagram | — | schedule nativo |
+| 08h | Stories das provas (contagem só às segundas) | idem | cron-job.org; reserva nativa 08h10 |
+| 10h | Hourly | Hourly | cron-job.org |
+| 12h | — | Pipeline completo (+ a mesma cadeia; dica, notícia externa e Reels não repetem) | cron-job.org |
+| 14h · 18h · 22h | Hourly | Hourly | cron-job.org |
+
+Às 06h o pipeline, o Hourly e o check de APIs rodam ao mesmo tempo: não há `concurrency` entre o pipeline e o
+Hourly. O Hourly só grava as colunas de previsão e só piora o `veredicto_12h`; o pipeline reescreve a linha
+inteira de `condicoes`. Só os jobs de post (dica, notícia externa, Reels, provas) e o check têm `concurrency`
+próprio, para não rodarem duas vezes em paralelo.
+
+## O que cada rodada faz
+
+| Workflow | Passos |
+|---|---|
+| `mtb-forecast-workflow.yml` | `mtb-forecast.py` (modelo de solo e veredicto das trilhas com favorito, pump tracks, dispara o e-mail) → `agregar_trilhas_compostas.py` → `alertas_risco.py` → `clima_sem_favorito.py` (os dois últimos com `continue-on-error`) |
+| `mtb-forecast-hourly.yml` | `mtb-forecast-only.py` (previsão de todas as trilhas, só piora o 12h) → `clima_sem_favorito.py` → `alertas_risco.py` → `post_instagram_alertas.py` |
+| `mtb-forecast-parcial.yml` | Pipeline completo só de um estado (`MTB_ESTADO`) ou de uma trilha (`TRILHA_DEBUG`), sem pump tracks, + compostas. Exige estado ou trilha |
+| `check-apis.yml` | `check_apis.py` (APIs, cotas, modelos de IA, token do Instagram) → e-mail de status aos admins em toda rodada |
+| `provas-instagram.yml` | `post_instagram_provas.py`; rodar de novo no mesmo dia só publica o que faltou |
+
+## Ao mudar um horário
+
+1. Ajustar no cron-job.org (fuso America/Sao_Paulo).
+2. Atualizar este arquivo, o comentário no topo do workflow e a tabela "Agenda" do README.
+3. Pipeline completo: `lib/schedule.ts` (`REPORT_SCHEDULE`, mostrado na tela do report por e-mail).
+4. Hourly: `OWM_HORAS_BRT` com as mesmas horas do cron, senão nenhuma rodada usa o OWM.
+5. Rodada nova com OWM: refazer a conta da cota abaixo.
 
 ## Cota do OpenWeather (1.000 chamadas por dia UTC)
 
