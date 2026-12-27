@@ -200,6 +200,17 @@ flowchart TD
     S2 --> S3[clima_sem_favorito.py<br/>continue-on-error]
 ```
 
+**Grupo de clima** (`mtb_grupo_clima.py`): trilhas a até 2 km uma da outra (`LIGACAO_KM`) ficam no mesmo grupo,
+encadeando; grupo com mais de 6 km de ponta a ponta (`DIAMETRO_MAX_KM`) é dividido em pedaços de até 3 km de raio.
+O grupo é a chave `local_key` e o seu ponto de previsão é o centro do grupo (`clima_lat`/`clima_lon`). Todas as
+consultas de tempo (OWM, `day_summary`, Open-Meteo, WeatherAPI, Windy) saem desse ponto, uma vez por grupo. Solo,
+bioma e METAR continuam pela coordenada de cada trilha. O agrupamento usa sempre todas as trilhas aprovadas, mesmo
+quando só as favoritas são processadas, para que o pipeline, o Hourly, o `clima_sem_favorito.py` e o calor do
+`alertas_risco.py` vejam os mesmos grupos. Em 27/12/2026: 165 trilhas, 102 grupos, 33 com favorita, nenhuma trilha
+a mais de 1.9 km do ponto do grupo. Até essa data o grupo era o nome do bairro, que juntava trilhas a 72 km uma da
+outra e separava vizinhas a 770 m. Fluxo em [docs/fluxos.md](docs/fluxos.md#2b-grupo-de-clima-por-distância-mtb_grupo_clima),
+fórmula em [docs/formulas-modelo.md](docs/formulas-modelo.md#grupo-de-clima-por-distância-mtb_grupo_climapy-27122026).
+
 **Disjuntores:** o 1º 429 do OpenWeather (`_OWM_COTA_ESGOTADA`) ou do Open-Meteo (`_OM_INDISPONIVEL`) desliga a
 fonte no resto da execução; a IA sai depois de 2 falhas seguidas (`_LLM_FALHAS_SEGUIDAS`). Nenhum erro é repetido
 quando há reserva; só a última fonte da cadeia tenta de novo.
@@ -216,10 +227,10 @@ flowchart LR
     FO -->|grupos com favorita,<br/>horas OWM_HORAS_BRT| OWMH{OpenWeather}
     OWMH -->|outros grupos / erro / 429| OMH{Open-Meteo batch}
     OMH -->|erro| WAH[WeatherAPI<br/>weatherapi_para_om]
-    CSF -->|mesma região| REG[report da trilha monitorada<br/>+ chuva do OM depois dele]
+    CSF -->|mesmo grupo de clima| REG[report da trilha monitorada<br/>+ chuva do OM depois dele]
     CSF -->|fora da região| OMC{Open-Meteo} -->|erro| WAC[WeatherAPI]
     AR -->|fogo| INPE{INPE Queimadas} -->|erro| FIRMS[NASA FIRMS<br/>VIIRS ×3]
-    AR -->|calor| OMA{Open-Meteo} -->|erro| WAA[WeatherAPI]
+    AR -->|calor · 1 ponto por grupo| OMA{Open-Meteo} -->|erro| WAA[WeatherAPI]
     PIA --> IG[Meta Graph API<br/>Stories]
 ```
 
@@ -264,7 +275,7 @@ cairia nos IPs da Vercel.
 | Previsão (Hourly) | OpenWeather (grupos com favorita, horas de `OWM_HORAS_BRT`) → Open-Meteo batch → WeatherAPI | `mtb-forecast-only.py` |
 | Histórico de chuva, clima e vento | Open-Meteo batch → Open-Meteo individual → WeatherAPI hora a hora → última condição + secagem | `mtb-forecast.py` |
 | Chuva de hoje/ontem (lag) | OWM `day_summary` → WeatherAPI history; só entra no solo confirmada por METAR → histórico horário ≥ 0.2 mm | `mtb-forecast.py`, `mtb_chuva_metar.py` |
-| Clima das trilhas sem favorito | report da monitorada da mesma região · fora dela Open-Meteo → WeatherAPI | `clima_sem_favorito.py` |
+| Clima das trilhas sem favorito | report da monitorada do mesmo grupo de clima · fora dele Open-Meteo → WeatherAPI | `clima_sem_favorito.py` |
 | Calor | Open-Meteo → WeatherAPI | `alertas_risco.py` |
 | Fogo | INPE Queimadas → NASA FIRMS | `alertas_risco.py` |
 | Narrativa | DeepSeek → Claude Haiku → Gemini → Groq → texto local | `mtb-forecast.py` |
@@ -464,7 +475,7 @@ status, cor nem ordem. O mesmo texto aparece no card, no mapa, na página, no fe
 
 As **trilhas sem favorito** não passam pelo modelo de solo (`aderencia_status = 'SEM FAVORITO'`), mas mostram o
 clima: última chuva, chuva de ontem e hoje, temperatura e previsão (24h e próximos 3 dias). Se uma trilha
-monitorada da mesma região (`local_key`) tem report de hoje, o script copia o report dela (a chuva do céu,
+monitorada do mesmo grupo de clima (`local_key`, trilhas a até 2 km) tem report de hoje, o script copia o report dela (a chuva do céu,
 `dados_json.chuva_ceu_48h`, nunca a que passou pela mata dela) e soma a chuva que caiu depois. Fora disso, usa o
 Open-Meteo, com reserva na WeatherAPI. Não usa crédito pago. No app elas aparecem em azul claro com o rótulo
 "Previsão climática" (tom `azul` do `CardTrilhaAgora`), também no Story do mapa. Detalhes, solo e veredicto só
@@ -714,6 +725,9 @@ serve aos testes; `requirements-lock.txt` fixa as versões no CI.
 - Rajada prevista de 40–50 km/h pesa 2 (era 3), com pisos de 40/50 km/h; inclinação só pesa com solo úmido;
   relato dos riders usa o limiar do modelo.
 - `condicoes_log` grava também `veredicto_12h`, `aderencia_status`, `motivo_veredicto` e `rajada_12h`.
+- Grupo de clima por distância (`mtb_grupo_clima.py`): trilhas a até 2 km juntas, ponto de previsão no centro do
+  grupo, solo e METAR por trilha. Substitui o grupo por nome de bairro; mesmos grupos no pipeline, no Hourly, no
+  clima das trilhas sem favorito e no calor dos alertas.
 - Hourly em 02/06/10/14/18/22h BRT; dica, notícia externa e Reels encadeados no fim do pipeline.
 - Stories de provas de Enduro, DH e Mountain Bike (`provas`, `/admin/provas`).
 - README com a arquitetura detalhada (agenda, cadeia de workflows, fontes e reservas).
