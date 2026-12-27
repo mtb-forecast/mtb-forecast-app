@@ -280,10 +280,27 @@ PROMPT_SISTEMA = (
 )
 
 
-def resumir_com_claude(achados: list[dict], chave: str, timeout: int = 120) -> str | None:
-    """Claude escreve o 'o que fazer'. None em qualquer falha (aí entra o resumo_local)."""
-    if not chave or not achados:
-        return None
+def motivo_erro_claude(code: int | None, corpo: bytes | str | None) -> str:
+    """Motivo legível da falha, para o e-mail dizer por que o resumo não veio do Claude."""
+    txt = corpo.decode("utf-8", "replace") if isinstance(corpo, bytes) else (corpo or "")
+    if "credit balance" in txt.lower():
+        return "sem crédito na API (Plans & Billing no console.anthropic.com)"
+    if code in (401, 403):
+        return f"chave da API inválida (HTTP {code})"
+    if code == 429:
+        return "limite de uso da API (HTTP 429)"
+    if code is not None and code >= 500:
+        return f"API fora do ar (HTTP {code})"
+    return f"HTTP {code}" if code is not None else "sem resposta"
+
+
+def resumir_com_claude(achados: list[dict], chave: str, timeout: int = 120) -> tuple[str | None, str | None]:
+    """Claude escreve o 'o que fazer'. Retorna (texto, motivo da falha); com falha, texto None e
+    entra o resumo_local."""
+    if not achados:
+        return None, None
+    if not chave:
+        return None, "ANTHROPIC_API_KEY ausente"
     corpo = {
         "model": CLAUDE_MODEL,
         "max_tokens": 4000,
@@ -299,12 +316,16 @@ def resumir_com_claude(achados: list[dict], chave: str, timeout: int = 120) -> s
         with urllib.request.urlopen(req, timeout=timeout) as r:
             resp = json.loads(r.read())
     except urllib.error.HTTPError as e:
-        print(f"[claude] HTTP {e.code}: {e.read()[:300]!r}")
-        return None
+        corpo = e.read()[:500]
+        print(f"[claude] HTTP {e.code}: {corpo!r}")
+        return None, motivo_erro_claude(e.code, corpo)
     except (urllib.error.URLError, TimeoutError, ValueError) as e:
         print(f"[claude] falhou: {e}")
-        return None
-    return extrair_texto_claude(resp)
+        return None, "sem resposta"
+    texto = extrair_texto_claude(resp)
+    if texto:
+        return texto, None
+    return None, "recusou" if resp.get("stop_reason") == "refusal" else "resposta vazia"
 
 
 def extrair_texto_claude(resp: dict) -> str | None:
@@ -315,7 +336,16 @@ def extrair_texto_claude(resp: dict) -> str | None:
     return texto or None
 
 
-def montar_relatorio(achados: list[dict], resumo: str | None, agora: datetime, n_monitoradas: int) -> dict:
+def _autor_resumo(resumo: str | None, achados: list[dict], motivo: str | None) -> str:
+    if resumo:
+        return "Claude"
+    if not achados:
+        return "lista automática (nada para resumir)"
+    return f"lista automática (Claude indisponível: {motivo or 'motivo desconhecido'})"
+
+
+def montar_relatorio(achados: list[dict], resumo: str | None, agora: datetime, n_monitoradas: int,
+                     motivo_sem_claude: str | None = None) -> dict:
     verm = sum(1 for a in achados if a["nivel"] == VERMELHO)
     amar = len(achados) - verm
     if verm:
@@ -329,7 +359,7 @@ def montar_relatorio(achados: list[dict], resumo: str | None, agora: datetime, n
         f"AUDITORIA DIÁRIA MTB FORECASTER · {dia}",
         f"Status: {icone} {status}",
         f"Trilhas monitoradas conferidas: {n_monitoradas}",
-        f"Resumo feito por: {'Claude' if resumo else 'lista automática (Claude indisponível)'}",
+        f"Resumo feito por: {_autor_resumo(resumo, achados, motivo_sem_claude)}",
         "",
         "O que fazer:",
         resumo or resumo_local(achados),
@@ -419,8 +449,9 @@ def main(argv=None) -> int:
     achados, n_mon = coletar(sb_url, chave, agora)
     print(texto_achados(achados) or "Nenhum achado.")
 
-    resumo = None if args.dry_run else resumir_com_claude(achados, os.getenv("ANTHROPIC_API_KEY", ""))
-    rel = montar_relatorio(achados, resumo, agora, n_mon)
+    resumo, motivo = (None, "dry-run") if args.dry_run else \
+        resumir_com_claude(achados, os.getenv("ANTHROPIC_API_KEY", ""))
+    rel = montar_relatorio(achados, resumo, agora, n_mon, motivo)
     if args.dry_run:
         print("\n" + rel["assunto"] + "\n\n" + rel["mensagem"])
         return 0

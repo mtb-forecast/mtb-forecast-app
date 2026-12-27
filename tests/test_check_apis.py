@@ -331,3 +331,31 @@ class TestBrevo(Base):
     def test_chave_invalida_vermelho(self):
         ca.resultado_brevo(401, None, 10, None)
         self.assertEqual(self.linha("Brevo (fallback de e-mail)")["emoji"], "🔴")
+
+
+class TestCreditoAnthropic(Base):
+    def test_sem_credito_vermelho(self):
+        body = {"type": "error", "error": {"type": "invalid_request_error",
+                "message": "Your credit balance is too low to access the Anthropic API."}}
+        ca.resultado_credito_anthropic("Anthropic (crédito)", 400, body, 10, None)
+        r = self.linha("Anthropic (crédito)")
+        self.assertEqual(r["emoji"], "🔴")
+        self.assertIn("Sem crédito", r["detail"])
+
+    def test_ok_verde(self):
+        ca.resultado_credito_anthropic("Anthropic (crédito)", 200, {"model": "x"}, 10, None, modelo="claude-haiku-5-5")
+        self.assertEqual(self.linha("Anthropic (crédito)")["emoji"], "🟢")
+
+    def test_modelo_da_sonda_prefere_haiku(self):
+        self.assertEqual(ca.modelo_sonda_credito({"claude-opus-5-5": [], "claude-haiku-4-5-20251001": []}),
+                         "claude-haiku-4-5-20251001")
+        self.assertEqual(ca.modelo_sonda_credito({}), "claude-haiku-5-5")
+
+    def test_check_anthropic_faz_a_sonda(self):
+        lista = {"data": [{"id": "claude-haiku-5-5"}]}
+        sem = {"error": {"message": "Your credit balance is too low"}}
+        self.fila([(200, lista, 5, None), (400, sem, 5, None)])
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "k"}):
+            ca.check_anthropic({"claude-haiku-5-5": ["a.py"]})
+        self.assertEqual(self.linha("Anthropic API (Claude)")["emoji"], "🟢")
+        self.assertEqual(self.linha("Anthropic (crédito)")["emoji"], "🔴")

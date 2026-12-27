@@ -1141,6 +1141,10 @@ e o histórico ficou sem chuva hora a hora e sem clima.
   `resumo_status()` (assunto 🟢 tudo ok / 🟡 N avisos / 🔴 N falhas; falhas e avisos detalhados, 🟢 só pelo
   nome) via `alerta_admin.py --de-arquivo`. Pedido do usuário: quer saber como estão os serviços mesmo sem
   falha. Se o script quebrar antes do painel, sai um e-mail 🔴 "o check não rodou".
+- **Crédito da Anthropic** (`check_credito_anthropic`, 27/12/2026): listar modelos funciona sem saldo, então a
+  linha da Anthropic ficava 🟢 com a conta zerada (a auditoria caiu com "credit balance is too low"). Agora uma
+  chamada de 1 token ao Haiku em uso (`modelo_sonda_credito`) gera a linha "Anthropic (crédito)": 🔴 sem crédito
+  (falha o job), 🟡 em 429.
 - **Token do Instagram** (`check_instagram_token`, 25/12/2026): `debug_token` com o app token. 🟡 a menos de
   21 dias da expiração, 🔴 a menos de 7 ou token inválido, 🟢 se não expira (token de Página).
 
@@ -1160,7 +1164,8 @@ feito, para ser lido pelo Duet (agente de IA no Gmail). **Só lê**: não grava 
   Mudou uma regra do app (rótulo de veredicto/aderência, limiar, horário do pipeline): revisar os limiares no topo do script.
 - **Resumo pelo Claude, não pelo DeepSeek** (decisão do usuário): `CLAUDE_MODEL = "claude-opus-5-5"`, effort
   `medium`, `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`). Falha ou recusa = lista dos
-  achados montada pelo script (`resumo_local`), e o e-mail diz qual dos dois escreveu.
+  achados montada pelo script (`resumo_local`), e o e-mail diz qual dos dois escreveu e por que o Claude
+  falhou (`motivo_erro_claude`: sem crédito, chave inválida, 429, fora do ar).
 - **E-mail** pelo `alerta_admin.py --de-arquivo`, assunto 🟢/🟡/🔴. Rótulos fixos que o prompt do Duet usa:
   "Status:", "O que fazer:", "Achados:". Não renomear sem atualizar o prompt.
 - 09h BRT pelo cron-job.org, sem schedule nativo de reserva (mandaria dois e-mails). Interruptor
