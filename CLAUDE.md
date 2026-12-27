@@ -262,6 +262,14 @@ captura a interação — céu fechado + ar saturado = secagem muito mais lenta.
 
 ---
 
+## Histórico `condicoes_log` (desde 25/07/2026)
+
+Snapshot append-only de cada trilha monitorada a cada rodada completa (nunca apagado; ~1 MB/mês).
+Desde 27/12/2026 grava também `veredicto_12h`, `aderencia_status`, `motivo_veredicto` e
+`rajada_12h` (migration `20261227143906`): o app mostra o pior entre 12h e 48h, e o motivo diz
+qual gatilho causou cada cor. Antes disso, a análise de "quanto amarelo e por quê" só dá para
+reconstruir pelos números de chuva. O Hourly não grava no log.
+
 ## Colunas de auditoria em `condicoes` (jun/2026)
 
 Novas colunas adicionadas para facilitar diagnóstico e calibração:

@@ -95,6 +95,11 @@ class TestDiaSeco(_Base):
             self.assertIsNotNone(c[col], col)
         self.assertEqual(r.log["veredicto"], c["veredicto"])
         self.assertEqual(r.log["acumulo_ef"], c["acumulo_ef"])
+        # 27/12/2026: cor que o rider viu e o gatilho dela
+        self.assertEqual(r.log["veredicto_12h"], c["veredicto_12h"])
+        self.assertEqual(r.log["aderencia_status"], c["aderencia_status"])
+        self.assertEqual(r.log["motivo_veredicto"], c["motivo_veredicto"])
+        self.assertIsInstance(r.log["rajada_12h"], (int, float))
         self.assertTextoCoerente(r)
 
 
