@@ -74,8 +74,13 @@ próprio, para não rodarem duas vezes em paralelo.
 
 ## Cota do OpenWeather (1.000 chamadas por dia UTC)
 
-Em 27/12/2026: 102 grupos de clima (por distância, `mtb_grupo_clima.py`), 33 com trilha favoritada,
-19 pump tracks.
+A unidade da conta é o **grupo de clima** (`mtb_grupo_clima.py`), não a trilha. Trilhas a até 2 km uma da outra
+ficam no mesmo grupo, e um grupo com mais de 6 km de ponta a ponta é dividido. Cada grupo tem um ponto de previsão,
+o centro do grupo, e as consultas de tempo saem dele uma vez por grupo. O pipeline, o Hourly, o
+`clima_sem_favorito.py` e o calor do `alertas_risco.py` usam os mesmos grupos, montados sempre com todas as
+trilhas aprovadas. Só os grupos com trilha favoritada gastam OWM; os outros usam o Open-Meteo.
+
+Em 27/12/2026: 165 trilhas, 102 grupos de clima, 33 com trilha favoritada, 19 pump tracks.
 
 | Consumidor | Conta | Por dia |
 |---|---|---|
@@ -88,4 +93,10 @@ Medido no `api_usage_log` em 26 e 27/12/2026, antes do grupo por distância (34 
 (53 onecall + 68 day_summary) e Hourly 34 por rodada. Se a leitura dos favoritos falhar, o Hourly consulta os 102
 grupos (612/dia): ≈ 732/850. Grupo novo com favorita, rodada extra ou horário novo exigem refazer a conta
 (ver CLAUDE.md). Rodada manual do pipeline: +118; parcial: 3 × grupos com favorita do recorte, sem pump tracks.
+Favorita numa trilha de um grupo que ainda não tinha favorita soma 3 por rodada do pipeline e 6 por dia no
+Hourly (cerca de +9 a +12 por dia). Favorita num grupo que já tinha não muda nada. Trilha nova a até 2 km de
+outra entra no grupo dela e também não muda a conta. Para recontar os grupos com favorita, rodar
+`agrupar` do `mtb_grupo_clima.py` com as coordenadas de todas as trilhas aprovadas, ou contar as
+linhas `[fonte] <grupo>: owm` no log de uma rodada do Hourly num horário de `OWM_HORAS_BRT` (o log tem uma linha
+por grupo, e só os grupos com favorita saem com `owm`).
 Não agendar rodada com OWM logo depois da meia-noite UTC: a cota não zera exatamente às 00h.
