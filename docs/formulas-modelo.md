@@ -604,16 +604,20 @@ A tabela completa de fatores, pesos de produção, limiares e ajustes pós-model
 
 - Base pela aderência: BAIXA 4 · BOA - ÚMIDO 2 · GRIP 1 · SECO 0.
 - Chuva: pico 3h ≥ 15 mm +3, ≥ 10 mm +1; próximas 3h ≥ 10 mm +2, ≥ 5 mm +1; chuva prevista ≥ 8 mm +1.
-- Vento: sustentado ≥ 12 m/s +1; rajada prevista ≥ 40 km/h +3, ≥ 25 km/h (aberta) / 30 km/h (fechada) +1;
+- Vento: sustentado ≥ 12 m/s +1; rajada prevista ≥ 40 km/h +2 (pisos: ≥ 40 nunca DROP LIBERADO limpo, ≥ 50 sempre
+  MELHOR ESPERAR), ≥ 25 km/h (aberta) / 30 km/h (fechada) +1;
   vento histórico nível 3 +2, nível 2 +1 (+1 com solo encharcado), nível 1 com solo encharcado +1.
-- Terreno: inclinação > 30% +2, > 20% +1 (só com umidade); natural úmida +1; bikepark −1 (+2 se saturado).
+- Terreno: inclinação > 30% +2, > 20% +1 (só com BOA - ÚMIDO ou BAIXA); natural úmida +1; bikepark −1 (+2 se saturado).
 - Tendência: piora para BAIXA +2, para BOA +1, melhora −1.
+- **Teto da previsão** (`_TETO_PONTOS_PREVISAO = 2`): pico de 3h, chuva iminente, `rain_alto`, `vento_alto`,
+  rajada prevista < 40 km/h, natural inclinada com chuva prevista e piora/melhora prevista somam no máximo 2.
 - Classificação: ≤ 1 DROP LIBERADO · ≤ 3 Veja os alertas · ≥ 4 MELHOR ESPERAR.
 - Depois: override de chuva e rajada das próximas 12h, nos veredictos de 12h e de 48h, pela regra única
-  `mtb_regras_previsao.nivel_previsao_12h` (a mesma do Hourly): chuva em 12h > 10 mm, ≥ 7 mm em 3h ou rajada
+  `mtb_regras_previsao.nivel_previsao_12h` (a mesma do Hourly): chuva em 12h > 20 mm, ≥ 10 mm em 3h ou rajada
   ≥ 50 km/h → MELHOR ESPERAR; chuva em 12h > 3 mm, um dos 2 primeiros blocos de 6h > 3 mm, ≥ 3 mm em 3h ou
   rajada ≥ 40 km/h → tira o DROP LIBERADO limpo. Não mexe na aderência. Depois, override de vento futuro
-  (rajada D+1..D+3 ≥ 50 km/h → MELHOR ESPERAR), relatos de riders das últimas 24h (lama → MELHOR ESPERAR),
+  (rajada D+1..D+3 ≥ 50 km/h → MELHOR ESPERAR), relatos de riders das últimas 24h (mesmo limiar do modelo;
+  lama → MELHOR ESPERAR),
   e só então a narrativa.
 
 ---

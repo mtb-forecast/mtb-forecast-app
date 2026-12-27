@@ -1,6 +1,7 @@
 # Mapa de Veredictos — MTB Forecaster
 
-> Atualizado em 27/12/2026 (regra única do 12h em `mtb_regras_previsao.py`; previsão não mexe na aderência)
+> Atualizado em 27/12/2026 (regra única do 12h em `mtb_regras_previsao.py`; previsão não mexe na aderência;
+> previsão conta no máximo 2 pontos; rajada de 40–50 km/h pesa 2, com pisos; relato usa o limiar do modelo)
 > com a calibração de produção (`tests/fixtures/calibracao_modelo_25dez2026.json`)
 > e o código de `veredicto()`, dos overrides e de `ajustar_por_observacoes()` em `mtb-forecast.py`.
 
@@ -14,6 +15,23 @@
 
 Os limiares ficam na tabela `veredicto_limiares` (`limiar_max` 1 e 3). Sem a tabela, o código usa 1 e 3.
 O risco nunca fica negativo (`max(0, risco)`).
+
+**A previsão conta uma vez só** (`_TETO_PONTOS_PREVISAO = 2`, 27/12/2026). Os fatores marcados com 🔮 nas
+tabelas abaixo vêm só da previsão e somam, juntos, no máximo 2 pontos (a melhora prevista desconta dentro
+dessa soma):
+
+```python
+risco = max(0, risco_solo_e_estrutura + min(risco_previsao, 2))
+```
+
+Antes, a mesma chuva prevista entrava 4 ou 5 vezes (`rain_alto`, pico de 3h, piora prevista, inclinada com
+chuva...). Em 27/12, 6 trilhas com grip perfeito e céu limpo estavam em MELHOR ESPERAR (ZigZag com 9 mm
+previstos, Trilha do cipó com 7.7 mm). Com o solo bom, a previsão sozinha leva no máximo a "Veja os alertas";
+MELHOR ESPERAR por previsão vem só das regras fortes (override das 12h e pisos de rajada).
+
+**Pisos de rajada prevista** (constantes de `mtb_regras_previsao.py`), aplicados depois da soma: rajada
+≥ 40 km/h nunca sai DROP LIBERADO limpo (risco ≥ limiar 1 + 1) e ≥ 50 km/h sempre sai MELHOR ESPERAR
+(risco ≥ limiar 2 + 1).
 
 ---
 
@@ -32,19 +50,19 @@ O risco nunca fica negativo (`max(0, risco)`).
 
 | Fator | Peso | Condição |
 |-------|------|----------|
-| pico_3h_muito_alto | 3 | maior soma de 3h seguidas na previsão ≥ 15 mm |
-| pico_3h_alto | 1 | pico 3h ≥ 10 mm |
-| chuva_iminente_alta | 2 | soma das próximas 3h ≥ 10 mm |
-| chuva_iminente | 1 | soma das próximas 3h ≥ 5 mm |
-| rain_alto | 1 | chuva prevista ≥ 8 mm |
+| 🔮 pico_3h_muito_alto | 3 | maior soma de 3h seguidas na previsão ≥ 15 mm |
+| 🔮 pico_3h_alto | 1 | pico 3h ≥ 10 mm |
+| 🔮 chuva_iminente_alta | 2 | soma das próximas 3h ≥ 10 mm |
+| 🔮 chuva_iminente | 1 | soma das próximas 3h ≥ 5 mm |
+| 🔮 rain_alto | 1 | chuva prevista ≥ 8 mm |
 
 ### Vento
 
 | Fator | Peso | Condição |
 |-------|------|----------|
-| vento_alto | 1 | vento sustentado previsto ≥ 12 m/s |
-| rajada_tempestade | 3 | rajada prevista ≥ 40 km/h |
-| rajada_prevista | 1 | rajada prevista ≥ 25 km/h (aberta) ou ≥ 30 km/h (fechada/mista), abaixo de 40 |
+| 🔮 vento_alto | 1 | vento sustentado previsto ≥ 12 m/s |
+| rajada_tempestade | 2 | rajada prevista ≥ 40 km/h (era 3 até 27/12/2026, migration `20261227150000`; com 3, grip perfeito + 40 km/h em trilha natural dava MELHOR ESPERAR). Fora do teto da previsão, com os pisos acima |
+| 🔮 rajada_prevista | 1 | rajada prevista ≥ 25 km/h (aberta) ou ≥ 30 km/h (fechada/mista), abaixo de 40 |
 | vento_estrutural_alto | 2 | vento histórico nível 3 (tempestade) |
 | vento_estrutural_med | 1 | vento histórico nível 2 (ventos fortes) |
 | solo_encharcado | 1 | vento histórico nível 1 ou 2 com solo não descansado |
@@ -53,10 +71,10 @@ O risco nunca fica negativo (`max(0, risco)`).
 
 | Fator | Peso | Condição |
 |-------|------|----------|
-| inclinacao_alta | 2 | inclinação > 30%, só com solo úmido ou chuva prevista |
+| inclinacao_alta | 2 | inclinação > 30%, só com BOA - ÚMIDO ou BAIXA (antes bastava chuva prevista ou 0.1 mm no solo) |
 | inclinacao_media | 1 | inclinação > 20%, mesma condição |
 | trilha_natural_umida | 1 | `trail_type=natural` com BOA - ÚMIDO ou BAIXA |
-| trilha_natural_inclinada | 1 | natural, inclinação > 20% e chuva prevista (quando não pegou o anterior) |
+| 🔮 trilha_natural_inclinada | 1 | natural, inclinação > 20% e chuva prevista (quando não pegou o anterior) |
 | bikepark_saturado | 2 | bikepark com solo saturado |
 | bikepark_reduz | −1 | bikepark fora de BAIXA ADERÊNCIA |
 
@@ -64,9 +82,9 @@ O risco nunca fica negativo (`max(0, risco)`).
 
 | Fator | Peso | Condição |
 |-------|------|----------|
-| piora_prevista_severa | 2 | aderência futura vai para BAIXA |
-| piora_prevista | 1 | vai de SECO/GRIP para BOA - ÚMIDO |
-| melhora_prevista | −1 | aderência futura melhor que a atual |
+| 🔮 piora_prevista_severa | 2 | aderência futura vai para BAIXA |
+| 🔮 piora_prevista | 1 | vai de SECO/GRIP para BOA - ÚMIDO |
+| 🔮 melhora_prevista | −1 | aderência futura melhor que a atual |
 
 A chuva prevista passa pela mata (`chuva_penetracao`) antes de virar acúmulo na aderência futura.
 
@@ -79,7 +97,7 @@ A chuva prevista passa pela mata (`chuva_penetracao`) antes de virar acúmulo na
 
    | Nível | Condição (qualquer uma) | Efeito |
    |---|---|---|
-   | MELHOR ESPERAR | chuva em 12h > 10 mm · ≥ 7 mm em 3h dentro das 12h · rajada em 12h ≥ 50 km/h | DROP LIBERADO (limpo ou com alertas) → MELHOR ESPERAR |
+   | MELHOR ESPERAR | chuva em 12h > 20 mm · ≥ 10 mm em 3h dentro das 12h · rajada em 12h ≥ 50 km/h (eram 10 mm e 7 mm até 27/12/2026: o Mobai, com grip, céu limpo e 10.6 mm previstos, saía ESPERAR) | DROP LIBERADO (limpo ou com alertas) → MELHOR ESPERAR |
    | Alerta | chuva em 12h > 3 mm · um dos 2 primeiros blocos de 6h > 3 mm · ≥ 3 mm em 3h · rajada em 12h ≥ 40 km/h | DROP LIBERADO limpo → "Veja os alertas" |
 
    **Não mexe na aderência** (27/12/2026): ela é o solo de agora, e previsão não é chuva que caiu. Trilha em
@@ -87,8 +105,10 @@ A chuva prevista passa pela mata (`chuva_penetracao`) antes de virar acúmulo na
    `tests/test_regras_previsao.py` falha se o pipeline e o Hourly divergirem.
 2. **`_aplicar_override_vento_futuro`**: rajada nos dias D+1 a D+3 ≥ 50 km/h → MELHOR ESPERAR;
    de 40 a 50 km/h → "Veja os alertas". Os overrides só pioram o veredicto.
-3. **`ajustar_por_observacoes`** (relatos de riders): seco −1, grip/boa 0, baixa +1, lama +2,
-   teto de +2. Relato de lama põe a aderência em BAIXA e o veredicto em MELHOR ESPERAR.
+3. **`ajustar_por_observacoes`** (relatos de riders das últimas 24h): seco −1, grip/boa 0, baixa +1,
+   lama +2, teto de +2. Só piora. Vira MELHOR ESPERAR com a mesma régua do `veredicto()`: risco acima de
+   `veredicto_limiares[1]` (hoje 3); antes bastava risco ≥ 3. Relato de lama põe a aderência em BAIXA e o
+   veredicto em MELHOR ESPERAR.
 4. **`finalizar_narrativa`**: o texto é gerado só depois disso, com o veredicto exibido.
 
 ## Veredicto exibido
@@ -106,5 +126,6 @@ grava em trilha sem favorito. Limitação: um alerta que some da previsão fica 
 - Mais chuva, passada ou prevista, ou mais rajada nunca melhora o veredicto.
 - BAIXA ADERÊNCIA nunca sai como DROP LIBERADO limpo.
 - Os overrides só pioram.
+- Com SECO ou GRIP, a previsão sozinha (sem as regras fortes) não passa de "Veja os alertas".
 - A previsão nunca muda a aderência de agora (`aderencia_status`, `acumulo_ef`).
 - Pipeline e Hourly dão o mesmo nível para os mesmos números (`tests/test_regras_previsao.py`).
