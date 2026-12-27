@@ -2,7 +2,8 @@
 
 > Gerado a partir de `mtb-forecast.py`. **Revisado em 27/12/2026**: o lag do OWM só entra no solo com
 > confirmação (METAR ou histórico horário, teto de 4×), a previsão não mexe mais no solo de agora
-> (`aderencia_status`), e a regra de chuva e rajada das 12h fica num módulo só (`mtb_regras_previsao.py`).
+> (`aderencia_status`), a regra de chuva e rajada das 12h fica num módulo só (`mtb_regras_previsao.py`), e o
+> tempo é consultado no ponto do grupo de clima por distância (`mtb_grupo_clima.py`).
 > Revisão de 26/12/2026: cascata de fontes com reserva no
 > primeiro erro (a fusão 70/30 saiu), janela do histórico de anteontem 00h até agora, nowcast ICON
 > com concordância, nomes atuais do bioma (`chuva_penetracao`, `sol_penetracao`, `vento_penetracao`,
@@ -32,9 +33,45 @@ fonte no resto da execução. Retry só na última fonte da cadeia.
 > **Removido em jun/2026:** OpenWeather Timemachine. O One Call 3.0 devolve 1 única hora por chamada:
 > nunca usar como fonte de chuva acumulada nem de clima histórico.
 
+### Grupo de clima por distância (`mtb_grupo_clima.py`, 27/12/2026)
+
+As consultas de tempo não saem por trilha: saem uma vez por **grupo de clima** (`local_key`), no ponto de
+previsão do grupo. Vale para OWM (onecall e `day_summary`), Open-Meteo (previsão, histórico e nowcast),
+WeatherAPI e Windy, no pipeline, no Hourly, no `clima_sem_favorito` e no calor do `alertas_risco`.
+
+```python
+# distância entre trilhas: haversine, R = 6371 km
+d = 2 * 6371 * asin(sqrt(sin²(Δφ/2) + cos φ1 · cos φ2 · sin²(Δλ/2)))
+
+# 1. ligação simples (union-find), trilhas em ordem fixa (lat, lon, id)
+if d(i, j) <= LIGACAO_KM (2.0):        mesmo grupo, encadeando
+# 2. trava de tamanho
+if diâmetro(grupo) > DIAMETRO_MAX_KM (6.0):
+    dividir em pedaços de raio DIAMETRO_MAX_KM / 2 (3 km) a partir de sementes em ordem fixa
+# 3. ponto de previsão = centro da caixa (não a média), arredondado a 4 casas
+clima_lat = round((min(lat) + max(lat)) / 2, 4)
+clima_lon = round((min(lon) + max(lon)) / 2, 4)
+local_key = f"g{clima_lat:.4f},{clima_lon:.4f}"
+```
+
+- **Sempre com todas as trilhas aprovadas** (`aplicar(trilhas, todas)`): o pipeline só processa as favoritas,
+  mas agrupa com todas, para dar os mesmos grupos dos outros scripts. Se a consulta das coordenadas falhar,
+  agrupa só entre as carregadas e avisa no log. Trilha sem grupo usa a própria coordenada (`coord_clima`).
+- **O que fica por trilha:** solo (`_lookup_solo`), bioma e `chuva_penetracao`, exposição, inclinação e o METAR
+  (aeroporto mais próximo da trilha). Só o tempo vem do ponto do grupo. Duas trilhas do mesmo grupo recebem a
+  mesma chuva do céu, mas podem ter acúmulo e aderência diferentes pela mata e pelo solo.
+- **Efeito na cota:** o OWM é consultado por grupo com favorita (pipeline: × 3 + pump tracks; Hourly: × 6).
+  Em 27/12/2026: 165 trilhas, 102 grupos, 33 com favorita, nenhuma trilha a mais de 1.9 km do ponto.
+- **Por que mudou:** até 27/12/2026 o grupo era o nome do bairro, e o ponto, a coordenada da primeira trilha
+  processada. "Boa Vista" juntava São Vicente e Mairiporã, a 72 km, com números idênticos; trilhas vizinhas em
+  bairros diferentes tinham pontos diferentes (Hopi Hari em grip perfeito, Trilha dos Macacos 2026 a 770 m em
+  baixa aderência).
+- Nunca montar a chave à mão nem usar `trail["lat"]` numa URL de tempo. Testes: `tests/test_grupo_clima.py`.
+
 ### Arquitetura batch Open-Meteo
 
-Três chamadas multi-coordenada cobrem todos os grupos de clima no pipeline completo (uma no Hourly):
+Três chamadas multi-coordenada cobrem todos os grupos de clima no pipeline completo (uma no Hourly). Cada
+coordenada é o ponto de um grupo (`clima_lat`/`clima_lon`), não a de uma trilha:
 
 ```
 1. Previsão:  /v1/forecast?latitude=a,b,c&longitude=x,y,z&hourly=...&forecast_days=...
@@ -814,3 +851,4 @@ Maior bloco contínuo de horas nas próximas 48h com:
 14. **Chuva só do OWM nunca entra no solo sem confirmação** (METAR ou histórico horário ≥ 0.2 mm, `decidir_lag_owm`), e "última chuva" nunca é estimada pela hora do dia
 15. **Previsão nunca muda o solo de agora** (`aderencia_status`, `acumulo_ef`): entra no veredicto, na `aderencia_futura` e nos cards D+N
 16. **Limiares de chuva e rajada do veredicto de 12h só em `mtb_regras_previsao.py`**, usado pelo pipeline e pelo Hourly (`tests/test_regras_previsao.py`)
+17. **Tempo sempre no ponto do grupo de clima** (`mtb_grupo_clima`, agrupando com todas as trilhas aprovadas); nunca a coordenada da trilha numa URL de tempo nem chave montada à mão. Solo, bioma e METAR continuam por trilha
