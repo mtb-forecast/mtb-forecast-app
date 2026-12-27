@@ -93,6 +93,41 @@ class TestContradicao(unittest.TestCase):
         self.assertIsNotNone(mf._narrativa_contradiz(t, _r(status="GRIP PERFEITO")))
         self.assertIsNotNone(mf._narrativa_contradiz("Tem lama nas curvas.", _r(status="SECO")))
 
+    def test_umido_com_grip_perfeito_ou_seco_e_barrado(self):
+        """27/12/2026: 24 textos diziam "grip perfeito, levemente úmido". Grip perfeito é o ponto
+        ideal; "úmido" faz o rider achar que a trilha não secou."""
+        for t in ("O solo tá com grip perfeito, levemente úmido. Pode pedalar.",
+                  "A trilha ainda está úmida em alguns trechos, mas o grip tá ótimo.",
+                  "Chão um pouco molhado na mata. Pode pedalar."):
+            for status in ("GRIP PERFEITO", "SECO"):
+                motivo = mf._narrativa_contradiz(t, _r(status=status))
+                self.assertIsNotNone(motivo, (t, status))
+                self.assertIn("úmido", motivo)
+
+    def test_umidade_e_negacao_nao_disparam_com_grip(self):
+        """'umidade' (os mm no solo) não é 'úmido'; 'não está úmido' é coerente."""
+        self.assertIsNone(mf._narrativa_contradiz(TEXTO_PAREDAO, _r(status="GRIP PERFEITO")))
+        self.assertIsNone(mf._narrativa_contradiz(
+            "Choveu 2mm, mas o solo não está úmido: grip perfeito. Pode pedalar.", _r(status="GRIP PERFEITO")))
+
+    def test_umido_com_boa_umido_passa(self):
+        self.assertIsNone(mf._narrativa_contradiz(
+            "O solo ainda está úmido, atenção na tração. Dá pra pedalar, mas veja os alertas.",
+            _r(status="BOA ADERÊNCIA - ÚMIDO", v48="DROP LIBERADO - Veja os alertas")))
+
+    def test_texto_local_do_grip_nao_diz_umido(self):
+        for v in VEREDICTOS:
+            for bruto in (0.0, 3.6):
+                r = _r(status="GRIP PERFEITO", v48=v, v12=v, chuva_bruta_mm=bruto, chuva_solo_48h=bruto)
+                texto, _, _ = mf._resumo_secagem_local(r)
+                self.assertIsNone(mf._narrativa_contradiz(texto, r), texto)
+                self.assertNotIn("úmid", texto.lower())
+
+    def test_prompt_do_grip_nao_chama_de_umido(self):
+        p = mf._build_narrativa_prompt(_r(status="GRIP PERFEITO"))
+        self.assertNotIn("levemente úmido", p)
+        self.assertIn("ponto ideal", p)
+
     def test_grip_perfeito_com_baixa_aderencia_e_barrado(self):
         t = "Choveu bastante, mas o grip perfeito voltou."
         self.assertIsNotNone(mf._narrativa_contradiz(t, _r(status="BAIXA ADERÊNCIA", v48="MELHOR ESPERAR")))
