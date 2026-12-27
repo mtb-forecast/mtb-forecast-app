@@ -15,8 +15,10 @@ falha se eles divergirem.
 Só biblioteca padrão (o Hourly não instala dependências).
 """
 
-CHUVA_12H_ESPERAR_MM = 10.0   # total nas 12h, estritamente acima
-PICO_3H_ESPERAR_MM   = 7.0    # maior soma de 3h seguidas dentro das 12h
+# 27/12/2026: eram 10 mm e 7 mm. Com o solo bom, 10.6 mm previstos e céu limpo davam
+# MELHOR ESPERAR no Mobai; a previsão sozinha agora só força ESPERAR em chuva forte de verdade.
+CHUVA_12H_ESPERAR_MM = 20.0   # total nas 12h, estritamente acima
+PICO_3H_ESPERAR_MM   = 10.0   # maior soma de 3h seguidas dentro das 12h
 RAJADA_ESPERAR_KMH   = 50.0   # tempestade (mesmo limiar de _aplicar_override_vento_futuro)
 
 CHUVA_12H_ALERTA_MM  = 3.0    # total nas 12h, estritamente acima

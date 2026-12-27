@@ -1,3 +1,20 @@
+## Documentação — onde fica cada coisa (27/12/2026)
+
+| Arquivo | Conteúdo | Atualizar quando |
+|---|---|---|
+| `README.md`, seção "Visão geral da arquitetura" | Mapa geral em 5 camadas, agenda do cron-job.org, cadeia de `workflow_run`, fontes com cada reserva, Hourly, scripts isolados, app no navegador | API, reserva, workflow, horário ou script novo/alterado |
+| `.github/workflows/agenda.md` | Horários de cada workflow e conta da cota do OWM | Mudou o cron-job.org (e `lib/schedule.ts` junto) |
+| `docs/fluxos.md` | Fluxos internos (pipeline por trilha, meia-vida, `acumulo_ef`, ENSO, e-mail, alertas) | Mudou a ordem ou a regra de um fluxo |
+| `docs/formulas-modelo.md` | Fórmulas do modelo de solo, detector de lag, aderência | Mudou cálculo, limiar ou fonte do modelo |
+| `docs/veredicto.md` | Pesos, limiares, overrides e veredicto exibido | Mudou `veredicto_pesos`, override ou `mtb_regras_previsao.py` |
+| `docs/supabase-tabelas.md` | Inventário das tabelas (58 em 27/12/2026), colunas, RLS e matriz de uso | Migration nova (conferir no banco, não só no código) |
+| `CLAUDE.md` | Regras, lições e invariantes | Toda decisão ou incidente que não pode voltar |
+
+Mudança que altera o comportamento atualiza o doc correspondente no mesmo PR. Os docs citam nomes de
+função e constante: conferir no código antes de escrever.
+
+---
+
 ## Histórico de chuva — arquitetura e lições (jun/2026)
 
 ### Bug original (resolvido)
@@ -500,14 +517,24 @@ LIBERADO"; mesmos limiares do `veredicto_12h_simples` do Hourly):
 - **Regra única em `mtb_regras_previsao.py` (`nivel_previsao_12h`, 27/12/2026)**, usada pelo pipeline
   e pelo Hourly (`veredicto_12h_simples`). Antes divergiam: 10.0 mm era alerta num e ESPERAR no
   outro, e 7 mm em 3h só pesava no Hourly. A trilha mudava de cor sem o tempo mudar.
-  - MELHOR ESPERAR: chuva em 12h > 10 mm, ou ≥ 7 mm em 3h, ou rajada em 12h ≥ 50 km/h
+  - MELHOR ESPERAR: chuva em 12h > 20 mm, ou ≥ 10 mm em 3h, ou rajada em 12h ≥ 50 km/h (eram 10 mm e
+    7 mm até 27/12/2026: o Mobai, com grip, céu limpo e 10.6 mm previstos, saía ESPERAR)
   - tira o DROP LIBERADO limpo: chuva em 12h > 3 mm, ou um dos 2 primeiros blocos de 6h > 3 mm, ou
     ≥ 3 mm em 3h, ou rajada em 12h ≥ 40 km/h
   - `tests/test_regras_previsao.py` roda os dois scripts com os mesmos números e falha se divergirem.
     Mudou limiar: mudar só no módulo.
 
+**A previsão conta uma vez só (27/12/2026, `_TETO_PONTOS_PREVISAO = 2`).** No `veredicto()`, os
+pontos que vêm só da previsão (pico de 3h, chuva iminente, `rain_alto`, `vento_alto`, inclinada
+com chuva prevista, rajada prevista < 40, piora/melhora prevista do solo) somam no máximo 2. A
+mesma chuva prevista entrava 4–5 vezes: em 27/12, 6 trilhas com grip perfeito e céu limpo estavam
+em MELHOR ESPERAR (ZigZag com 9 mm previstos, Trilha do cipó com 7.7 mm). Com solo bom, a previsão
+sozinha leva no máximo a "Veja os alertas". ESPERAR por previsão vem só das regras fortes
+(`mtb_regras_previsao` e pisos de rajada). A inclinação só pesa com o solo úmido ou em baixa
+aderência (antes bastava chuva prevista ou 0.1 mm no solo).
+
 **Rajada e relato com a mesma régua (27/12/2026).** Rajada prevista de 40–50 km/h soma 2 pontos
-(`rajada_tempestade` em `veredicto_pesos`, era 3; migration `20261227150000`), e o `veredicto()` tem
+(`rajada_tempestade` em `veredicto_pesos`, era 3; migration `20261227150000`, aplicada em produção em 27/12), e o `veredicto()` tem
 pisos: ≥ 40 km/h nunca sai DROP LIBERADO limpo, ≥ 50 km/h sempre MELHOR ESPERAR (constantes de
 `mtb_regras_previsao`). Com peso 3, grip perfeito + 40 km/h em trilha natural dava MELHOR ESPERAR.
 O ajuste por relato (`ajustar_por_observacoes`) usa o limiar do modelo (ESPERAR acima de
@@ -616,7 +643,7 @@ Groq (`_GROQ_MODEL = "openai/gpt-oss-120b"`) → texto local.
 | Notícia climática (interna) | `scripts/post_noticia_clima.py` | Stories (sem caption) | após cada rodada do pipeline |
 | Notícia externa (busca web) | `scripts/post_noticia_externa.py` | Stories (sem caption) | 1 por dia, no fim do pipeline (06h BRT) |
 | Alerta de calor e fogo | `scripts/post_instagram_alertas.py` | Stories (sem caption) | no Hourly (a cada 4h), só com alerta novo |
-| Provas de Enduro e DH | `scripts/post_instagram_provas.py` | Stories (sem caption), marca os organizadores | diário 08h BRT: contagem às segundas, tempo de 3 dias antes até o fim da prova |
+| Provas de Enduro, DH e Mountain Bike | `scripts/post_instagram_provas.py` | Stories (sem caption), marca os organizadores | diário 08h BRT: contagem às segundas, tempo de 3 dias antes até o fim da prova |
 
 Stories não aceita `caption` na Graph API — todo texto vai renderizado dentro da imagem
 OG 1080x1920 (`/api/og/instagram/...`). Só a Dica do Dia é post de Feed de verdade.
@@ -1000,6 +1027,8 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 | Tempo no navegador (chuva desde o report, clima ao vivo, modal hora a hora) | Open-Meteo direto do navegador → `/api/clima` (WeatherAPI no formato do OM) |
 | Previsão estendida das seleções (servidor) | Open-Meteo → WeatherAPI no formato do OM (só 3 dias) |
 | Busca da notícia externa | Tavily → tool `web_search` do Claude (fontes só dos `web_search_tool_result`) |
+| Imagens do Reels | Pollinations pago (`POLLINATIONS_API_KEY`) → gratuito |
+| Tempo das provas e geocoding das cidades | Open-Meteo → WeatherAPI (rota `prova`, `importar_provas.py`) |
 | E-mail | Resend → Brevo (`lib/email.ts`, usado por `/api/send-email` e pelas notificações de seleção e de trilha aprovada; só 400/422 não vão para o Brevo) |
 
 - **Disjuntores** (o primeiro sinal de "fora" desliga a fonte no resto da execução): OWM no 429
