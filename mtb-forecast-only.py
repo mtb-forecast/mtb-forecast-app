@@ -59,6 +59,8 @@ import urllib.request
 import urllib.error
 from datetime import datetime, timedelta, timezone
 
+import mtb_regras_previsao as _regras
+
 # ── Configuração ─────────────────────────────────────────────────────────────
 SUPABASE_URL = os.getenv("SUPABASE_URL", "https://eydlkvrjopffyqpdstzh.supabase.co")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "")
@@ -439,20 +441,18 @@ def compute_12h_metrics(hourly_oc: list) -> tuple[float, float, int, float, floa
     return rain_12h, wind_12h, pop_12h, pico_48, pico_12, rajada_12h
 
 
-def veredicto_12h_simples(rain_12h: float, pico_12h: float, rajada_12h: float = 0.0) -> str | None:
+def veredicto_12h_simples(rain_12h: float, pico_12h: float, rajada_12h: float = 0.0,
+                          blocos_6h_mm: list | None = None) -> str | None:
     """
-    Retorna texto de veredicto apenas para UPGRADE (chuva ou vento relevante
-    detectado). Retorna None quando ambos estão baixos — evita rebaixar um
-    veredicto definido pelo pipeline completo (que considera solo + secagem).
-    Limiares de rajada iguais aos do pipeline completo (mtb-forecast.py):
-    >=40 km/h = rajada de tempestade (veredicto() / _aplicar_override_vento_futuro
-    escala para 'Veja os alertas'), >=50 km/h = tempestade (força MELHOR ESPERAR).
-    Eram 65/90 km/h — ficaram para trás quando o pipeline foi recalibrado.
-    Roda a cada 4 horas (early warning) em vez de 1-2x/dia.
+    Texto de veredicto só para UPGRADE (chuva ou rajada relevante nas próximas 12h). None
+    quando nada dispara: evita rebaixar o veredicto do pipeline completo (solo + secagem).
+    A regra é a mesma do pipeline (`_aplicar_override_chuva_futura`), em
+    `mtb_regras_previsao.nivel_previsao_12h` (27/12/2026). Não reimplementar aqui.
     """
-    if rain_12h >= 10.0 or pico_12h >= 7.0 or rajada_12h >= 50.0:
+    nivel, _ = _regras.nivel_previsao_12h(rain_12h, pico_12h, rajada_12h, blocos_6h_mm)
+    if nivel == _regras.ESPERAR:
         return "MELHOR ESPERAR"
-    if rain_12h >= 3.0 or pico_12h >= 3.0 or rajada_12h >= 40.0:
+    if nivel == _regras.ALERTA:
         return "DROP LIBERADO - Veja os alertas"
     return None
 
@@ -683,8 +683,9 @@ def main() -> int:
         # ── métricas 12h, pico 48h, veredicto_12h e blocos (OWM ou OM) ──
         if hourly_oc:
             rain_12h, wind_12h, pop_12h, pico_3h, pico_12h, rajada_12h = compute_12h_metrics(hourly_oc)
-            v12h   = veredicto_12h_simples(rain_12h, pico_12h, rajada_12h)
             blocos = compute_blocos_24h(hourly_oc, agora)
+            v12h   = veredicto_12h_simples(rain_12h, pico_12h, rajada_12h,
+                                           [b["rain_mm"] for b in blocos])
             # D+1/D+2 pelo OWM só quando ele é a fonte; com OM, compute_fds_om já cobre
             fds_owm_data = compute_fds_owm(hourly_oc, agora) if fonte == "owm" else {}
         else:
