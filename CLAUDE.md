@@ -670,8 +670,8 @@ Groq (`_GROQ_MODEL = "openai/gpt-oss-120b"`) → texto local.
 - **Groq:** `max_tokens` está obsoleto; o campo atual é `max_completion_tokens`.
 - **Trocar modelo:** mudar a constante. O check de APIs lê constantes `*MODEL* = "..."`.
 - **DeepSeek (24/12/2026):** `deepseek-chat` (nome legado, descontinuado em 24/07/2026) foi
-  trocado por `deepseek-flash` no pipeline e nos 4 scripts (composta, notícia clima, notícia
-  externa, reels). **O `deepseek-flash` raciocina por padrão.** Toda chamada manda
+  trocado por `deepseek-flash` no pipeline e nos scripts (composta, notícia clima, notícia
+  externa). **O `deepseek-flash` raciocina por padrão.** Toda chamada manda
   `"thinking": {"type": "disabled"}`, que é o modo do antigo `deepseek-chat`. Sem isso, o
   raciocínio come o `max_tokens` e a `temperature` é ignorada. Chamada nova ao DeepSeek deve
   fazer o mesmo.
@@ -706,8 +706,8 @@ manualmente no app do Instagram.
   o tom claro pelo tom forte da mesma cor (verde #15803d, âmbar #b45309, vermelho #b91c1c…).
   A escolha gira pelo dia e pelo bloco de 6h (BRT), deslocada por tipo de post (`TIPO_POST`): no
   mesmo dia, dica, notícia, trilha e panorama saem em fundos diferentes, e no dia seguinte tudo
-  anda uma cor. `?tema=<nome>` força o tema (prévia). O Reels com foto de
-  fundo (`bgPrompt`) fica sempre no escuro, porque o texto claro depende do véu. Cor nova num
+  anda uma cor. `?tema=<nome>` força o tema (prévia). Story com foto de
+  fundo (provas) fica sempre no escuro, porque o texto claro depende do véu. Cor nova num
   template: usar `t.texto`/`t.texto70`/`t.cartao`… do tema, nunca `AREIA` fixo.
 - **Sem cache nas imagens (26/12/2026)**: toda rota de `/api/og/instagram/*` responde com
   `headers: SEM_CACHE` (`no-store`). O padrão do `ImageResponse` é `immutable, max-age=1 ano`, e a CDN
@@ -734,7 +734,7 @@ manualmente no app do Instagram.
 - Zonas seguras do Stories: ~200px no topo e ~230px na base ficam sob a UI do Instagram.
 - O Satori quebra linha depois de "/" ("km/" + "h"): `cortar` troca por barra de fração (U+2044).
 - **Notícia externa vazia não sai** (`noticia_tem_conteudo`): sem bullet ou sem fonte, o script
-  termina sem gravar nem postar, e o Reels também ignora a linha. Manchete que diz que não há
+  termina sem gravar nem postar. Manchete que diz que não há
   alerta ("Sem alerta de clima extremo...", "Não há...", "Nenhum evento...") também não sai, mesmo
   com bullet e fonte (26/12/2026: saiu um Story com 1 previsão comum de Restinga Seca, RS). Testes em
   `tests/test_noticia_vazia.py`.
@@ -749,8 +749,8 @@ manualmente no app do Instagram.
 - Testes: `tests/test_token_instagram.py`.
 
 ### Graph API centralizada em `scripts/instagram_comum.py` (23/12/2026)
-Todas as chamadas ao Instagram (`check_token`, `warmup`, `publicar_imagem` p/ Feed/Stories,
-`publicar_reels` com polling de processamento) ficam nesse módulo — script novo de post deve
+Todas as chamadas ao Instagram (`check_token`, `warmup`, `publicar_imagem` p/ Feed/Stories)
+ficam nesse módulo — script novo de post deve
 importá-lo (`import instagram_comum as ig`), nunca copiar as chamadas HTTP. As funções retornam
 None/False em falha (nunca levantam nem engolem); quem chama propaga com `raise SystemExit`.
 
@@ -762,13 +762,12 @@ faz o workflow do GitHub Actions terminar verde sem nada ter sido postado, e o p
 é percebido dias depois (foi exatamente o que aconteceu com notícia clima/externa antes
 desse fix — só o Story de condição de trilha estava postando).
 
-### Dica, notícia externa e Reels encadeados no pipeline (27/12/2026)
-O schedule nativo do GitHub atrasava esses três em ~6h (a dica das 06h30 saía entre 13h e 14h BRT).
-Agora a dica e a notícia externa rodam por `workflow_run` no fim do pipeline completo, e o Reels logo
-depois da notícia externa. O schedule nativo ficou como reserva. Como o pipeline roda 2 vezes de sexta a
-domingo, mais a reserva, os scripts conferem se já postaram hoje (`ig.ja_postou_hoje`, a partir das
-00h BRT, em `instagram_dicas.ultima_postagem`, `noticias_externas.created_at` e
-`noticias_externas.reels_postado_em`). Só execução automática (`GITHUB_EVENT_NAME` schedule/workflow_run)
+### Dica e notícia externa encadeadas no pipeline (27/12/2026)
+O schedule nativo do GitHub atrasava as duas em ~6h (a dica das 06h30 saía entre 13h e 14h BRT).
+Agora elas rodam por `workflow_run` no fim do pipeline completo, e o schedule nativo ficou como
+reserva. Como o pipeline roda 2 vezes de sexta a domingo, mais a reserva, os scripts conferem se já
+postaram hoje (`ig.ja_postou_hoje`, a partir das 00h BRT, em `instagram_dicas.ultima_postagem` e
+`noticias_externas.created_at`). Só execução automática (`GITHUB_EVENT_NAME` schedule/workflow_run)
 passa pela conferência: disparo manual sempre posta. Falha na consulta = posta. Dia sem notícia gravada
 (busca vazia ou barrada) tenta de novo na rodada seguinte. `concurrency` impede duas execuções em
 paralelo. Testes em `tests/test_ja_postou_hoje.py`.
@@ -776,7 +775,7 @@ paralelo. Testes em `tests/test_ja_postou_hoje.py`.
 ### Input booleano nas rodadas automáticas (fix 26/12/2026)
 Em `schedule` e `workflow_run` os `inputs` vêm vazios, e na expressão do Actions vazio == false é
 verdadeiro. `${{ inputs.instagram == false && '0' || '1' }}` dava '0' em toda rodada automática:
-notícia climática, notícia externa e Reels **nunca postaram sozinhos** desde que foram criados
+notícia climática, notícia externa e Reels (este já removido) **nunca postaram sozinhos** desde que foram criados
 (jul e set/2026; o workflow ficava verde com "pulando post no Instagram"). Comparação com `false` deve
 vir com `github.event_name == 'workflow_dispatch' &&` antes. `tests/test_workflows_inputs.py` barra o padrão.
 
@@ -790,78 +789,19 @@ bloco de texto final **vazio** (truncamento por `max_tokens` baixo). Nunca assum
 
 ---
 
-## Reels de clima extremo (set/2026)
+## Reels de clima extremo: REMOVIDO (27/12/2026)
 
-### Motivação
-Diagnóstico de alcance parado no Instagram (10/09/2026): o mix era ~5 Stories/dia contra
-1 único post de Feed (Dica do dia), e zero Reels. Stories só alcançam quem já segue a
-conta — Reels é o único formato que o algoritmo empurra pra fora da base de seguidores
-(Explore/descoberta). Primeira ação: transformar a notícia externa (clima extremo Brasil,
-já existente) em Reels em vez de só Stories.
-
-### Arquitetura
-`scripts/post_reels_clima_extremo.py` — peça INDEPENDENTE de `post_noticia_externa.py`:
-lê a última linha já gravada em `noticias_externas` (não busca nem resume de novo, zero
-custo extra de Tavily/LLM) e cuida só da parte de vídeo + publicação como Reels.
-- **Slideshow de várias cenas** (não uma imagem única): 1 cena de título + até `N_CENAS_EXTRA`
-  (3) cenas extras, encadeadas com crossfade (`ffmpeg xfade`) — pedido do usuário pra ficar
-  "mais vivo".
-  - **Cena de título**: reaproveita a mesma rota OG vertical (1080x1920) já usada pro Stories
-    (`/api/og/instagram/noticia-externa`) — nenhum template novo. A rota ganhou os parâmetros
-    opcionais `bgPrompt` (texto) e `bgSeed` (número) — sem `bgPrompt`, o visual do Stories fica
-    100% inalterado.
-  - **Cenas extras**: 1 foto pura de IA por bullet/região da notícia (sem texto embutido); se
-    tiver menos bullets que cenas, completa com variações de enquadramento
-    (`VARIACOES_ENQUADRAMENTO`) da frase de destaque.
-  - **Imagem gerada por IA**: todas vêm do Pollinations.ai (`image.pollinations.ai/prompt/`),
-    gratuito e sem chave/cadastro. O prompt em inglês de cada cena é gerado via DeepSeek
-    (`DEEPSEEK_API_KEY`, mesmo provider já usado no resumo); se a chave faltar ou a chamada
-    falhar, cai numa heurística por palavra-chave (seca/calor/frio/temporal/vento). Cena extra
-    que falhar no Pollinations é só pulada (nunca derruba o pipeline); se **todas** falharem,
-    sobra só a cena de título e o vídeo cai pro modo de imagem única sem crossfade
-    (`gerar_video`, função de fallback). Se a busca falhar na rota OG (timeout, Pollinations
-    fora do ar), o template cai de volta no gradiente puro.
-  - **Limite do Pollinations (26/12/2026)**: o gratuito (`image.pollinations.ai`) dá 1 imagem a cada 45 s
-    por IP, em 576×1024, e responde 402 `FREE_LIMIT` acima disso (perdia 2 das 3 cenas extras). As cenas
-    extras esperam 46 s entre si e, no 402, esperam o "Retry after" e tentam 1 vez mais. Com o segredo
-    `POLLINATIONS_API_KEY` (chave `sk_` de enter.pollinations.ai) usam o endpoint pago
-    `gen.pollinations.ai/image/` (modelo `POLLINATIONS_MODELO`, US$ 0,004/imagem; chave só no cabeçalho
-    `Authorization`, nunca na URL) e, no primeiro erro, caem no gratuito. A cena de título (rota OG na
-    Vercel) continua no gratuito. Testes: `tests/test_reels_pollinations.py`.
-  - **SSRF (CodeQL, CWE-918, resolvido 10/09/2026)**: a primeira versão recebia `bg=<url
-    pronta>` na rota pública — mesmo validando host/porta/path da URL, o CodeQL continuava
-    marcando `js/request-forgery`, porque qualquer reaproveitamento de uma URL externa (mesmo
-    validada) no `fetch()` é sinalizado. Fix definitivo: a rota **nunca recebe uma URL**, só um
-    prompt (texto) e uma seed (número) — o endereço do Pollinations é montado inteiro a partir
-    de uma constante fixa (`POLLINATIONS_BASE`). Não existir `new URL(valorExterno)` no arquivo
-    é o que fecha o alerta de vez. NUNCA reintroduzir um parâmetro que aceite URL pronta nessa
-    rota (ou em qualquer rota pública) sem essa mesma garantia.
-- **Vídeo**: ffmpeg (instalado via `apt-get` no início do workflow — não vem mais
-  pré-instalado no runner `ubuntu-latest`, ver `.github/workflows/reels-clima-extremo.yml`)
-  anima cada cena com zoom lento (`zoompan`, efeito Ken Burns), encadeia com crossfade de
-  0.8s (`CROSSFADE_S`) e adiciona uma trilha ambiente **100% sintetizada** (senoides geradas
-  pelo próprio ffmpeg, nunca uma gravação de música real) — zero risco de direito autoral,
-  mas evita vídeo mudo. Duração final é variável (~15-18s) dependendo de quantas cenas
-  baixaram com sucesso.
-- **Caption real**: diferente do Stories, Reels aceita `caption` na Graph API — o texto
-  completo (frase de destaque + bullets + fontes + hashtags) vai na legenda.
-- **Storage**: vídeo sobe pro bucket público `reels` no Supabase Storage (Graph API exige
-  `video_url` publicamente acessível); publicação é assíncrona — precisa fazer polling de
-  `status_code=FINISHED` antes de `media_publish`.
-- **Controle de duplicidade**: coluna `noticias_externas.reels_postado_em` — se já
-  preenchida, o script sai sem reprocessar.
-  Só notícia das últimas 24h (`JANELA_NOTICIA_H`, por `created_at`, 26/12/2026): num dia em que a
-  notícia é barrada, o Reels não pega a do dia anterior.
-- **Agendamento**: `reels-clima-extremo.yml` roda por `workflow_run` logo depois de
-  `noticia-externa.yml` (que roda no fim do pipeline), no máximo um por dia; schedule 07h20 BRT de reserva.
-
-### Regras
-- NUNCA usar faixa de áudio de música real (licenciada ou não) — só síntese via ffmpeg,
-  pra manter zero risco de direito autoral sem depender de curadoria manual de licença.
-- Kill-switches próprios: interruptores `reels_clima_extremo` e `reels_instagram` em
-  `/admin/funcionalidades` (mesmo padrão de [[project_noticia_clima_e_externa]] — nunca engolir falha de publicação
-  em silêncio, ver invariante 15).
-- Isolado do pipeline principal e de `post_noticia_externa.py` — só leitura da tabela.
+Existiu de set/2026 a 27/12/2026 (`post_reels_clima_extremo.py` + `reels-clima-extremo.yml`): vídeo
+slideshow da notícia externa com fundos do Pollinations. Removido a pedido do usuário ("não precisamos
+disso"), depois que o encadeamento no pipeline publicou o Reels da notícia do dia anterior. Saíram o
+script, o workflow, os testes, `publicar_reels`, os parâmetros `bgPrompt`/`bgSeed` da rota
+`/api/og/instagram/noticia-externa`, a linha do Pollinations no check de APIs e os interruptores
+`reels_clima_extremo`/`reels_instagram` (migration `20261227180000_remover_reels_noticias.sql`).
+Ficaram só como histórico a coluna `noticias_externas.reels_postado_em` e o bucket `reels`. O segredo
+`POLLINATIONS_API_KEY` pode ser apagado do GitHub. Não recriar sem pedido.
+- **Regra que continua valendo (SSRF, CodeQL CWE-918)**: rota pública nunca recebe URL pronta para
+  `fetch()`; recebe só texto/número e monta o endereço a partir de host fixo (é o que a rota `prova` faz
+  com o Wikimedia).
 
 ---
 
@@ -987,7 +927,7 @@ Peças:
   pequena acima do rodapé (exigência das licenças CC). Em `/admin/provas`, cada prova tem "trocar" (cola o link de
   outra imagem do Commons; vira `provas.foto_arquivo`, só o nome do arquivo) e "sem foto" (`foto_desligada`). A rota
   monta os endereços com hosts fixos (query.wikidata.org, commons.wikimedia.org e as miniaturas em
-  upload/thumb.wikimedia.org) e nunca recebe URL pronta, pela regra do SSRF (ver Reels). Falha na busca = Story sem foto.
+  upload/thumb.wikimedia.org) e nunca recebe URL pronta, pela regra do SSRF (ver a seção do Reels removido). Falha na busca = Story sem foto.
 - **Mountain Bike (27/12/2026)**: modalidade nova para maratonas fora de Enduro/DH, pedido do usuário. Primeiro
   caso: as 7 etapas do Desafio Brou 2027 (@desafiobrou), em `tests/fixtures/provas_desafio_brou_2027.csv`, fora do
   CSV do Muse (reimportar o CSV do Muse não as apaga). Etapa "local a definir" fica sem coordenada até o local sair:
@@ -1037,12 +977,12 @@ calculou; as outras, uma API gratuita. Ao ser favoritada, a trilha entra no pipe
 
 Liga e desliga as funcionalidades isoladas sem commit nem deploy. Substituiu as variáveis do
 repositório (`ALERTAS_*_ENABLED`) e os `*_ENABLED` de ambiente, que nenhum workflow passava (na
-prática não dava para desligar notícia, Reels nem trilhas compostas).
+prática não dava para desligar notícia, Reels (removido em 27/12/2026) nem trilhas compostas).
 - **Tabela `funcionalidades`** (chave, nome, descrição, grupo, onde roda, ligado, quem mudou e quando).
   RLS: só admin lê e altera pelo app; os scripts leem com a chave de serviço. Migration
   `20261226220000_funcionalidades.sql` com as 12 linhas (+ `clima_sem_favorito` em migration própria): alertas_risco, alertas_instagram,
   instagram_story_condicao, instagram_dica, noticia_clima(_instagram), noticia_externa(_instagram),
-  reels_clima_extremo, reels_instagram, trilhas_compostas, texto_composta.
+  reels_clima_extremo, reels_instagram (removidas em 27/12/2026), trilhas_compostas, texto_composta.
 - **Scripts** perguntam a `scripts/funcionalidades.py` (`ff.ligado("chave")`): uma consulta por
   execução, só biblioteca padrão. **Falha de leitura ou linha ausente = ligado** (nunca desliga nada
   por acidente). A variável de ambiente antiga ainda desliga, para teste local.
@@ -1077,7 +1017,6 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 | Tempo no navegador (chuva desde o report, clima ao vivo, modal hora a hora) | Open-Meteo direto do navegador → `/api/clima` (WeatherAPI no formato do OM) |
 | Previsão estendida das seleções (servidor) | Open-Meteo → WeatherAPI no formato do OM (só 3 dias) |
 | Busca da notícia externa | Tavily → tool `web_search` do Claude (fontes só dos `web_search_tool_result`) |
-| Imagens do Reels | Pollinations pago (`POLLINATIONS_API_KEY`) → gratuito |
 | Tempo das provas e geocoding das cidades | Open-Meteo → WeatherAPI (rota `prova`, `importar_provas.py`) |
 | E-mail | Resend → Brevo (`lib/email.ts`, usado por `/api/send-email` e pelas notificações de seleção e de trilha aprovada; só 400/422 não vão para o Brevo) |
 

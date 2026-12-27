@@ -2,7 +2,7 @@
 instagram_comum.py — chamadas à Graph API do Instagram compartilhadas pelos scripts de post.
 
 Antes, cada script (post_instagram, post_instagram_dica, post_noticia_clima,
-post_noticia_externa, post_reels_clima_extremo) tinha sua própria cópia de
+post_noticia_externa) tinha sua própria cópia de
 check_token / warmup / criar container / publicar. Agora todos usam este módulo.
 
 Contrato (invariante 15 do CLAUDE.md): as funções aqui NUNCA levantam nem engolem
@@ -57,7 +57,7 @@ def ja_postou_hoje(supabase_url: str, headers: dict, tabela: str, coluna: str,
                    agora: datetime | None = None) -> bool:
     """Há linha em `tabela` com `coluna` >= 00h de hoje (BRT)?
 
-    Dica, notícia externa e Reels rodam no fim de cada rodada do pipeline (até 2 por dia)
+    Dica e notícia externa rodam no fim de cada rodada do pipeline (até 2 por dia)
     e de novo no schedule de reserva: só o primeiro do dia posta. Falha na consulta =
     False (posta): perder o post do dia é pior que um post repetido raro."""
     url = (f"{supabase_url}/rest/v1/{tabela}?select=id"
@@ -131,29 +131,6 @@ def criar_container(**campos) -> str | None:
     return cid
 
 
-def aguardar_processamento(cid: str, tentativas: int = 20, intervalo_s: int = 6) -> bool:
-    """Vídeo (Reels) é processado de forma assíncrona: espera status_code=FINISHED."""
-    for tentativa in range(tentativas):
-        time.sleep(intervalo_s)
-        r = requests.get(
-            f"{GRAPH_API}/{cid}",
-            params={"fields": "status_code,status", "access_token": _token()},
-            timeout=15,
-        )
-        if not r.ok:
-            print(f"  ⚠ Erro ao checar status (tentativa {tentativa+1}): {r.text}")
-            continue
-        status = r.json().get("status_code")
-        print(f"  … status: {status} (tentativa {tentativa+1})")
-        if status == "FINISHED":
-            return True
-        if status == "ERROR":
-            print(f"  ✗ Processamento falhou: {r.json()}")
-            return False
-    print("  ✗ Timeout aguardando processamento do vídeo")
-    return False
-
-
 def publicar_container(cid: str) -> str | None:
     r = requests.post(
         f"{GRAPH_API}/{_user_id()}/media_publish",
@@ -192,10 +169,3 @@ def publicar_imagem(image_url: str, caption: str | None = None, stories: bool = 
     time.sleep(5)
     return publicar_container(cid)
 
-
-def publicar_reels(video_url: str, caption: str) -> str | None:
-    """Cria container de Reels, espera o processamento e publica. Retorna media_id ou None."""
-    cid = criar_container(video_url=video_url, media_type="REELS", caption=caption)
-    if not cid or not aguardar_processamento(cid):
-        return None
-    return publicar_container(cid)

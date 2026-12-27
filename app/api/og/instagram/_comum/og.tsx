@@ -270,7 +270,7 @@ export function Selo({ texto, cor = MINT, rgb = '134,239,172' }: { texto: string
 }
 
 // Fundo do tema com brilho radial da cor de destaque e curvas de nível coloridas.
-// Com `imagem` (foto do Reels), fica sempre escuro: o texto claro precisa do véu.
+// Com `imagem` (foto da cidade no Story de prova), fica sempre escuro: o texto claro precisa do véu.
 export function FundoTopo({
   largura, altura, cor, rgb, brilhoX = '100%', brilhoY = '0%', opacTopo = 1.6, imagem, tema = TEMAS.floresta,
 }: {

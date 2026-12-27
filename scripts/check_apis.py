@@ -640,17 +640,6 @@ def check_windy():
         add("Windy Point Forecast", "🔴", sc, ms, _falha_generica(sc, err), False, n)
 
 
-def check_pollinations():
-    sc, body, ms, err, n = req("https://image.pollinations.ai/models")
-    if sc == 200 and body:
-        models = body if isinstance(body, list) else []
-        add("Pollinations.ai (imagens)", "🟢", sc, ms, f"{len(models)} modelos disponíveis", True, n)
-    elif sc is not None:
-        add("Pollinations.ai (imagens)", "🟡", sc, ms, f"HTTP {sc} — verificar disponibilidade", True, n)
-    else:
-        add("Pollinations.ai (imagens)", "🔴", None, ms, err or "sem resposta", False, n)
-
-
 def check_metar():
     """METAR da NOAA (mtb_chuva_metar.py): confirma a chuva que só o OWM viu antes de ela entrar
     no solo. Fora do ar = 🟡: o pipeline segue conferindo o OWM só pelo Open-Meteo."""
@@ -922,7 +911,6 @@ def main() -> int:
     check_consumo_resend()
     check_brevo()
     check_windy()
-    check_pollinations()
     check_inpe_queimadas()
     check_firms()
     check_vercel()
