@@ -423,7 +423,9 @@ solo (`aderencia_status`, `acumulo_ef`), histórico de chuva nem `texto_dinamico
    km/h → m/s, pop de 0 a 1, corte na hora atual, `precipitation`). O 429 desliga o OWM no resto da execução.
    O log mostra `[fonte] <grupo>: owm|om|weatherapi`.
 5. Por trilha, com a previsão do grupo dela: métricas de 12h, 4 blocos de 6h, D+1 a D+3 (OWM só em dia com 24h,
-   senão Open-Meteo) e o `veredicto_12h` pela regra de `mtb_regras_previsao.py` (a mesma do pipeline).
+   senão Open-Meteo) e o `veredicto_12h` pela regra de `mtb_regras_previsao.py` (a mesma do pipeline). A cor de
+   cada dia (`fds_d*_veredicto`) não é refeita, fica a da rodada completa; com a WeatherAPI (3 dias), o D+3 também
+   não muda. Fórmulas em [docs/formulas-modelo.md](docs/formulas-modelo.md), seção 2.
 6. Grava em `condicoes` só as colunas de previsão (`rain_12h`, `wind_12h`, `rajada_12h`, `pop_12h`, `pico_3h`,
    `fds_d*`) e refaz `previsao_blocos`. O `veredicto_12h` só é gravado se for mais grave que o atual
    (`deve_gravar_veredicto_12h`) e nunca em trilha sem favorito. Unidades iguais às do pipeline: vento em m/s,

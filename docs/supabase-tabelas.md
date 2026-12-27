@@ -684,7 +684,7 @@ Resultado do processamento do agente Python por trilha. Uma linha por trilha (DE
 **O que o Hourly grava aqui** (`mtb-forecast-only.py`, a cada 4h; fluxo 2c de `docs/fluxos.md`): um PATCH por
 trilha aprovada, monitorada ou não, só com `rain_12h`, `wind_12h`, `rajada_12h`, `pop_12h`, `pico_3h` e
 `fds_d1..d3_*` (`rain`, `wind` em m/s, `rajada` em km/h, `pop`, `temp`, `temp_min`). Campo sem valor fica fora do
-PATCH e mantém o que já estava. O `veredicto_12h` só é gravado quando `deve_gravar_veredicto_12h` permite: o novo
+PATCH e mantém o que já estava (com a WeatherAPI, que traz só hoje, D+1 e D+2, o `fds_d3_*` não muda). O `veredicto_12h` só é gravado quando `deve_gravar_veredicto_12h` permite: o novo
 é mais grave que o atual e a trilha tem linha com modelo de solo (nunca `SEM FAVORITO`). Antes de calcular, ele lê
 `trilha_id, aderencia_status, veredicto_12h` de todas as linhas para essa regra. Nunca toca em `aderencia_status`,
 `acumulo_ef`, histórico de chuva, `texto_dinamico`, `veredicto`, `fds_d*_veredicto` nem `gerado_em`. Trilha sem

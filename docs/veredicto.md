@@ -17,8 +17,8 @@ O veredicto junta duas coisas que vêm de lugares diferentes:
 
 Por isso duas trilhas do mesmo grupo recebem a mesma previsão, mas podem ter veredictos diferentes: a mata
 fechada segura mais chuva, o solo seca em ritmos diferentes, e a inclinação e o tipo de trilha mudam o risco.
-O Hourly busca a previsão uma vez por grupo e calcula o `veredicto_12h` de cada trilha com favorito a partir
-dela. Como a regra das 12h só olha o tempo, trilhas do mesmo grupo recebem o mesmo nível do Hourly, e cada uma
+O Hourly busca a previsão uma vez por grupo e calcula o `veredicto_12h` de cada trilha a partir dela (grava só
+nas que têm modelo de solo, nunca em `SEM FAVORITO`). Como a regra das 12h só olha o tempo, trilhas do mesmo grupo recebem o mesmo nível do Hourly, e cada uma
 só grava se ele for mais grave que o 12h dela. Fluxo do Hourly em
 [fluxos.md, fluxo 2c](fluxos.md#2c-hourly-mtb-forecast-onlypy--previsão-por-grupo-de-clima).
 
@@ -135,7 +135,9 @@ O app, o e-mail, o Story e o texto mostram o **pior entre o veredicto de 12h e o
 relatado por riders nos últimos 7 dias vence o modelo. O Hourly (`mtb-forecast-only.py`, a cada 4h)
 recalcula o `veredicto_12h` com a mesma regra (`veredicto_12h_simples` → `nivel_previsao_12h`) e só grava se o
 novo for mais grave (`deve_gravar_veredicto_12h`: ESPERAR/EVITAR > ALERTA > resto). Nunca melhora e nunca
-grava em trilha sem favorito. Limitação: um alerta que some da previsão fica até a próxima rodada completa. Trilha sem favorito não tem veredicto: o app mostra "Previsão climática" em azul claro
+grava em trilha sem favorito. Ele não refaz o veredicto de 48h nem o dos cards D+1 a D+3 (`fds_d*_veredicto`),
+que ficam os da rodada completa; só os números desses cards mudam. Limitação: um alerta que some da previsão fica
+até a próxima rodada completa, e o texto só é refeito na rodada completa. Trilha sem favorito não tem veredicto: o app mostra "Previsão climática" em azul claro
 (`classificarVeredicto` → tom `azul`), só com o clima.
 
 ## Invariantes (testadas em `tests/test_modelo_veredicto.py` e `tests/test_pipeline_cenarios.py`)
