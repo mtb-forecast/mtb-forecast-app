@@ -161,7 +161,7 @@ flowchart TD
         ONI[NOAA CPC ONI<br/>fase ENSO]
     end
 
-    subgraph PREFETCH[2 · Prefetch em batch por grupo de clima ~95 grupos]
+    subgraph PREFETCH[2 · Prefetch em batch por grupo de clima · 99 grupos, localidade + cidade]
         direction TB
         F1[Previsão] --> OWM1{OpenWeather<br/>One Call 3.0}
         OWM1 -->|erro / 429 desliga o OWM| OM1{Open-Meteo<br/>forecast batch}
@@ -273,9 +273,18 @@ cairia nos IPs da Vercel.
 | E-mail | Resend → Brevo | `lib/email.ts` |
 | Instagram, Strava, Stripe | sem reserva | — |
 
-**Cota do OpenWeather:** 1.000 chamadas/dia UTC. Pipeline ≈ 124 por rodada; Hourly ≈ 54 por rodada nas 6 horas
-com OWM (só grupos com favorita), ≈ 325/dia. Total ≈ 450/dia (seg–qui) e ≈ 570/dia (sex–dom). Se a leitura dos
-favoritos falhar, o Hourly consulta todos os grupos (≈ 694/818).
+**Cota do OpenWeather:** 1.000 chamadas/dia UTC. Em 27/12/2026: 99 grupos de clima (localidade + cidade),
+36 com trilha favoritada, 19 pump tracks.
+
+| Consumidor | Conta | Por dia |
+|---|---|---|
+| Pipeline completo | 36 grupos × (1 onecall + 2 day_summary) + 19 pump tracks = 127 por rodada | 127 (seg–qui) · 254 (sex–dom) |
+| Hourly | 36 grupos × 1 onecall, nas 6 horas de `OWM_HORAS_BRT` | 216 |
+| Check de APIs | 1 onecall + 1 day_summary | 2 |
+| **Total** | | **≈ 345 (seg–qui) · ≈ 472 (sex–dom)** |
+
+Se a leitura dos favoritos falhar, o Hourly consulta os 99 grupos (594/dia): ≈ 723/850. Grupo novo com favorita,
+rodada extra ou horário novo no cron-job.org exigem refazer a conta.
 
 ### Middleware de autenticação
 
