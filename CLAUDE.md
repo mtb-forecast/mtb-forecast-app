@@ -536,8 +536,14 @@ perfeita". Houve ainda um "solo saturado" com GRIP PERFEITO em 24/12. Regras:
 - **O solo é descrito só pela aderência** (`_SOLO_POR_ADERENCIA`). A antiga linha "Solo descansado:
   NÃO, solo saturado" comparava `acumulo_ef` com o limiar sazonal, outra escala, e dava
   "saturado" com GRIP PERFEITO. Não reintroduzir.
+- **Grip perfeito não é "úmido" (27/12/2026).** Grip perfeito é o solo no ponto ideal. O prompt
+  dizia "levemente úmido, com grip ótimo", e 24 de 56 textos saíram "grip perfeito, levemente
+  úmido": o rider lia que a trilha ainda não tinha secado. Agora o prompt diz "no ponto ideal",
+  e com SECO ou GRIP PERFEITO o texto não pode dizer úmido/molhado (`_PADROES_SOLO_UMIDO`;
+  "umidade", os mm no solo, não conta).
 - **Conferência final:** `_narrativa_contradiz()` barra três casos: texto que libera com
-  ESPERAR, texto que descreve o solo pior ou melhor que a aderência, e jargão. Se barrar, entra o
+  ESPERAR, texto que descreve o solo pior ou melhor que a aderência (inclui "úmido" com SECO ou
+  GRIP PERFEITO), e jargão. Se barrar, entra o
   `_resumo_secagem_local()`, que é coerente por construção. O descarte aparece no log como
   `[Narrativa] ... descartada` e no `api_usage_log` como `narrativa/coerencia`. Ao mudar
   rótulos de veredicto ou de aderência, atualizar os padrões.

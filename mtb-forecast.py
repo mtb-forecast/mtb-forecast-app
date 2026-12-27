@@ -3854,7 +3854,7 @@ def _motivo_veredicto_exibido(r: dict) -> str:
 # Descrição do solo para o prompt, derivada só da aderência
 _SOLO_POR_ADERENCIA = {
     "SECO":                  "seco",
-    "GRIP PERFEITO":         "levemente úmido, com grip ótimo (NÃO está saturado nem encharcado)",
+    "GRIP PERFEITO":         "no ponto ideal, com grip ótimo (não chamar de úmido, molhado nem encharcado)",
     "BOA ADERÊNCIA - ÚMIDO": "úmido: dá tração, mas pede atenção",
     "BAIXA ADERÊNCIA":       "encharcado, com pouca aderência",
 }
@@ -3865,7 +3865,7 @@ def _conclusao_narrativa(r: dict) -> str:
     status = (r.get("aderencia") or {}).get("status", "")
     solo = {
         "SECO":                  "O solo está seco",
-        "GRIP PERFEITO":         "O solo está com grip ótimo",
+        "GRIP PERFEITO":         "O solo está no ponto ideal, com grip ótimo",
         "BOA ADERÊNCIA - ÚMIDO": "O solo ainda está úmido, atenção na tração",
         "BAIXA ADERÊNCIA":       "O solo está encharcado, com pouca aderência",
     }.get(status, "")
@@ -3902,6 +3902,10 @@ _PADROES_LIBERADO = re.compile(
     r"vai fundo|bora pedalar|aproveit",
 )
 _PADROES_SOLO_RUIM = re.compile(r"saturad|encharcad|\blama\b|lamacent|barro\b|atoleir")
+# "Úmido"/"molhado" com SECO ou GRIP PERFEITO (27/12/2026): o grip perfeito é o ponto ideal, e
+# "grip perfeito, levemente úmido" fazia o rider achar que a trilha ainda não secou.
+# "umidade" (o número de mm no solo) não casa.
+_PADROES_SOLO_UMIDO = re.compile(r"úmid[oa]s?\b|\bumid[oa]s?\b|molhad|umedecid")
 # Aderência melhor que BOA - ÚMIDO: "perfeita/perfeito", "seco"
 _PADROES_SOLO_OTIMO = re.compile(
     r"grip (?:tá |está |ta |esta )?(?:perfeito|excelente)|"
@@ -3946,6 +3950,9 @@ def _narrativa_contradiz(texto: str, r: dict) -> str | None:
         m = _achou_sem_negacao(_PADROES_SOLO_RUIM, t)
         if m:
             return f"texto diz solo ruim ('{m}') com aderência {status}"
+        m = _achou_sem_negacao(_PADROES_SOLO_UMIDO, t)
+        if m:
+            return f"texto diz solo úmido ('{m}') com aderência {status}"
     if status == "BOA ADERÊNCIA - ÚMIDO":
         m = _achou_sem_negacao(_PADROES_SOLO_OTIMO, t)
         if m:
@@ -4254,7 +4261,8 @@ Regras:
 - Frase 3: estado atual da aderência + recomendação direta. Com o veredicto
   "{vered_exibido}": {recomendacao}
 - Descreva o solo SÓ pela "Aderência atual". Com SECO ou GRIP PERFEITO, NUNCA escreva
-  "saturado", "encharcado", "lama" ou "barro". Com BAIXA ADERÊNCIA, NUNCA diga que o
+  "úmido", "molhado", "saturado", "encharcado", "lama" ou "barro" (grip perfeito é o solo no
+  ponto ideal, não um solo úmido). Com BAIXA ADERÊNCIA, NUNCA diga que o
   grip/aderência está bom
 - Se pico previsto >= 3mm: adicione frase curta alertando que chuva está chegando
 - Se mencionar prazo para a trilha secar/melhorar (ex: "em X dias", "no Yº dia"), use
