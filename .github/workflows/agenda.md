@@ -14,8 +14,8 @@ com o `GH_DISPATCH_TOKEN`. Mudou um horário lá → atualizar este arquivo e `l
 
 As rodadas de 16h e 20h foram desligadas em dez/2026. Ao terminar, o pipeline dispara por
 `workflow_run` o `instagram-post.yml` (Story de condição + Story do mapa), o `noticia-clima.yml`, o
-`instagram-dica.yml` e o `noticia-externa.yml` (este dispara o `reels-clima-extremo.yml`). Dica, notícia
-externa e Reels conferem se já postaram hoje (00h BRT) e só a primeira execução automática do dia posta.
+`instagram-dica.yml` e o `noticia-externa.yml`. Dica e notícia
+externa conferem se já postaram hoje (00h BRT) e só a primeira execução automática do dia posta.
 O e-mail (`mtb-email.yml`) é disparado pelo próprio pipeline.
 
 ## Demais workflows
@@ -27,7 +27,6 @@ O e-mail (`mtb-email.yml`) é disparado pelo próprio pipeline.
 | `auditoria-diaria.yml` | 09h BRT | cron-job.org (sem reserva nativa: mandaria 2 e-mails) |
 | `instagram-dica.yml` | depois do pipeline completo (1 por dia) | `workflow_run`; schedule nativo 06h30 (`30 9 * * *` UTC) como reserva |
 | `noticia-externa.yml` | depois do pipeline completo (1 por dia) | `workflow_run`; schedule nativo 07h (`0 10 * * *` UTC) como reserva |
-| `reels-clima-extremo.yml` | depois da notícia externa (1 por dia) | `workflow_run`; schedule nativo 07h20 (`20 10 * * *` UTC) como reserva |
 | `refresh-instagram-token.yml` | segunda, 07h BRT | schedule nativo (`0 10 * * 1` UTC) |
 | `provas-instagram.yml` | 08h BRT (contagem às segundas) | cron-job.org; schedule nativo 08h10 (`10 11 * * *` UTC) como reserva |
 | `instagram-post.yml` | depois do pipeline completo | `workflow_run` (ou manual, com `so_mapa`/região) |
@@ -41,17 +40,17 @@ O e-mail (`mtb-email.yml`) é disparado pelo próprio pipeline.
 |---|---|---|---|
 | 02h | Hourly | Hourly | cron-job.org |
 | 06h | Pipeline completo, Hourly e check de APIs, em paralelo | idem | cron-job.org |
-| logo depois do pipeline | e-mail, Story de condição + mapa, notícia climática (se verde), dica, notícia externa → Reels | idem | `workflow_dispatch` pelo script / `workflow_run` |
-| 06h30 · 07h · 07h20 | reserva da dica, da notícia externa e do Reels (só postam se a cadeia não postou) | idem | schedule nativo |
+| logo depois do pipeline | e-mail, Story de condição + mapa, notícia climática (se verde), dica, notícia externa | idem | `workflow_dispatch` pelo script / `workflow_run` |
+| 06h30 · 07h | reserva da dica e da notícia externa (só postam se a cadeia não postou) | idem | schedule nativo |
 | 07h (seg) | renovação do token do Instagram | — | schedule nativo |
 | 08h | Stories das provas (contagem só às segundas) | idem | cron-job.org; reserva nativa 08h10 |
 | 10h | Hourly | Hourly | cron-job.org |
-| 12h | — | Pipeline completo (+ a mesma cadeia; dica, notícia externa e Reels não repetem) | cron-job.org |
+| 12h | — | Pipeline completo (+ a mesma cadeia; dica e notícia externa não repetem) | cron-job.org |
 | 14h · 18h · 22h | Hourly | Hourly | cron-job.org |
 
 Às 06h o pipeline, o Hourly e o check de APIs rodam ao mesmo tempo: não há `concurrency` entre o pipeline e o
 Hourly. O Hourly só grava as colunas de previsão e só piora o `veredicto_12h`; o pipeline reescreve a linha
-inteira de `condicoes`. Só os jobs de post (dica, notícia externa, Reels, provas) e o check têm `concurrency`
+inteira de `condicoes`. Só os jobs de post (dica, notícia externa, provas) e o check têm `concurrency`
 próprio, para não rodarem duas vezes em paralelo.
 
 ## O que cada rodada faz

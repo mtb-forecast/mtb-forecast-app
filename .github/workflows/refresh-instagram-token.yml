@@ -73,6 +73,6 @@ jobs:
           python scripts/alerta_admin.py \
             --assunto "Token do Instagram precisa de atenção" \
             --mensagem "A verificação/renovação automática do token do Instagram falhou.
-          Sem token válido, os posts do Instagram (Stories, Dica e Reels) param.
+          Sem token válido, os posts do Instagram (Stories e Dica) param.
           Solução definitiva: gerar um token de Página no Graph API Explorer (não expira) e salvar no secret INSTAGRAM_ACCESS_TOKEN." \
             --link "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"

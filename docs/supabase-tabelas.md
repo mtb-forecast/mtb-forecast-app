@@ -910,8 +910,7 @@ Interruptores de `/admin/funcionalidades` (`chave`, `nome`, `descricao`, `grupo`
 `ligado`, `atualizado_por`, `atualizado_em`). Os scripts consultam via `scripts/funcionalidades.py`
 (`ff.ligado("chave")`); falha de leitura ou linha ausente = ligado. Chaves: `alertas_risco`,
 `alertas_instagram`, `instagram_story_condicao`, `instagram_mapa`, `instagram_dica`, `noticia_clima`,
-`noticia_clima_instagram`, `noticia_externa`, `noticia_externa_instagram`, `reels_clima_extremo`,
-`reels_instagram`, `trilhas_compostas`, `texto_composta`, `clima_sem_favorito`, `instagram_provas`.
+`noticia_clima_instagram`, `noticia_externa`, `noticia_externa_instagram`, `trilhas_compostas`, `texto_composta`, `clima_sem_favorito`, `instagram_provas`.
 
 ### `api_usage_log` e `api_limits`
 
@@ -981,7 +980,7 @@ não é gravado e volta na execução seguinte. RLS sem política: só a chave d
 | `avatars` | Foto de perfil (`/api/profile/avatar`) |
 | `logos` | Logo de mantenedor (`/api/admin/upload-logo`, WebP comprimido no navegador) |
 | `pumptrack-photos` | Fotos de pump track (`/api/pump-track/foto`) |
-| `reels` | Vídeos do Reels de clima extremo (público, exigido pela Graph API) |
+| `reels` | Vídeos do Reels de clima extremo (Reels removido em 27/12/2026; bucket fica como histórico) |
 | `instagram-bg` | Fundos antigos dos Stories (não usado desde 25/12/2026) |
 
 ---
@@ -994,7 +993,7 @@ não é gravado e volta na execução seguinte. RLS sem política: só a chave d
 | `mtb-forecast-only.py` (Hourly) | `trilhas`, `favoritos`, `condicoes`, `previsao_blocos`, `trilhas_pumptrack`, `condicoes_pumptrack`, `api_usage_log` |
 | `mtb_email_html.py` | `profiles`, `favoritos`, `trilhas`, `condicoes`, `previsao_blocos`, `observacoes_trilha`, `alertas_trilha` |
 | `scripts/alertas_risco.py` | `trilhas`, `favoritos`, `alertas_trilha`, `feed_eventos`, `funcionalidades` |
-| `scripts/post_instagram*.py`, `post_noticia_*.py`, `post_reels_clima_extremo.py` | `condicoes`, `previsao_blocos`, `instagram_dicas`, `noticias_*`, `alertas_instagram`, `feed_eventos`, `funcionalidades` |
+| `scripts/post_instagram*.py`, `post_noticia_*.py` | `condicoes`, `previsao_blocos`, `instagram_dicas`, `noticias_*`, `alertas_instagram`, `feed_eventos`, `funcionalidades` |
 | `scripts/agregar_trilhas_compostas.py` | `trilha_segmentos`, `trilhas`, `condicoes`, `funcionalidades` |
 | `scripts/clima_sem_favorito.py` | `trilhas`, `favoritos`, `condicoes`, `funcionalidades` |
 | `scripts/check_apis.py` | `api_usage_log`, `api_limits` |

@@ -510,7 +510,7 @@ def _main():
     # Dia sem notícia relevante: o resumo volta com bullets vazio ("não há alerta de
     # clima extremo hoje"). Isso não é falha. Antes, o script gravava e postava
     # mesmo assim: Story só com essa frase e "FONTES" vazio (25/12/2026). Agora
-    # termina sem gravar nem postar (exit 0), e o Reels do dia também não sai.
+    # termina sem gravar nem postar (exit 0).
     if not noticia_tem_conteudo(noticia, fontes):
         print("\n— Sem notícia de clima extremo com fonte hoje. Nada gravado, nada postado.")
         return
