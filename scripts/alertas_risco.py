@@ -39,6 +39,8 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import funcionalidades as ff  # noqa: E402 — interruptores em /admin/funcionalidades
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import mtb_grupo_clima as grupo_clima  # noqa: E402 — mesmo agrupamento do pipeline
 from datetime import datetime, timedelta, timezone
 
 BRT = timezone(timedelta(hours=-3))
@@ -511,31 +513,21 @@ def buscar_focos_com_fallback(agora: datetime) -> tuple[list, str]:
             raise RuntimeError(f"INPE: {exc_inpe} | FIRMS: {exc_firms}") from exc_firms
 
 
-CALOR_AGRUPAR_KM = 2.0   # trilhas a menos disso usam o mesmo ponto de previsão
+def pontos_de_calor(trilhas: list, todas: list | None = None) -> dict:
+    """trilha_id → (lat, lon) do ponto de previsão de calor: o centro do grupo de clima
+    (`mtb_grupo_clima`, ligação de 2 km), o mesmo do pipeline. Trilhas do mesmo grupo dividem
+    o ponto e, por isso, o mesmo alerta.
 
+    Antes cada trilha usava a coordenada arredondada em 2 casas, e duas trilhas lado a lado
+    podiam cair em lados opostos: as linhas 1 e 2 da DH42 (Mairiporã), a 34 m uma da outra,
+    viraram -46.59 e -46.58, e só uma recebeu "Calor forte · sensação 37°C" (27/12/2026).
 
-def pontos_de_calor(trilhas: list, km: float = CALOR_AGRUPAR_KM) -> dict:
-    """trilha_id → (lat, lon) do ponto de previsão de calor. Trilhas vizinhas (até `km` do
-    primeiro ponto do grupo) dividem o mesmo ponto, e por isso o mesmo alerta.
-
-    Antes cada trilha usava a coordenada arredondada em 2 casas. Duas trilhas lado a lado podiam
-    cair em lados opostos do arredondamento: as linhas 1 e 2 da DH42 (Mairiporã), a 34 m uma da
-    outra, viraram -46.59 e -46.58, e só uma recebeu "Calor forte · sensação 37°C" (27/12/2026).
-    A ordem é fixa (por latitude, longitude e id), então o grupo não muda de uma rodada para outra.
+    `todas`: trilhas aprovadas (id, lat, lon) para agrupar igual ao pipeline; sem elas, agrupa
+    só as monitoradas.
     """
-    grupos: list[tuple[float, float]] = []
-    chave = {}
-    for t in sorted(trilhas, key=lambda t: (float(t["lat"]), float(t["lon"]), str(t["id"]))):
-        lat, lon = float(t["lat"]), float(t["lon"])
-        for g in grupos:
-            if distancia_km(lat, lon, g[0], g[1]) <= km:
-                chave[t["id"]] = g
-                break
-        else:
-            g = (round(lat, 3), round(lon, 3))
-            grupos.append(g)
-            chave[t["id"]] = g
-    return chave
+    copia = [{"id": t["id"], "lat": t["lat"], "lon": t["lon"]} for t in trilhas]
+    grupo_clima.aplicar(copia, todas)
+    return {t["id"]: (round(t["clima_lat"], 3), round(t["clima_lon"], 3)) for t in copia if t.get("local_key")}
 
 
 def url_open_meteo(lats: list, lons: list) -> str:
@@ -650,7 +642,13 @@ def main() -> int:
         print(f"[Alertas] [ERRO] Fogo: {exc}")
 
     # Calor
-    chave = pontos_de_calor(trilhas)
+    try:
+        todas = _sb_get("trilhas?select=id,lat,lon&aprovada=eq.true")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[Alertas] [aviso] coordenadas de todas as trilhas indisponíveis ({exc}) — "
+              "agrupando o calor só entre as monitoradas")
+        todas = None
+    chave = pontos_de_calor(trilhas, todas)
     clima, fonte_calor, falhas_calor = buscar_calor_com_fallback(sorted(set(chave.values())))
     if clima is not None:
         print(f"[Alertas] {fonte_calor}: {len(clima)} ponto(s)")

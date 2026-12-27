@@ -74,18 +74,18 @@ próprio, para não rodarem duas vezes em paralelo.
 
 ## Cota do OpenWeather (1.000 chamadas por dia UTC)
 
-Em 27/12/2026: 99 grupos de clima (localidade + cidade, `mtb_grupo_clima.py`), 36 com trilha favoritada,
+Em 27/12/2026: 102 grupos de clima (por distância, `mtb_grupo_clima.py`), 33 com trilha favoritada,
 19 pump tracks.
 
 | Consumidor | Conta | Por dia |
 |---|---|---|
-| Pipeline completo | grupos com favorita × 3 (1 onecall + 2 day_summary, em cache por `local_key`) + 1 onecall por pump track = 36 × 3 + 19 = 127 por rodada | 127 (seg–qui) · 254 (sex–dom) |
-| Hourly | 36 grupos × 1 onecall (`grupos_com_favorito`), só nas 6 horas de `OWM_HORAS_BRT` | 216 |
+| Pipeline completo | grupos com favorita × 3 (1 onecall + 2 day_summary, em cache por `local_key`) + 1 onecall por pump track = 33 × 3 + 19 = 118 por rodada | 118 (seg–qui) · 236 (sex–dom) |
+| Hourly | 33 grupos × 1 onecall (`grupos_com_favorito`), só nas 6 horas de `OWM_HORAS_BRT` | 198 |
 | Check de APIs | 1 onecall + 1 day_summary | 2 |
-| **Total** | | **≈ 345 (seg–qui) · ≈ 472 (sex–dom)** |
+| **Total** | | **≈ 318 (seg–qui) · ≈ 436 (sex–dom)** |
 
-Medido no `api_usage_log` em 26 e 27/12/2026, antes da chave nova (34 grupos): pipeline 121 por rodada
-(53 onecall + 68 day_summary) e Hourly 34 por rodada. Se a leitura dos favoritos falhar, o Hourly consulta os 99
-grupos (594/dia): ≈ 723/850. Grupo novo com favorita, rodada extra ou horário novo exigem refazer a conta
-(ver CLAUDE.md). Rodada manual do pipeline: +127; parcial: 3 × grupos com favorita do recorte, sem pump tracks.
+Medido no `api_usage_log` em 26 e 27/12/2026, antes do grupo por distância (34 grupos): pipeline 121 por rodada
+(53 onecall + 68 day_summary) e Hourly 34 por rodada. Se a leitura dos favoritos falhar, o Hourly consulta os 102
+grupos (612/dia): ≈ 732/850. Grupo novo com favorita, rodada extra ou horário novo exigem refazer a conta
+(ver CLAUDE.md). Rodada manual do pipeline: +118; parcial: 3 × grupos com favorita do recorte, sem pump tracks.
 Não agendar rodada com OWM logo depois da meia-noite UTC: a cota não zera exatamente às 00h.

@@ -104,7 +104,17 @@ from datetime import datetime, timezone, timedelta, date
 from mtb_api_logger import log_api as _log_api, gravar_uso_api as _gravar_uso_api
 import mtb_chuva_metar as _metar
 import mtb_regras_previsao as _regras
-from mtb_grupo_clima import chave_grupo_clima as _chave_grupo_clima
+import mtb_grupo_clima as _grupo_clima
+
+
+def _clat(trail: dict) -> float:
+    """Latitude do ponto de previsão do grupo de clima (mtb_grupo_clima)."""
+    return _grupo_clima.coord_clima(trail)[0]
+
+
+def _clon(trail: dict) -> float:
+    """Longitude do ponto de previsão do grupo de clima (mtb_grupo_clima)."""
+    return _grupo_clima.coord_clima(trail)[1]
 
 # SSL context reutilizável para chamadas Open-Meteo — evita renegociação a cada request
 _SSL_CTX = ssl.create_default_context()
@@ -365,7 +375,7 @@ def _fetch_weatherapi_forecast_as_ow(trail: dict) -> dict | None:
         return None
     url = (
         f"https://api.weatherapi.com/v1/forecast.json"
-        f"?key={WEATHERAPI_KEY}&q={trail['lat']},{trail['lon']}&days=2&aqi=no"
+        f"?key={WEATHERAPI_KEY}&q={_clat(trail)},{_clon(trail)}&days=2&aqi=no"
     )
     try:  # 1 tentativa: depois da WeatherAPI ainda vem o Windy
         with urllib.request.urlopen(url, timeout=20) as r:
@@ -435,7 +445,7 @@ def _weatherapi_hist_horario(trail: dict) -> dict | None:
             for delta in (2, 1, 0):
                 d = (agora - timedelta(days=delta)).strftime("%Y-%m-%d")
                 url = (f"https://api.weatherapi.com/v1/history.json"
-                       f"?key={WEATHERAPI_KEY}&q={trail['lat']},{trail['lon']}&dt={d}&aqi=no")
+                       f"?key={WEATHERAPI_KEY}&q={_clat(trail)},{_clon(trail)}&dt={d}&aqi=no")
                 with urllib.request.urlopen(url, timeout=20) as r:
                     dias += (json.loads(r.read().decode("utf-8")).get("forecast") or {}).get("forecastday") or []
             resultado = _wa_horas_para_serie(dias, agora)
@@ -457,7 +467,7 @@ def _fetch_weatherapi_precip_dia(trail: dict, date_str: str) -> float:
         return 0.0
     url = (
         f"https://api.weatherapi.com/v1/history.json"
-        f"?key={WEATHERAPI_KEY}&q={trail['lat']},{trail['lon']}&dt={date_str}&aqi=no"
+        f"?key={WEATHERAPI_KEY}&q={_clat(trail)},{_clon(trail)}&dt={date_str}&aqi=no"
     )
     for attempt in range(3):
         try:
@@ -493,8 +503,8 @@ def _fetch_windy_forecast(trail: dict) -> dict | None:
         return None
     url     = "https://api.windy.com/api/point-forecast/v2"
     payload = json.dumps({
-        "lat":        trail["lat"],
-        "lon":        trail["lon"],
+        "lat":        _clat(trail),
+        "lon":        _clon(trail),
         "model":      "gfs",
         "parameters": ["wind", "windGust", "temp", "past3hprecip"],
         "levels":     ["surface"],
@@ -614,7 +624,7 @@ def fetch_onecall(trail: dict) -> dict | None:
         return _CACHE_OW_ONECALL[lk]
     url = (
         "https://api.openweathermap.org/data/3.0/onecall"
-        f"?lat={trail['lat']}&lon={trail['lon']}"
+        f"?lat={_clat(trail)}&lon={_clon(trail)}"
         f"&appid={OPENWEATHER_KEY}&units=metric&lang=pt_br"
         "&exclude=minutely,daily,alerts"
     )
@@ -865,7 +875,7 @@ def fetch_historico_chuva_om(trail: dict, meia_vida: float) -> dict:
         try:
             url = (
                 "https://api.open-meteo.com/v1/forecast"
-                f"?latitude={trail['lat']}&longitude={trail['lon']}"
+                f"?latitude={_clat(trail)}&longitude={_clon(trail)}"
                 f"&past_hours={_om_past_hours_hist()}&forecast_hours=1"  # anteontem 00h → hora corrente (ver _OM_JANELA_HIST)
                 "&hourly=precipitation"
                 "&timezone=America%2FSao_Paulo"
@@ -1010,7 +1020,7 @@ def _fetch_om_nowcast_bridge(trail: dict) -> dict:
     try:
         url = (
             "https://api.open-meteo.com/v1/forecast"
-            f"?latitude={trail['lat']}&longitude={trail['lon']}"
+            f"?latitude={_clat(trail)}&longitude={_clon(trail)}"
             "&past_hours=6&forecast_hours=1"   # 6h + a hora que acabou de fechar (ver _OM_JANELA_HIST)
             "&hourly=precipitation"
             "&models=icon_seamless"
@@ -1073,7 +1083,7 @@ def fetch_ow_day_summary(trail: dict) -> dict:
             continue
         url = (
             f"https://api.openweathermap.org/data/3.0/onecall/day_summary"
-            f"?lat={trail['lat']}&lon={trail['lon']}&date={dia}"
+            f"?lat={_clat(trail)}&lon={_clon(trail)}&date={dia}"
             f"&appid={OPENWEATHER_KEY}&units=metric"
         )
         data, tentativas = _owm_get(url, f"day_summary {dia} {trail['name']}")
@@ -1121,7 +1131,7 @@ def fetch_openmeteo(trail: dict) -> dict | None:
         return _CACHE_OM_FORECAST[lk]
     url = (
         "https://api.open-meteo.com/v1/forecast"
-        f"?latitude={trail['lat']}&longitude={trail['lon']}"
+        f"?latitude={_clat(trail)}&longitude={_clon(trail)}"
         "&hourly=precipitation,windspeed_10m,windgusts_10m,precipitation_probability,temperature_2m,cloud_cover,relative_humidity_2m,weather_code"
         "&forecast_days=4&timezone=America%2FSao_Paulo"
     )
@@ -1246,7 +1256,7 @@ def _fetch_vento_weatherapi(trail: dict, agora: "datetime") -> tuple[float | Non
             url = (
                 f"https://api.weatherapi.com/v1/history.json"
                 f"?key={WEATHERAPI_KEY}"
-                f"&q={trail['lat']},{trail['lon']}"
+                f"&q={_clat(trail)},{_clon(trail)}"
                 f"&dt={dia}"
             )
             req = urllib.request.Request(url)
@@ -1284,7 +1294,7 @@ def fetch_vento_historico(trail: dict, ow_vento_max_kmh: float | None = None) ->
         else:
             url_om = (
                 "https://api.open-meteo.com/v1/forecast"
-                f"?latitude={trail['lat']}&longitude={trail['lon']}"
+                f"?latitude={_clat(trail)}&longitude={_clon(trail)}"
                 f"&past_hours={_om_past_hours_hist()}&forecast_hours=1"  # anteontem 00h → hora corrente (ver _OM_JANELA_HIST)
                 "&hourly=windspeed_10m,windgusts_10m"
                 "&timezone=America%2FSao_Paulo"
@@ -4466,7 +4476,7 @@ def prefetch_om_batch(trails: list) -> None:
     Popula _CACHE_OM_FORECAST, _CACHE_OM_CHUVA_RAW, _CACHE_OM_VENTO_RAW e _CACHE_OM_NOWCAST_RAW.
     Se qualquer batch falhar, o cache correspondente fica vazio e as funções individuais fazem fallback.
     """
-    # Deduplica grupos por local_key (usa o primeiro trail do grupo como referência de coords)
+    # Deduplica grupos por local_key; o ponto é o centro do grupo (clima_lat/clima_lon, mtb_grupo_clima)
     grupos: dict[str, dict] = {}
     for trail in trails:
         lk = trail.get("local_key")
@@ -4478,8 +4488,8 @@ def prefetch_om_batch(trails: list) -> None:
 
     keys  = list(grupos.keys())
     n     = len(keys)
-    lat_s = ",".join(str(grupos[k]["lat"]) for k in keys)
-    lon_s = ",".join(str(grupos[k]["lon"]) for k in keys)
+    lat_s = ",".join(str(_clat(grupos[k])) for k in keys)
+    lon_s = ",".join(str(_clon(grupos[k])) for k in keys)
 
     print(f"[OM batch] Pré-fetch de {n} grupo(s) de clima em 2 chamadas...")
 
@@ -4855,7 +4865,6 @@ def _carregar_trilhas_supabase(ids: set | None = None) -> list:
         loc = row.get("localidades") or {}
         if isinstance(loc, list):
             loc = loc[0] if loc else {}
-        local_key = _chave_grupo_clima(loc)  # localidade + cidade (mtb_grupo_clima)
         trilhas.append({
             "supabase_id": row["id"],
             "name":        row["name"],
@@ -4871,11 +4880,22 @@ def _carregar_trilhas_supabase(ids: set | None = None) -> list:
             "bioma":       row.get("bioma") or "Desconhecido",
             "cidade":      loc.get("cidade"),
             "localidade":  loc.get("localidade"),
-            "local_key":   local_key,
         })
-    sem_local_key = [t["name"] for t in trilhas if not t["local_key"]]
-    if sem_local_key:
-        print(f"  [Trilhas] AVISO: {len(sem_local_key)} trilha(s) aprovada(s) sem localidade_id — sem dados meteorológicos: {sem_local_key}")
+    # Grupo de clima por distância, calculado com TODAS as trilhas aprovadas (o Hourly e o
+    # clima_sem_favorito agrupam com todas; aqui só as favoritas são processadas).
+    todas = None
+    if ids:
+        try:
+            req_t = urllib.request.Request(
+                f"{SUPABASE_URL}/rest/v1/trilhas?select=id,lat,lon&aprovada=eq.true",
+                headers={"apikey": SUPABASE_KEY, "Authorization": f"Bearer {SUPABASE_KEY}"})
+            with urllib.request.urlopen(req_t, timeout=15) as r:
+                todas = json.loads(r.read())
+        except Exception as exc:
+            print(f"  [Trilhas] AVISO: coordenadas de todas as trilhas indisponíveis ({exc}) — "
+                  "agrupando o clima só entre as favoritas")
+    n_grupos = _grupo_clima.aplicar(trilhas, todas, campo_id="supabase_id")
+    print(f"  [Trilhas] {n_grupos} grupo(s) de clima (ligação de {_grupo_clima.LIGACAO_KM:g} km)")
     print(f"  [Trilhas] {len(trilhas)} trilha(s) carregada(s) do Supabase")
     return trilhas
 
