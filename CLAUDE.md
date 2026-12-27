@@ -798,7 +798,8 @@ script, o workflow, os testes, `publicar_reels`, os parâmetros `bgPrompt`/`bgSe
 `/api/og/instagram/noticia-externa`, a linha do Pollinations no check de APIs e os interruptores
 `reels_clima_extremo`/`reels_instagram` (migration `20261227180000_remover_reels_noticias.sql`).
 Ficaram só como histórico a coluna `noticias_externas.reels_postado_em` e o bucket `reels`. O segredo
-`POLLINATIONS_API_KEY` pode ser apagado do GitHub. Não recriar sem pedido.
+`POLLINATIONS_API_KEY` continua no GitHub, sem uso, por decisão do usuário (pode servir no futuro;
+endpoint pago `gen.pollinations.ai/image/`, chave só no cabeçalho `Authorization`). Não recriar o Reels sem pedido.
 - **Regra que continua valendo (SSRF, CodeQL CWE-918)**: rota pública nunca recebe URL pronta para
   `fetch()`; recebe só texto/número e monta o endereço a partir de host fixo (é o que a rota `prova` faz
   com o Wikimedia).
