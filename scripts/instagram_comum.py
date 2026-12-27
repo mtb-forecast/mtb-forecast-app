@@ -13,6 +13,7 @@ Token e conta são lidos do ambiente a cada chamada (INSTAGRAM_ACCESS_TOKEN,
 INSTAGRAM_BUSINESS_ACCOUNT_ID).
 """
 
+import json
 import os
 import sys
 import time
@@ -130,16 +131,22 @@ def publicar_container(cid: str) -> str | None:
     return media_id
 
 
-def publicar_imagem(image_url: str, caption: str | None = None, stories: bool = False) -> str | None:
+def publicar_imagem(image_url: str, caption: str | None = None, stories: bool = False,
+                    user_tags: list[str] | None = None) -> str | None:
     """
     Cria o container de imagem e publica. Retorna media_id ou None.
     Stories não aceita caption na Graph API — todo texto vai dentro da imagem.
+    user_tags: usernames (sem @) para marcar. Em Stories, a Graph API aceita desde 07/2025 e não
+    pede posição (x/y). Conta inexistente ou privada pode recusar o container: quem chama decide
+    se tenta de novo sem marcação.
     """
     campos: dict = {"image_url": image_url}
     if stories:
         campos["media_type"] = "STORIES"
     elif caption:
         campos["caption"] = caption
+    if user_tags:
+        campos["user_tags"] = json.dumps([{"username": u} for u in user_tags])
     cid = criar_container(**campos)
     if not cid:
         return None
