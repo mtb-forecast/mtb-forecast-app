@@ -404,14 +404,26 @@ Resumo (detalhes em [docs/formulas-modelo.md](docs/formulas-modelo.md)):
 2. **Secagem**: meia-vida por solo × exposição × macro-região (`meia_vida_secagem`), ajustada por temperatura,
    vento, nuvens, umidade (com o combo garoa) e tipo de trilha; limite de 4 a 72h.
 3. **Acúmulo efetivo**: `acumulo_ef = Σ chuva_no_solo × 0.5^(horas_atrás / meia_vida)` + correção do detector
-   de lag (`day_summary` sem a previsão do resto de hoje).
+   de lag (`day_summary` sem a previsão do resto de hoje), que só entra confirmada por METAR ou histórico horário.
 4. **Aderência**: `ef_normalizado = acumulo_ef / (tolerancia_bioma × sensibilidade)` → SECO (≤ 0) · GRIP
    PERFEITO (0–3) · BOA ADERÊNCIA - ÚMIDO (3–7) · BAIXA ADERÊNCIA (≥ 7), com recuperação e garoa ativa.
+   É o solo de agora: só a chuva que caiu e sinais observados; a previsão não mexe aqui.
 5. **Limiares sazonais**: `threshold_sazonal` (UF → macro-região → DEFAULT) × ENSO regional
    (`enso_regional_mult`; Norte, Nordeste e Centro-Oeste com lógica inversa).
 6. **Veredicto**: soma de riscos (`veredicto_pesos`) → ≤ 1 DROP LIBERADO · ≤ 3 Veja os alertas · ≥ 4 MELHOR
-   ESPERAR; depois os overrides de chuva e vento futuros e os relatos dos riders. Tabela em
-   [docs/veredicto.md](docs/veredicto.md).
+   ESPERAR. Tabela em [docs/veredicto.md](docs/veredicto.md); diagrama no fluxo 3b de
+   [docs/fluxos.md](docs/fluxos.md).
+   - **Solo e estrutura**: BAIXA 4 · BOA - ÚMIDO 2 · GRIP 1 · SECO 0; inclinação só com solo úmido; natural
+     úmida, bikepark, vento histórico; rajada prevista ≥ 40 km/h +2.
+   - **A previsão conta uma vez só**: os fatores que vêm só dela (pico de 3h, chuva iminente, chuva e vento
+     previstos, piora prevista do solo...) somam no máximo 2 (`_TETO_PONTOS_PREVISAO`). Com solo seco ou grip,
+     a previsão sozinha não passa de "Veja os alertas".
+   - **Pisos de rajada prevista**: ≥ 40 km/h nunca DROP LIBERADO limpo; ≥ 50 km/h sempre MELHOR ESPERAR.
+   - **Depois do modelo**, só pioram: regra das próximas 12h, nos veredictos de 12h e 48h
+     (`mtb_regras_previsao.py`, a mesma do Hourly: chuva > 20 mm, ≥ 10 mm em 3h ou rajada ≥ 50 km/h →
+     MELHOR ESPERAR; > 3 mm ou rajada ≥ 40 km/h → alerta); vento dos próximos 3 dias (≥ 50 km/h → ESPERAR,
+     40–50 → alerta); relatos dos riders das últimas 24h, pelo mesmo limiar do modelo (lama → ESPERAR).
+   - **Exibido**: o pior entre 12h e 48h; relato "fechada" vence; o Hourly só piora o 12h.
 7. **Texto** (`texto_dinamico`): 3–5 frases em tom de conversa, sem jargão, geradas por último e conferidas
    contra o veredicto e a aderência (`_narrativa_contradiz`).
 
@@ -611,8 +623,8 @@ chaves de IA. Scripts isolados aceitam `--dry-run` onde faz sentido (ex: `alerta
 
 Os valores mudam por macro-região (`meia_vida_secagem.regiao`): terra/fechada vai de 23h (Nordeste) a 56h (Norte).
 
-Rajada que soma risco no veredicto: ≥ 25 km/h (aberta) · ≥ 30 km/h (fechada/mista) · ≥ 40 km/h vira rajada de
-tempestade.
+Rajada prevista no veredicto: ≥ 25 km/h (aberta) ou ≥ 30 km/h (fechada/mista) soma 1, dentro do teto da
+previsão · ≥ 40 km/h soma 2 e nunca sai DROP LIBERADO limpo · ≥ 50 km/h sempre MELHOR ESPERAR.
 
 ---
 
@@ -682,7 +694,12 @@ serve aos testes; `requirements-lock.txt` fixa as versões no CI.
   (`decidir_lag_owm`, `mtb_chuva_metar.py`).
 - Previsão não mexe mais no solo de agora (`aderencia_status`); entra no veredicto e nos cards D+N.
 - Limiares de chuva e rajada do veredicto de 12h num módulo só (`mtb_regras_previsao.py`), usado pelo pipeline e
-  pelo Hourly.
+  pelo Hourly. MELHOR ESPERAR por previsão das 12h só com chuva > 20 mm ou ≥ 10 mm em 3h (eram 10 e 7).
+- A previsão conta no máximo 2 pontos no veredicto (`_TETO_PONTOS_PREVISAO`): grip perfeito com céu limpo não
+  sai mais MELHOR ESPERAR só por chuva prevista.
+- Rajada prevista de 40–50 km/h pesa 2 (era 3), com pisos de 40/50 km/h; inclinação só pesa com solo úmido;
+  relato dos riders usa o limiar do modelo.
+- `condicoes_log` grava também `veredicto_12h`, `aderencia_status`, `motivo_veredicto` e `rajada_12h`.
 - Hourly em 02/06/10/14/18/22h BRT; dica, notícia externa e Reels encadeados no fim do pipeline.
 - Stories de provas de Enduro, DH e Mountain Bike (`provas`, `/admin/provas`).
 - README com a arquitetura detalhada (agenda, cadeia de workflows, fontes e reservas).
