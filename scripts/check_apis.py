@@ -392,12 +392,47 @@ def check_anthropic(em_uso):
                 return True, f"servido por `{b.get('model', '?')}`"
             return False, f"HTTP {s}" if s else (e or "sem resposta")
         verificar_modelos(nome, em_uso, ids, sondar, len(ids), ms)
+        check_credito_anthropic(h, em_uso)
     elif sc == 401:
         add(nome, "🔴", sc, ms, "Chave inválida", False, n)
     elif sc == 400:
         add(nome, "🔴", sc, ms, "Créditos esgotados ou request inválido", False, n)
     else:
         add(nome, "🔴", sc, ms, _falha_generica(sc, err), False, n)
+
+
+def modelo_sonda_credito(em_uso) -> str:
+    """Modelo da chamada de 1 token: o Haiku em uso no código (o mais barato), senão o primeiro em uso."""
+    modelos = sorted(em_uso or {})
+    return next((m for m in modelos if "haiku" in m), modelos[0] if modelos else "claude-haiku-5-5")
+
+
+def resultado_credito_anthropic(nome, sc, body, ms, err, n=1, modelo="?"):
+    """Listar modelos funciona sem crédito: só uma chamada de verdade mostra se a conta tem saldo
+    (27/12/2026: a auditoria caiu com 'credit balance is too low' e o check estava 🟢)."""
+    msg = ""
+    if isinstance(body, dict):
+        msg = str((body.get("error") or {}).get("message") or "")
+    if sc == 200:
+        add(nome, "🟢", sc, ms, f"chamada de 1 token ok (`{modelo}`)", True, n)
+    elif "credit balance" in msg.lower():
+        add(nome, "🔴", sc, ms, "Sem crédito na API: Claude fora da narrativa, notícias e auditoria. "
+            "Comprar em console.anthropic.com → Plans & Billing", False, n)
+    elif sc in (401, 403):
+        add(nome, "🔴", sc, ms, "Chave sem permissão para chamar o modelo", False, n)
+    elif sc == 429:
+        add(nome, "🟡", sc, ms, "Limite de uso (429) na chamada de teste", True, n)
+    else:
+        add(nome, "🔴", sc, ms, f"{_falha_generica(sc, err)}{': ' + msg[:120] if msg else ''}", False, n)
+
+
+def check_credito_anthropic(h, em_uso):
+    modelo = modelo_sonda_credito(em_uso)
+    payload = json.dumps({"model": modelo, "max_tokens": 1,
+                          "messages": [{"role": "user", "content": "ok"}]}).encode()
+    sc, body, ms, err, n = req("https://api.anthropic.com/v1/messages", method="POST", data=payload,
+                               timeout=30, headers={**h, "Content-Type": "application/json"})
+    resultado_credito_anthropic("Anthropic (crédito)", sc, body, ms, err, n, modelo)
 
 
 def check_deepseek(em_uso):

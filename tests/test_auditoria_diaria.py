@@ -128,7 +128,21 @@ class TestRelatorio(unittest.TestCase):
         self.assertIsNone(a.extrair_texto_claude({"stop_reason": "refusal", "content": []}))
 
     def test_sem_chave_nao_chama(self):
-        self.assertIsNone(a.resumir_com_claude([a.achado(a.AMARELO, "A", "t", "d")], ""))
+        self.assertEqual(a.resumir_com_claude([a.achado(a.AMARELO, "A", "t", "d")], ""),
+                         (None, "ANTHROPIC_API_KEY ausente"))
+
+    def test_motivo_sem_credito(self):
+        corpo = (b'{"type":"error","error":{"type":"invalid_request_error","message":'
+                 b'"Your credit balance is too low to access the Anthropic API."}}')
+        self.assertIn("sem crédito", a.motivo_erro_claude(400, corpo))
+        self.assertIn("inválida", a.motivo_erro_claude(401, b"{}"))
+        self.assertIn("fora do ar", a.motivo_erro_claude(529, b"{}"))
+
+    def test_relatorio_mostra_motivo(self):
+        ach = [a.achado(a.AMARELO, "A", "t", "d")]
+        r = a.montar_relatorio(ach, None, AGORA, 30, "sem crédito na API")
+        self.assertIn("Claude indisponível: sem crédito na API", r["mensagem"])
+        self.assertIn("Resumo feito por: Claude\n", a.montar_relatorio(ach, "1. X", AGORA, 30)["mensagem"])
 
 
 if __name__ == "__main__":
