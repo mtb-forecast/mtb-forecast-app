@@ -491,6 +491,13 @@ def _main():
     if not SUPABASE_URL or not SUPABASE_KEY:
         raise SystemExit("SUPABASE_URL e SUPABASE_SERVICE_KEY são obrigatórios")
 
+    # Roda no fim de cada rodada do pipeline e no schedule de reserva: uma notícia por
+    # dia. Dia sem notícia gravada (busca vazia ou barrada) tenta de novo na próxima.
+    if ig.execucao_automatica() and ig.ja_postou_hoje(
+            SUPABASE_URL, _sb_headers(), "noticias_externas", "created_at"):
+        print("\n— A notícia externa de hoje já foi gravada. Nada a fazer.")
+        return
+
     print("\n[1/3] Pesquisando na web e gerando resumo...")
     noticia, fontes = buscar_e_resumir()
     print(f"  ✓ {noticia['frase_destaque']}")
