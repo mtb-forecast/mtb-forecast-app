@@ -497,6 +497,16 @@ era de hora em hora; o nome "Hourly" ficou) que só atualiza colunas de previsã
   `acumulo_ef`, histórico de chuva e `texto_dinamico`; (4) a cadeia de fontes é a mesma.
 - Testes: `python -m unittest discover -s tests -v` (sem rede e sem banco).
 
+## Testes no CI (`testes.yml`, 27/12/2026)
+
+A suíte (`python -m unittest discover -s tests -v`, sem rede e sem banco) roda em cada PR e em cada push no
+`develop`, com Python 3.11 (pipeline, e-mail, posts) e 3.12 (Hourly, check de APIs, auditoria). Antes nenhum
+workflow rodava os testes, e o `test_clima_sem_favorito` ficou quebrado por depender da data sem ninguém ver.
+- PR com o check vermelho não vai para a `main` sem explicar no PR por que a falha não é da mudança.
+- Teste que depende de "hoje" fixa o relógio do módulo (`mock.patch.object(mod, "datetime", wraps=datetime)` +
+  `now.return_value`), nunca a data real.
+- Dependências: `requirements-lock.txt` + `requests`. Script novo com dependência nova entra no lock.
+
 ## Simulador de cenários do pipeline (25/12/2026)
 
 `tests/simulador_pipeline.py` roda o caminho do loop principal para uma trilha, sem rede:
