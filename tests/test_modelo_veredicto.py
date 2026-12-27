@@ -159,7 +159,27 @@ class TestOverrides(_Base):
     def test_chuva_forte_nas_proximas_12h_manda_esperar(self):
         r = mf._aplicar_override_chuva_futura(self._res("SECO", "DROP LIBERADO", rain_12h=12.0))
         self.assertEqual(r["veredicto"]["texto"], "MELHOR ESPERAR")
-        self.assertEqual(r["aderencia"]["status"], "BOA ADERÊNCIA - ÚMIDO")
+        # o veredicto de 12h é o da janela da chuva (Mobai, 27/12: 10.6mm e "12h: DROP LIBERADO")
+        self.assertEqual(r["veredicto_12h"]["veredicto"]["texto"], "MELHOR ESPERAR")
+
+    def test_chuva_prevista_nao_muda_o_solo_de_agora(self):
+        # Previsão não é chuva que caiu: 41 de 56 cards em "Solo úmido" numa manhã de sol.
+        for status in ("SECO", "GRIP PERFEITO", "BOA ADERÊNCIA - ÚMIDO"):
+            for rain_12h, blocos in ((12.0, (6.0, 6.0)), (4.0, (4.0, 0.0))):
+                r = mf._aplicar_override_chuva_futura(self._res(status, "DROP LIBERADO", rain_12h, blocos))
+                self.assertEqual(r["aderencia"]["status"], status)
+
+    def test_bloco_de_chuva_nas_12h_tira_o_liberado_limpo_dos_dois_veredictos(self):
+        r = mf._aplicar_override_chuva_futura(self._res("SECO", "DROP LIBERADO", 4.0, (4.0, 0.0)))
+        self.assertEqual(r["veredicto"]["texto"], "DROP LIBERADO - Veja os alertas")
+        self.assertEqual(r["veredicto_12h"]["veredicto"]["texto"], "DROP LIBERADO - Veja os alertas")
+
+    def test_calcular_aderencia_nao_usa_chuva_prevista(self):
+        for trail in TRILHAS[::4]:
+            for ef in (0.0, 1.0, 3.0, 6.0, 12.0):
+                sem = mf.calcular_aderencia(0.0, trail, ef, 0.0, 12, NEUTRO)["status"]
+                com = mf.calcular_aderencia(25.0, trail, ef, 15.0, 12, NEUTRO)["status"]
+                self.assertEqual(sem, com, (trail["name"], ef))
 
     def test_tempestade_prevista_manda_esperar_mesmo_com_solo_seco(self):
         r = mf._aplicar_override_vento_futuro(self._res("SECO", "DROP LIBERADO", rajada=55.0))

@@ -1455,26 +1455,42 @@ def _confirmacao_metar(trail: dict) -> dict:
         return {"estado": "sem_dado"}
 
 
+LAG_LIMIAR_MM = 1.0              # OWM precisa passar o histórico em mais que isso (mm de solo)
+LAG_TETO_SO_MODELO = 4.0         # sem METAR, o OWM vale no máximo 4× o que o histórico viu
+
+
 def decidir_lag_owm(ow_solo_mm: float, om_solo_48h_mm: float, om_ceu_48h_mm: float,
-                    fonte_hist: str, metar: dict) -> tuple[bool, str]:
-    """Decide se a chuva que só o OWM viu entra no solo. Devolve (aceito, motivo).
+                    fonte_hist: str, metar: dict) -> tuple[bool, str, float]:
+    """Decide se a chuva que só o OWM viu entra no solo.
+
+    Devolve (aceito, motivo, ow_solo_usado): ow_solo_usado é a chuva de solo do OWM que vale
+    (com teto quando a confirmação é só do modelo).
 
     Ordem: o METAR (observação) vence os modelos. Sem METAR conclusivo, o OWM só vale se o
-    histórico horário (Open-Meteo/ICON ou WeatherAPI) viu alguma chuva na janela. Sem histórico
-    horário (Supabase ou nada), não há com quem conferir e o OWM vale sozinho, como antes."""
-    if ow_solo_mm <= om_solo_48h_mm + 1.0:
-        return False, "sem lag"
+    histórico horário (Open-Meteo/ICON ou WeatherAPI) viu alguma chuva na janela, e no máximo
+    LAG_TETO_SO_MODELO vezes o que ele viu (27/12/2026: na Asa Racing, 0.3mm do modelo
+    confirmavam 8.7mm do OWM). Sem histórico horário (Supabase ou nada), não há com quem
+    conferir e o OWM vale sozinho, como antes."""
+    if ow_solo_mm <= om_solo_48h_mm + LAG_LIMIAR_MM:
+        return False, "sem lag", ow_solo_mm
     est = metar.get("estado")
     onde = f"{metar.get('estacao')} a {metar.get('dist_km')} km"
     if est == "sem_chuva":
-        return False, f"METAR {onde} sem chuva ({int(metar.get('cobertura', 0) * 100)}% das horas com boletim)"
+        return False, f"METAR {onde} sem chuva ({int(metar.get('cobertura', 0) * 100)}% das horas com boletim)", ow_solo_mm
     if est == "chuva":
-        return True, f"METAR {onde} registrou chuva"
+        return True, f"METAR {onde} registrou chuva", ow_solo_mm
     if fonte_hist not in ("om", "weatherapi"):
-        return True, f"sem histórico horário para conferir ({fonte_hist})"
-    if om_ceu_48h_mm >= _CHUVA_MIN_ULTIMA_MM:
-        return True, f"histórico {fonte_hist} viu {om_ceu_48h_mm:.1f}mm"
-    return False, f"histórico {fonte_hist} em {om_ceu_48h_mm:.1f}mm e METAR {est}"
+        return True, f"sem histórico horário para conferir ({fonte_hist})", ow_solo_mm
+    if om_ceu_48h_mm < _CHUVA_MIN_ULTIMA_MM:
+        return False, f"histórico {fonte_hist} em {om_ceu_48h_mm:.1f}mm e METAR {est}", ow_solo_mm
+    teto = round(om_solo_48h_mm * LAG_TETO_SO_MODELO, 1)
+    if ow_solo_mm <= teto:
+        return True, f"histórico {fonte_hist} viu {om_ceu_48h_mm:.1f}mm", ow_solo_mm
+    if teto <= om_solo_48h_mm + LAG_LIMIAR_MM:
+        return False, (f"histórico {fonte_hist} viu só {om_ceu_48h_mm:.1f}mm: o teto de "
+                       f"{LAG_TETO_SO_MODELO:.0f}× ({teto:.1f}mm de solo) não passa do limiar"), ow_solo_mm
+    return True, (f"histórico {fonte_hist} viu {om_ceu_48h_mm:.1f}mm; OWM limitado a "
+                  f"{LAG_TETO_SO_MODELO:.0f}× ({ow_solo_mm:.1f}→{teto:.1f}mm de solo)"), teto
 
 
 def resumo_openmeteo(data: dict) -> dict:
@@ -2348,14 +2364,14 @@ def calcular_aderencia(rain_mm: float, trail: dict, acumulo_ef: float = 0.0,
     # 2.5x era excessivo: com base=8mm em junho (SP), bloqueava BAIXA até 18mm de ef — irreal.
     # 1.5x: em verão (base≈2mm) o guard nunca dispara (BAIXA começa em 6.3mm); em inverno
     # (base=8mm, limiar_descanso≈7.2) bloqueia até 10.8mm, deixando trilhas >11mm irem a BAIXA.
-    # Exceções: bikepark saturado mantém BAIXA; chuva chegando ou atmosfera saturada bloqueiam
-    # a recuperação — solo úmido em dia de garoa fechada com chuva prevista NÃO está se recuperando.
+    # Exceções: bikepark saturado mantém BAIXA; atmosfera saturada (umidade + nuvens observadas)
+    # bloqueia a recuperação. A chuva PREVISTA não entra aqui (27/12/2026): o status é o solo de
+    # agora, e previsão não é chuva que caiu. Ela pesa no veredicto (score, overrides de chuva
+    # futura) e na aderencia_futura.
     limiar_descanso = threshold_solo_descansado(mes, enso, trail)
-    chuva_iminente_rec = rain_mm > 3.0        # chuva prevista impede secagem real
     if (status == "BAIXA ADERÊNCIA"
             and acumulo_ef < limiar_descanso * 1.5
             and not saturado
-            and not chuva_iminente_rec
             and not secagem_bloqueada):
         status = "BOA ADERÊNCIA - ÚMIDO"
 
@@ -3034,16 +3050,18 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
     # Open-Meteo e o ICON em zero, era previsão que não veio (Mobai, "choveu 19.5mm" sob céu limpo).
     metar_info = _confirmacao_metar(trail)
     fonte_hist = hist_om.get("fonte", "om")
-    lag_detectado, motivo_lag = decidir_lag_owm(ow_chuva_solo_mm, om_chuva_solo_48h_mm,
-                                                 om_chuva_ceu_48h_mm, fonte_hist, metar_info)
-    lag_bruto = ow_chuva_solo_mm > om_chuva_solo_48h_mm + 1.0
+    lag_detectado, motivo_lag, ow_solo_usado = decidir_lag_owm(
+        ow_chuva_solo_mm, om_chuva_solo_48h_mm, om_chuva_ceu_48h_mm, fonte_hist, metar_info)
+    lag_bruto = ow_chuva_solo_mm > om_chuva_solo_48h_mm + LAG_LIMIAR_MM
 
     if lag_detectado:
         # Chuva vista pelo OW e confirmada, mas não pelo OM (lag NWP) — tratar como RECENTE
         # Peso 0.9 = conservador: protege o rider de falso "solo seco"
-        acumulo_ef   = round(om_ef + (ow_chuva_solo_mm - om_chuva_solo_48h_mm) * 0.9, 2)
-        chuva_solo_48h = ow_chuva_solo_mm
-        chuva_bruta_mm = round(max(om_chuva_ceu_48h_mm, ow_chuva_ceu_mm), 1)
+        acumulo_ef   = round(om_ef + (ow_solo_usado - om_chuva_solo_48h_mm) * 0.9, 2)
+        chuva_solo_48h = ow_solo_usado
+        ow_ceu_usado = (ow_solo_usado / chuva_penetracao_blend if chuva_penetracao_blend
+                        else ow_chuva_ceu_mm)
+        chuva_bruta_mm = round(max(om_chuva_ceu_48h_mm, min(ow_chuva_ceu_mm, ow_ceu_usado)), 1)
         print(f"  [chuva hist] lag OM detectado: OW={ow_chuva_solo_mm:.1f}mm OM_48h={om_chuva_solo_48h_mm:.1f}mm (chuva_penetracao={chuva_penetracao_blend:.2f}) → ef={acumulo_ef:.2f}mm | confirmado: {motivo_lag}")
     else:
         # Sem lag confirmado, a chuva do OWM não entra em nada (solo, texto, "última chuva").
@@ -3539,6 +3557,13 @@ def _aplicar_override_chuva_futura(resultado: dict) -> dict:
     Override pós-modelo: se qualquer bloco das próximas 12h tiver rain_mm > 3mm,
     impede que o veredicto saia como DROP LIBERADO limpo.
     Se rain_12h total > 10mm, escala adicionalmente para MELHOR ESPERAR.
+    Vale para o veredicto de 48h E para o de 12h (27/12/2026: o de 12h, que é justamente o
+    da janela da chuva, ficava de fora; Mobai com 10.6mm em 12h e "12h: DROP LIBERADO").
+    Mesmos limiares do veredicto_12h_simples do Hourly.
+    NÃO mexe na aderência (27/12/2026): ela é o solo de AGORA. Trocar SECO/GRIP por "ÚMIDO"
+    por causa da chuva prevista punha "Solo úmido" em 41 de 56 cards numa manhã de sol, com a
+    régua de solo dizendo seco. A chuva prevista já aparece no veredicto, no chip de chuva 24h
+    e na aderencia_futura.
     Não toca em BAIXA ADERÊNCIA nem em MELHOR ESPERAR já definido.
     Para remover: apagar esta função e a chamada no loop principal.
     """
@@ -3549,21 +3574,18 @@ def _aplicar_override_chuva_futura(resultado: dict) -> dict:
     if not tem_chuva_blocos and rain_12h <= 3.0:
         return resultado
 
-    aderencia = resultado.get("aderencia", {})
-    vered     = resultado.get("veredicto", {})
-    status    = aderencia.get("status", "")
-
+    status = resultado.get("aderencia", {}).get("status", "")
     if status == "BAIXA ADERÊNCIA":
         return resultado
 
-    if status in ("SECO", "GRIP PERFEITO"):
-        trail_mini = {
-            "solo_type": resultado.get("solo_type_raw", "terra"),
-            "trail_type": resultado.get("trail_type", "natural"),
-        }
-        aderencia["status"] = "BOA ADERÊNCIA - ÚMIDO"
-        aderencia["desc"]   = _descricao_aderencia("BOA ADERÊNCIA - ÚMIDO", trail_mini)
+    v12 = (resultado.get("veredicto_12h") or {}).get("veredicto")
+    for vered in (resultado.get("veredicto", {}), v12):
+        if isinstance(vered, dict):
+            _escalar_por_chuva_12h(vered, rain_12h)
+    return resultado
 
+
+def _escalar_por_chuva_12h(vered: dict, rain_12h: float) -> None:
     texto_atual = vered.get("texto", "")
 
     # Ângulo 1: >10mm nas próximas 12h → escala até MELHOR ESPERAR
@@ -3576,7 +3598,7 @@ def _aplicar_override_chuva_futura(resultado: dict) -> dict:
         motivo = vered.get("motivo") or ""
         if alerta not in motivo:
             vered["motivo"] = (motivo + ", " + alerta).lstrip(", ")
-        return resultado
+        return
 
     if texto_atual == "DROP LIBERADO":
         vered["texto"]  = "DROP LIBERADO - Veja os alertas"
@@ -3588,8 +3610,6 @@ def _aplicar_override_chuva_futura(resultado: dict) -> dict:
     motivo = vered.get("motivo") or ""
     if alerta not in motivo:
         vered["motivo"] = (motivo + ", " + alerta).lstrip(", ")
-
-    return resultado
 
 
 def _aplicar_override_vento_futuro(resultado: dict) -> dict:

@@ -161,10 +161,32 @@ class TestHistoricoDeChuva(_Base):
         self.assertIn("METAR SBSI", r.saida)
 
     def test_lag_sem_metar_mas_com_chuva_no_historico_entra(self):
-        chuva = {k_antes_de_ontem(-20): 0.5}   # um traço ontem: o modelo viu alguma coisa
+        chuva = {k_antes_de_ontem(-20): 3.0}   # o modelo viu chuva ontem, menos que o OWM
         r = self.sim(chuva_passada=chuva, ow_hoje=10.0)
         self.assertIn("lag OM detectado", r.saida)
         self.assertGreater(r.condicoes["acumulo_ef"], 3.0)
+
+    def test_traco_do_modelo_nao_confirma_lag_grande(self):
+        # Asa Racing, 27/12: 0.3mm do modelo confirmavam 8.7mm do OWM. Teto de 4× sem METAR.
+        r = self.sim(chuva_passada={k_antes_de_ontem(-20): 0.5}, ow_hoje=16.0)
+        self.assertIn("lag OWM descartado", r.saida)
+        self.assertIn("teto", r.saida)
+        self.assertLess(r.condicoes["acumulo_ef"], 0.5)
+
+    def test_lag_so_do_modelo_fica_limitado_ao_teto(self):
+        pen = coef_bioma(Cenario())["chuva_penetracao"]
+        r = self.sim(chuva_passada={k_antes_de_ontem(-20): 2.0}, ow_hoje=30.0)
+        self.assertIn("OWM limitado", r.saida)
+        self.assertLessEqual(r.condicoes["chuva_solo_48h"], round(2.0 * pen * 4, 1) + 0.1)
+
+    def test_chuva_prevista_nao_molha_o_solo_de_agora(self):
+        # Mobai, 27/12 09h56: 0.1mm no solo, 10.6mm previstos nas 12h → "Solo úmido" sob sol.
+        r = self.sim(chuva_futura={1: 5.0, 2: 5.0, 7: 6.0})
+        c = r.condicoes
+        self.assertEqual(c["aderencia_status"], "SECO")
+        self.assertEqual(c["veredicto"], "MELHOR ESPERAR")
+        self.assertEqual(c["veredicto_12h"], "MELHOR ESPERAR")
+        self.assertTextoCoerente(r)
 
     def test_sem_lag_quando_as_fontes_batem_com_dossel_nos_dois_lados(self):
         """Invariante 2: OW e OM comparados já interceptados — mesma chuva não vira lag."""
@@ -222,7 +244,7 @@ class TestLagFalsoDoOpenWeather(_Base):
         self.assertNotIn("lag OM detectado", r.saida)
 
     def test_aeroporto_longe_nao_veta(self):
-        r = self.sim(**self.MOBAI, chuva_passada={20: 0.5}, metar="seco", metar_dist_km=25.0)
+        r = self.sim(**self.MOBAI, chuva_passada={20: 5.0}, metar="seco", metar_dist_km=25.0)
         self.assertEqual(r.dados["chuva_confirmacao"]["metar"]["estado"], "incerto")
         self.assertIn("lag OM detectado", r.saida)   # o modelo viu chuva; o aeroporto está longe
 

@@ -213,12 +213,14 @@ class TestOrdemNoPipeline(unittest.TestCase):
         self.assertEqual(d["resumo_secagem_frase"], texto)
         self.assertNotIn("_narrativa_ctx", d)
 
-    def test_override_de_chuva_rebaixa_aderencia_antes_do_texto(self):
+    def test_override_de_chuva_chega_no_texto_sem_mudar_o_solo(self):
+        # 27/12/2026: chuva prevista pesa no veredicto, mas não molha o solo de agora.
         d = self._dados(previsao_24h=[{"rain_mm": 5.0}, {"rain_mm": 0}],
                         veredicto_12h={"veredicto": {"texto": "DROP LIBERADO"}, "rain": 5.0})
+        status_antes = d["aderencia"]["status"]
         d = mf._aplicar_override_chuva_futura(d)
         mf.finalizar_narrativa(d)
-        self.assertEqual(self.capturado["aderencia"]["status"], "BOA ADERÊNCIA - ÚMIDO")
+        self.assertEqual(self.capturado["aderencia"]["status"], status_antes)
         self.assertEqual(self.capturado["veredicto"]["texto"], "DROP LIBERADO - Veja os alertas")
 
     def test_loop_principal_gera_texto_depois_dos_overrides_e_antes_de_gravar(self):
