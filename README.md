@@ -270,7 +270,7 @@ cairia nos IPs da Vercel.
 | Dado | Cadeia | Onde |
 |---|---|---|
 | Previsão (pipeline) | OpenWeather → Open-Meteo → WeatherAPI → Windy | `mtb-forecast.py` |
-| Previsão (Hourly) | OpenWeather (grupos com favorita, horas de `OWM_HORAS_BRT`) → Open-Meteo batch → WeatherAPI | `mtb-forecast-only.py` |
+| Previsão (Hourly) | OpenWeather (grupos com favorita, horas de `OWM_HORAS_BRT`) → Open-Meteo batch → WeatherAPI; dias D+1..D+3 que faltarem → Windy | `mtb-forecast-only.py` |
 | Histórico de chuva, clima e vento | Open-Meteo batch → Open-Meteo individual → WeatherAPI hora a hora → última condição + secagem | `mtb-forecast.py` |
 | Chuva de hoje/ontem (lag) | OWM `day_summary` → WeatherAPI history; só entra no solo confirmada por METAR → histórico horário ≥ 0.2 mm | `mtb-forecast.py`, `mtb_chuva_metar.py` |
 | Clima das trilhas sem favorito | report da monitorada do mesmo grupo de clima · fora dele Open-Meteo → WeatherAPI | `clima_sem_favorito.py` |
@@ -424,8 +424,10 @@ solo (`aderencia_status`, `acumulo_ef`), histórico de chuva nem `texto_dinamico
    O log mostra `[fonte] <grupo>: owm|om|weatherapi`.
 5. Por trilha, com a previsão do grupo dela: métricas de 12h, 4 blocos de 6h, D+1 a D+3 (OWM só em dia com 24h,
    senão Open-Meteo) e o `veredicto_12h` pela regra de `mtb_regras_previsao.py` (a mesma do pipeline). A cor de
-   cada dia (`fds_d*_veredicto`) não é refeita, fica a da rodada completa; com a WeatherAPI (3 dias), o D+3 também
-   não muda. Fórmulas em [docs/formulas-modelo.md](docs/formulas-modelo.md), seção 2.
+   cada dia (`fds_d*_veredicto`) não é refeita, fica a da rodada completa. Dia que o OWM e o Open-Meteo/WeatherAPI
+   não cobrem (com a WeatherAPI, que traz 3 dias, falta o D+3) vem do Windy, 1 consulta por grupo; dia sem nenhuma
+   fonte tem os números gravados como nulos, nunca os de outro dia. Fórmulas em
+   [docs/formulas-modelo.md](docs/formulas-modelo.md), seção 2.
 6. Grava em `condicoes` só as colunas de previsão (`rain_12h`, `wind_12h`, `rajada_12h`, `pop_12h`, `pico_3h`,
    `fds_d*`) e refaz `previsao_blocos`. O `veredicto_12h` só é gravado se for mais grave que o atual
    (`deve_gravar_veredicto_12h`) e nunca em trilha sem favorito. Unidades iguais às do pipeline: vento em m/s,

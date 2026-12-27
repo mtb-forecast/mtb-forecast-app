@@ -124,7 +124,8 @@ precipitation, nunca só rain]
     F1 & F2 --> TR[Para cada trilha: hourly do grupo dela]
     TR --> MET[compute_12h_metrics · compute_blocos_24h
 veredicto_12h_simples, regra de mtb_regras_previsao
-D+1/D+2 do OWM só com 24h, senão OM; D+3 do OM]
+D+1/D+2 do OWM só com 24h, senão OM/WeatherAPI;
+dia que faltar → Windy; sem fonte → nulo]
     MET --> GRAV{deve_gravar_veredicto_12h?
 só se mais grave que o atual
 nunca em SEM FAVORITO}
@@ -146,8 +147,9 @@ previsao_blocos: DELETE + INSERT de 4 blocos de 6h)]
   `Fontes: OWM=… · Open-Meteo=… · WeatherAPI=… · nenhuma=…`.
 - **Nenhum erro é repetido**: no primeiro erro, entra a reserva; o 429 do OWM desliga a fonte no resto da execução.
 - **O que fica da rodada completa**: o veredicto de 48h, o `fds_d*_veredicto` (cor de cada card D+N), o solo e o
-  texto. Os números dos cards D+N são refeitos, a cor não. Com a WeatherAPI (`days=3`: hoje, D+1 e D+2), o D+3
-  também não é atualizado. Fórmulas em [formulas-modelo.md, seção 2](formulas-modelo.md).
+  texto. Os números dos cards D+N são refeitos, a cor não. Dia que o OWM e o OM/WeatherAPI não cobrem (com a
+  WeatherAPI, `days=3`, falta o D+3) vem do Windy (`fetch_windy_dias`, 1 consulta por grupo, primeiro erro desliga);
+  dia sem nenhuma fonte grava os números como nulos. Fórmulas em [formulas-modelo.md, seção 2](formulas-modelo.md).
 - Alinhamento com o pipeline completo (invariante 18): mesmos limiares (`mtb_regras_previsao.py`), mesmas
   unidades (vento em m/s, rajada em km/h) e o mesmo grupo de clima. Testes: `tests/test_forecast_only.py` e
   `tests/test_regras_previsao.py`.

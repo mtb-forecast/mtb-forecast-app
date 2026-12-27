@@ -203,7 +203,7 @@ da hora atual:
 
 - **Fonte do grupo:** OWM só em grupo com favorita e nas horas de `OWM_HORAS_BRT` (padrão 2, 6, 10, 14, 18 e
   22h BRT); senão o batch do Open-Meteo, e nos grupos sem OM a WeatherAPI, já no formato do OM
-  (`weatherapi_para_om`, `days=3`: hoje, D+1 e D+2, então o D+3 não é atualizado). `om_para_hourly_owm()`
+  (`weatherapi_para_om`, `days=3`: hoje, D+1 e D+2; o D+3 vem do Windy). `om_para_hourly_owm()`
   converte os dois: corta as horas antes da hora atual (o OM começa hoje 00h BRT), usa `precipitation` (nunca só `rain`), vento e rajada de km/h para m/s (÷ 3.6) e pop de 0–100 para 0–1. Chuva,
   vento e pop nulos viram 0; temperatura nula fica de fora.
 - **Métricas de 12h e 48h** (`compute_12h_metrics`), com `p` = chuva da hora:
@@ -223,9 +223,12 @@ da hora atual:
   ALERTA → "DROP LIBERADO - Veja os alertas"; nada disparou → não grava. Só grava se for mais grave que o atual
   (ESPERAR/EVITAR 2 > ALERTA 1 > resto 0, `deve_gravar_veredicto_12h`) e nunca em trilha `SEM FAVORITO`.
 - **Cards D+1 a D+3** (`fds_d*_*`): D+1 e D+2 pelo OWM (`compute_fds_owm`) só quando ele é a fonte e o dia tem as
-  24h; senão pelo OM (`compute_fds_om`). D+3 sempre pelo OM. Por dia: chuva = soma, vento = máximo em m/s (o OM
-  dividido por 3.6), rajada = máximo em km/h (OWM × 3.6; o OM já vem em km/h), pop = máximo em %, temperaturas =
-  máxima e mínima. O `fds_d*_veredicto` não é refeito: fica o do pipeline.
+  24h; senão pelo OM ou pela WeatherAPI (`compute_fds_om`). Dia que nenhum dos dois cobre vem do Windy
+  (`windy_para_dias`, GFS em passos de 3h, só dia com as 8 janelas). Por dia: chuva = soma, vento = máximo em m/s
+  (o OM dividido por 3.6; no Windy, √(u² + v²)), rajada = máximo em km/h (OWM e Windy × 3.6; o OM já vem em km/h),
+  pop = máximo em % (no Windy, que não tem pop, a estimativa do pipeline: `min(90, max(20, pico_3h × 15))`, 0 sem
+  chuva), temperaturas = máxima e mínima. Dia sem nenhuma fonte: números gravados como nulos (`patch_fds`). O
+  `fds_d*_veredicto` não é refeito: fica o do pipeline.
 
 Unidades, campo de chuva e limiares são os do pipeline (checklist no `CLAUDE.md`, invariante 18). Como só piora o
 `veredicto_12h`, um alerta que some da previsão só sai na próxima rodada completa.
