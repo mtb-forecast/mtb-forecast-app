@@ -28,7 +28,6 @@ jobs:
       SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       WEATHERAPI_KEY:       ${{ secrets.WEATHERAPI_KEY }}
       FIRMS_MAP_KEY:        ${{ secrets.FIRMS_MAP_KEY }}
-      WINDY_API_KEY:        ${{ secrets.WINDY_API_KEY }}
       RESEND_API_KEY:       ${{ secrets.RESEND_API_KEY }}
       BREVO_API_KEY:        ${{ secrets.BREVO_API_KEY }}
       GH_DISPATCH_TOKEN:    ${{ secrets.GH_DISPATCH_TOKEN }}

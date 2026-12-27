@@ -75,7 +75,6 @@ jobs:
       SUPABASE_URL:              https://eydlkvrjopffyqpdstzh.supabase.co
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       WEATHERAPI_KEY:            ${{ secrets.WEATHERAPI_KEY }}
-      WINDY_API_KEY:             ${{ secrets.WINDY_API_KEY }}
       DEBUG_MODEL:               ${{ inputs.debug_model }}
       MTB_ESTADO:                ${{ inputs.estado != 'nenhum' && inputs.estado || '' }}
       TRILHA_DEBUG:              ${{ inputs.trilha }}

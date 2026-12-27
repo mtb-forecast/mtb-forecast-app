@@ -705,7 +705,7 @@ linha em `condicoes` não ganha uma: o PATCH não cria linhas.
 | `veredicto_12h` | text | Veredicto para as próximas 12h |
 | `texto_dinamico` | text | Análise por IA (3–5 frases, tom conversacional), gerada por último, só em trilha monitorada |
 | `motivo_veredicto` | text | Fatores de risco que levaram ao veredicto |
-| `rain_mm` | numeric | Chuva prevista 24h (mm), da cascata OWM → Open-Meteo → WeatherAPI → Windy |
+| `rain_mm` | numeric | Chuva prevista 24h (mm), da cascata OWM → Open-Meteo → WeatherAPI → MET Norway |
 | `rain_12h` | numeric | Chuva prevista 12h (mm) |
 | `pico_3h` | numeric | Maior acumulado em janela deslizante de 3h nas próximas 48h (mm) |
 | `chuva_solo_48h` | numeric | Chuva de **ontem 00h até agora** que chegou ao solo (já com `chuva_penetracao`). O "48h" ficou só no nome |
@@ -934,7 +934,7 @@ Interruptores de `/admin/funcionalidades` (`chave`, `nome`, `descricao`, `grupo`
 `tokens_*`, `custo_usd`, `sucesso`, `falhas`), gravada por `mtb_api_logger.py`. `api_limits`: limites por API
 (ex: One Call 3.0 = 1.000/dia UTC). O `check_apis.py` compara os dois todo dia (🟡 a partir de 80%).
 O Hourly grava `openweathermap`/`onecall_hourly`, `open_meteo`/`forecast_only_batch` e
-`weatherapi`/`forecast_only_reserva` e `met_norway`/`forecast_only_dias`; como o pipeline, no fim (`gravar_uso_api`) confere os limites e marca
+`weatherapi`/`forecast_only_reserva` e `met_norway`/`forecast_only_dias` (o pipeline grava `met_norway`/`locationforecast`); como o pipeline, no fim (`gravar_uso_api`) confere os limites e marca
 `api_limits.ultimo_alerta_em` quando algum estoura.
 
 ### `pipeline_runs`

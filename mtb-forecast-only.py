@@ -70,6 +70,7 @@ from datetime import datetime, timedelta, timezone
 
 import mtb_regras_previsao as _regras
 import mtb_grupo_clima as _grupo_clima
+import mtb_metno as _metno
 
 # ── Configuração ─────────────────────────────────────────────────────────────
 SUPABASE_URL = os.getenv("SUPABASE_URL", "https://eydlkvrjopffyqpdstzh.supabase.co")
@@ -338,42 +339,6 @@ def fetch_weatherapi_grupos(grupos: dict, faltando: list) -> dict:
 # devolve dados embaralhados e não deu para confirmar o plano da nossa.
 # Os termos de uso exigem User-Agent com o nome do app e um contato.
 _DIAS_FDS = ((1, "d1"), (2, "d2"), (3, "d3"))
-METNO_URL = "https://api.met.no/weatherapi/locationforecast/2.0/compact"
-METNO_USER_AGENT = os.getenv("METNO_USER_AGENT", "MTBForecaster/1.0 https://mtbforecaster.com.br")
-
-
-def _pop_estimado(pico_3h: float) -> int:
-    """Sem probabilidade de chuva na fonte (o MET Norway não traz no Brasil): mesma estimativa
-    do pipeline para o Windy (_fetch_windy_forecast)."""
-    return min(90, max(20, round(pico_3h * 15))) if pico_3h > 0 else 0
-
-
-def _chuva_por_hora_metno(ts: list) -> dict[datetime, float]:
-    """Chuva hora a hora (início da hora, UTC). Passo de 1h usa `next_1_hours`; depois de ~60h a
-    previsão vem em blocos de 6h, e o bloco é dividido igualmente entre as horas que ainda não
-    têm valor (o que sobra depois das horas que o passo horário já cobriu)."""
-    horas: dict[datetime, float] = {}
-    for t in ts:
-        n1 = ((t.get("data") or {}).get("next_1_hours") or {}).get("details") or {}
-        if n1.get("precipitation_amount") is not None:
-            horas.setdefault(_utc(t["time"]), max(float(n1["precipitation_amount"]), 0.0))
-    for t in ts:
-        n6 = ((t.get("data") or {}).get("next_6_hours") or {}).get("details") or {}
-        if n6.get("precipitation_amount") is None:
-            continue
-        ini = _utc(t["time"])
-        janela = [ini + timedelta(hours=k) for k in range(6)]
-        livres = [h for h in janela if h not in horas]
-        if not livres:
-            continue
-        resto = max(float(n6["precipitation_amount"]) - sum(horas.get(h, 0.0) for h in janela), 0.0)
-        for h in livres:
-            horas[h] = resto / len(livres)
-    return horas
-
-
-def _utc(iso: str) -> datetime:
-    return datetime.strptime(iso[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
 
 
 def metno_para_dias(data: dict, agora: datetime) -> dict:
@@ -382,9 +347,9 @@ def metno_para_dias(data: dict, agora: datetime) -> dict:
     Dia BRT de 00h a 24h. Só entra dia com as 24 horas de chuva (mesma regra do OWM: dia
     incompleto fica de fora). Vento em m/s (média de 10 min nos horários do dia), temperatura dos
     horários do dia. Rajada e probabilidade de chuva não vêm no Brasil: rajada = None (o card
-    fica sem ela) e pop estimado pelo pico de 3h."""
-    ts = ((data or {}).get("properties") or {}).get("timeseries") or []
-    chuva = _chuva_por_hora_metno(ts)
+    fica sem ela) e pop estimado pelo pico de 3h. Leitura da resposta em mtb_metno.py."""
+    ts = _metno.serie(data)
+    chuva = _metno.chuva_por_hora(ts)
     hoje = agora.astimezone(BRT).replace(hour=0, minute=0, second=0, microsecond=0)
     res: dict = {}
     for offset, key in _DIAS_FDS:
@@ -393,21 +358,12 @@ def metno_para_dias(data: dict, agora: datetime) -> dict:
         if any(h not in chuva for h in horas_dia):
             continue
         ps = [chuva[h] for h in horas_dia]
-        ws, tcs = [], []
-        for t in ts:
-            if not (ini <= _utc(t["time"]) < ini + timedelta(days=1)):
-                continue
-            det = ((t.get("data") or {}).get("instant") or {}).get("details") or {}
-            if det.get("wind_speed") is not None:
-                ws.append(float(det["wind_speed"]))
-            if det.get("air_temperature") is not None:
-                tcs.append(float(det["air_temperature"]))
-        pico = max(sum(ps[i:i + 3]) for i in range(22))
+        ws, tcs = _metno.instantes(ts, ini, ini + timedelta(days=1))
         res[key] = {
             "rain":     round(sum(ps), 1),
             "wind":     round(max(ws), 1) if ws else None,       # m/s
             "rajada":   None,                                    # não vem no Brasil
-            "pop":      _pop_estimado(pico),
+            "pop":      _metno.pop_estimado(_metno.pico_3h(ps)),
             "temp_max": round(max(tcs)) if tcs else None,
             "temp_min": round(min(tcs)) if tcs else None,
         }
@@ -416,19 +372,15 @@ def metno_para_dias(data: dict, agora: datetime) -> dict:
 
 def fetch_metno_dias(grupos: dict, lks: list, agora: datetime) -> tuple[dict, int, int]:
     """Dias D+1..D+3 do MET Norway para os grupos em `lks`. 1 chamada por grupo; o primeiro erro
-    desliga a fonte no resto da execução. Coordenadas com no máximo 4 casas (exigência da API).
-    Devolve (local_key → {d1, d2, d3}, chamadas, falhas)."""
+    desliga a fonte no resto da execução. Devolve (local_key → {d1, d2, d3}, chamadas, falhas)."""
     if not lks:
         return {}, 0, 0
     res, chamadas, erro = {}, 0, None
     for lk in lks:
         g_lat, g_lon = _grupo_clima.coord_clima(grupos[lk])
-        url = f"{METNO_URL}?lat={round(float(g_lat), 4)}&lon={round(float(g_lon), 4)}"
         chamadas += 1
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": METNO_USER_AGENT})
-            with urllib.request.urlopen(req, timeout=20) as r:
-                dias = metno_para_dias(json.loads(r.read()), agora)
+            dias = metno_para_dias(_metno.buscar(g_lat, g_lon), agora)
         except Exception as exc:
             erro = getattr(exc, "code", None) or type(exc).__name__
             break

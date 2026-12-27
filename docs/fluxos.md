@@ -51,7 +51,7 @@ flowchart TD
 ## 2b. Grupo de clima por distância (`mtb_grupo_clima`)
 
 Trilhas do mesmo grupo (`local_key`) dividem as consultas de tempo (OWM, `day_summary`, Open-Meteo,
-WeatherAPI, Windy) e usam o mesmo ponto de previsão: o centro do grupo. Os quatro scripts que consultam o
+WeatherAPI, MET Norway) e usam o mesmo ponto de previsão: o centro do grupo. Os quatro scripts que consultam o
 tempo agrupam igual, sempre com **todas** as trilhas aprovadas: o pipeline completo (que só processa as
 favoritas, mas busca as coordenadas de todas), o Hourly, o `clima_sem_favorito` e o calor do `alertas_risco`.
 
@@ -63,7 +63,7 @@ flowchart TD
     DIAM -->|Sim| DIV[Divide em pedaços de até 3 km de raio\nsementes em ordem fixa]
     DIAM -->|Não| PONTO
     DIV --> PONTO[Ponto de previsão = centro da caixa do grupo\nclima_lat/clima_lon · _clat/_clon no pipeline\ncoord_clima nos outros scripts]
-    PONTO --> USO[Consultas de tempo uma vez por grupo, no ponto\nOWM onecall + day_summary, Open-Meteo,\nWeatherAPI, Windy, calor dos alertas]
+    PONTO --> USO[Consultas de tempo uma vez por grupo, no ponto\nOWM onecall + day_summary, Open-Meteo,\nWeatherAPI, MET Norway, calor dos alertas]
     PONTO -.não usa.-> TRILHA[Solo, METAR e mapa:\ncoordenada de cada trilha]
     IN -->|consulta das coordenadas falha| FALHA[Agrupa só entre as trilhas carregadas\ne avisa no log]
 ```

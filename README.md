@@ -92,7 +92,7 @@ com reserva própria.
 ╔══════════ 3. FONTES EXTERNAS ════════════╗  ╔══════════ 4. SUPABASE ══════════╗
 ║ PREVISÃO                                 ║  ║ PostgreSQL + Auth + Storage + RLS║
 ║  OpenWeather One Call 3.0 → Open-Meteo   ║  ║ trilhas · condicoes ·           ║
-║  → WeatherAPI → Windy                    ║  ║ previsao_blocos · condicoes_log ║
+║  → WeatherAPI → MET Norway               ║  ║ previsao_blocos · condicoes_log ║
 ║ HISTÓRICO DE CHUVA E CLIMA               ║  ║ favoritos · profiles ·          ║
 ║  Open-Meteo batch (ERA5 + ICON nowcast)  ║  ║ observacoes_trilha · feed_*     ║
 ║  → OM individual → WeatherAPI hora a hora║  ║ alertas_trilha · provas ·       ║
@@ -168,7 +168,7 @@ flowchart TD
         F1[Previsão] --> OWM1{OpenWeather<br/>One Call 3.0}
         OWM1 -->|erro / 429 desliga o OWM| OM1{Open-Meteo<br/>forecast batch}
         OM1 -->|erro / 429 desliga o OM| WA1{WeatherAPI}
-        WA1 -->|erro| WIN[Windy]
+        WA1 -->|erro| WIN[MET Norway<br/>sem rajada]
 
         H1[Histórico de chuva,<br/>clima e vento] --> OM2{Open-Meteo batch<br/>ERA5 anteontem 00h → agora<br/>+ ICON nowcast 6h}
         OM2 -->|erro| OM3{Open-Meteo<br/>individual}
@@ -202,7 +202,7 @@ flowchart TD
 **Grupo de clima** (`mtb_grupo_clima.py`): trilhas a até 2 km uma da outra (`LIGACAO_KM`) ficam no mesmo grupo,
 encadeando; grupo com mais de 6 km de ponta a ponta (`DIAMETRO_MAX_KM`) é dividido em pedaços de até 3 km de raio.
 O grupo é a chave `local_key` e o seu ponto de previsão é o centro do grupo (`clima_lat`/`clima_lon`). Todas as
-consultas de tempo (OWM, `day_summary`, Open-Meteo, WeatherAPI, Windy) saem desse ponto, uma vez por grupo. Solo,
+consultas de tempo (OWM, `day_summary`, Open-Meteo, WeatherAPI, MET Norway) saem desse ponto, uma vez por grupo. Solo,
 bioma e METAR continuam pela coordenada de cada trilha. O agrupamento usa sempre todas as trilhas aprovadas, mesmo
 quando só as favoritas são processadas, para que o pipeline, o Hourly, o `clima_sem_favorito.py` e o calor do
 `alertas_risco.py` vejam os mesmos grupos. Em 27/12/2026: 165 trilhas, 102 grupos, 33 com favorita, nenhuma trilha
@@ -269,7 +269,7 @@ cairia nos IPs da Vercel.
 
 | Dado | Cadeia | Onde |
 |---|---|---|
-| Previsão (pipeline) | OpenWeather → Open-Meteo → WeatherAPI → Windy | `mtb-forecast.py` |
+| Previsão (pipeline) | OpenWeather → Open-Meteo → WeatherAPI → MET Norway | `mtb-forecast.py` |
 | Previsão (Hourly) | OpenWeather (grupos com favorita, horas de `OWM_HORAS_BRT`) → Open-Meteo batch → WeatherAPI; dias D+1..D+3 que faltarem → MET Norway | `mtb-forecast-only.py` |
 | Histórico de chuva, clima e vento | Open-Meteo batch → Open-Meteo individual → WeatherAPI hora a hora → última condição + secagem | `mtb-forecast.py` |
 | Chuva de hoje/ontem (lag) | OWM `day_summary` → WeatherAPI history; só entra no solo confirmada por METAR → histórico horário ≥ 0.2 mm | `mtb-forecast.py`, `mtb_chuva_metar.py` |
@@ -590,7 +590,6 @@ devem ser reativadas: o app usa as chaves novas (publishable / secret).
 | `SUPABASE_SERVICE_KEY` | Escrita no banco pelos scripts |
 | `OPENWEATHER_API_KEY` | One Call 3.0 e `day_summary` |
 | `WEATHERAPI_KEY` | Reserva de previsão, histórico e calor |
-| `WINDY_API_KEY` | Última reserva da previsão |
 | `FIRMS_MAP_KEY` | NASA FIRMS (reserva do INPE) |
 | `DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` | Cadeia de IA |
 | `TAVILY_API_KEY` | Busca da notícia externa |
@@ -678,8 +677,7 @@ previsão · ≥ 40 km/h soma 2 e nunca sai DROP LIBERADO limpo · ≥ 50 km/h s
 | [OpenWeather One Call 3.0](https://openweathermap.org/api/one-call-3) | Previsão horária (agora → +47h) e `day_summary` hoje/ontem |
 | [Open-Meteo](https://open-meteo.com) | Previsão, histórico (`past_hours`) e nowcast ICON em batch multi-coordenada; tempo ao vivo no navegador |
 | [WeatherAPI](https://www.weatherapi.com) | Reserva de previsão, histórico, chuva diária, calor e do Open-Meteo do navegador |
-| [Windy](https://api.windy.com) | Última reserva da previsão (pipeline) |
-| [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation) | Reserva dos cards D+1 a D+3 no Hourly (grátis, sem chave) |
+| [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation) | Última reserva da previsão no pipeline e dos cards D+1 a D+3 no Hourly (grátis, sem chave; `mtb_metno.py`) |
 | [NOAA CPC](https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt) | Índice ONI (ENSO) |
 | [INPE Queimadas](https://terrabrasilis.dpi.inpe.br/queimadas/) | Focos de fogo (CSV diário) |
 | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov) | Reserva dos focos de fogo (VIIRS) |
