@@ -589,9 +589,9 @@ Groq (`_GROQ_MODEL = "openai/gpt-oss-120b"`) → texto local.
 | Origem | Script | Formato IG | Frequência |
 |---|---|---|---|
 | Condição de trilha | `scripts/post_instagram.py` | Stories (sem caption) | após cada rodada do pipeline (07h/13h BRT) |
-| Dica do dia | `scripts/post_instagram_dica.py` | **Feed** (com caption real) | diário, 06h30 BRT |
+| Dica do dia | `scripts/post_instagram_dica.py` | **Feed** (com caption real) | 1 por dia, no fim do pipeline (06h BRT) |
 | Notícia climática (interna) | `scripts/post_noticia_clima.py` | Stories (sem caption) | após cada rodada do pipeline |
-| Notícia externa (busca web) | `scripts/post_noticia_externa.py` | Stories (sem caption) | diário, 07h BRT |
+| Notícia externa (busca web) | `scripts/post_noticia_externa.py` | Stories (sem caption) | 1 por dia, no fim do pipeline (06h BRT) |
 | Alerta de calor e fogo | `scripts/post_instagram_alertas.py` | Stories (sem caption) | no Hourly (a cada 4h), só com alerta novo |
 | Provas de Enduro e DH | `scripts/post_instagram_provas.py` | Stories (sem caption), marca os organizadores | diário 08h BRT: contagem às segundas, tempo de 3 dias antes até o fim da prova |
 
@@ -666,6 +666,17 @@ Todo script que primeiro grava no banco e depois tenta postar no Instagram deve
 faz o workflow do GitHub Actions terminar verde sem nada ter sido postado, e o problema só
 é percebido dias depois (foi exatamente o que aconteceu com notícia clima/externa antes
 desse fix — só o Story de condição de trilha estava postando).
+
+### Dica, notícia externa e Reels encadeados no pipeline (27/12/2026)
+O schedule nativo do GitHub atrasava esses três em ~6h (a dica das 06h30 saía entre 13h e 14h BRT).
+Agora a dica e a notícia externa rodam por `workflow_run` no fim do pipeline completo, e o Reels logo
+depois da notícia externa. O schedule nativo ficou como reserva. Como o pipeline roda 2 vezes de sexta a
+domingo, mais a reserva, os scripts conferem se já postaram hoje (`ig.ja_postou_hoje`, a partir das
+00h BRT, em `instagram_dicas.ultima_postagem`, `noticias_externas.created_at` e
+`noticias_externas.reels_postado_em`). Só execução automática (`GITHUB_EVENT_NAME` schedule/workflow_run)
+passa pela conferência: disparo manual sempre posta. Falha na consulta = posta. Dia sem notícia gravada
+(busca vazia ou barrada) tenta de novo na rodada seguinte. `concurrency` impede duas execuções em
+paralelo. Testes em `tests/test_ja_postou_hoje.py`.
 
 ### Input booleano nas rodadas automáticas (fix 26/12/2026)
 Em `schedule` e `workflow_run` os `inputs` vêm vazios, e na expressão do Actions vazio == false é
@@ -746,8 +757,8 @@ custo extra de Tavily/LLM) e cuida só da parte de vídeo + publicação como Re
   preenchida, o script sai sem reprocessar.
   Só notícia das últimas 24h (`JANELA_NOTICIA_H`, por `created_at`, 26/12/2026): num dia em que a
   notícia é barrada, o Reels não pega a do dia anterior.
-- **Agendamento**: `reels-clima-extremo.yml`, 07h20 BRT, 20min depois de
-  `noticia-externa.yml` (07h BRT) pra garantir que a notícia do dia já foi gravada.
+- **Agendamento**: `reels-clima-extremo.yml` roda por `workflow_run` logo depois de
+  `noticia-externa.yml` (que roda no fim do pipeline), no máximo um por dia; schedule 07h20 BRT de reserva.
 
 ### Regras
 - NUNCA usar faixa de áudio de música real (licenciada ou não) — só síntese via ffmpeg,

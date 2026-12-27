@@ -13,7 +13,9 @@ com o `GH_DISPATCH_TOKEN`. Mudou um horário lá → atualizar este arquivo e `l
 | 12h | — | — | — | — | ✓ | ✓ | ✓ |
 
 As rodadas de 16h e 20h foram desligadas em dez/2026. Ao terminar, o pipeline dispara por
-`workflow_run` o `instagram-post.yml` (Story de condição + Story do mapa) e o `noticia-clima.yml`.
+`workflow_run` o `instagram-post.yml` (Story de condição + Story do mapa), o `noticia-clima.yml`, o
+`instagram-dica.yml` e o `noticia-externa.yml` (este dispara o `reels-clima-extremo.yml`). Dica, notícia
+externa e Reels conferem se já postaram hoje (00h BRT) e só a primeira execução automática do dia posta.
 O e-mail (`mtb-email.yml`) é disparado pelo próprio pipeline.
 
 ## Demais workflows
@@ -22,9 +24,9 @@ O e-mail (`mtb-email.yml`) é disparado pelo próprio pipeline.
 |---|---|---|
 | `mtb-forecast-hourly.yml` | 00h, 04h, 08h, 12h, 16h e 20h BRT | cron-job.org (`0 */4 * * *`) |
 | `check-apis.yml` | 06h BRT | cron-job.org |
-| `instagram-dica.yml` | 06h30 BRT | schedule nativo (`30 9 * * *` UTC) |
-| `noticia-externa.yml` | 07h BRT | schedule nativo (`0 10 * * *` UTC) |
-| `reels-clima-extremo.yml` | 07h20 BRT | schedule nativo (`20 10 * * *` UTC) |
+| `instagram-dica.yml` | depois do pipeline completo (1 por dia) | `workflow_run`; schedule nativo 06h30 (`30 9 * * *` UTC) como reserva |
+| `noticia-externa.yml` | depois do pipeline completo (1 por dia) | `workflow_run`; schedule nativo 07h (`0 10 * * *` UTC) como reserva |
+| `reels-clima-extremo.yml` | depois da notícia externa (1 por dia) | `workflow_run`; schedule nativo 07h20 (`20 10 * * *` UTC) como reserva |
 | `refresh-instagram-token.yml` | segunda, 07h BRT | schedule nativo (`0 10 * * 1` UTC) |
 | `provas-instagram.yml` | 08h BRT (contagem às segundas) | cron-job.org; schedule nativo 08h10 (`10 11 * * *` UTC) como reserva |
 | `instagram-post.yml` | depois do pipeline completo | `workflow_run` (ou manual, com `so_mapa`/região) |
