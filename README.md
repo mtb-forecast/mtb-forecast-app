@@ -366,7 +366,7 @@ Regras que valem para toda a tela:
 
 1. Carrega as tabelas do modelo do Supabase e o ONI da NOAA (fase ENSO).
 2. Carrega as trilhas aprovadas; o modelo de solo completo roda só nas que têm favorito.
-3. Prefetch em batch por grupo de clima (~95 grupos): Open-Meteo previsão + histórico (`past_hours=48+hora_atual`,
+3. Prefetch em batch por grupo de clima (~99 grupos; chave = localidade + cidade, `mtb_grupo_clima.py`): Open-Meteo previsão + histórico (`past_hours=48+hora_atual`,
    de anteontem 00h até agora) + nowcast ICON (últimas 6h), OpenWeather One Call e `day_summary`, e os METARs
    dos aeroportos próximos (`prefetch_metar`, NOAA) para confirmar a chuva do `day_summary`.
 4. Para cada trilha: `processar_trilha` → `_aplicar_override_chuva_futura` → `_aplicar_override_vento_futuro`

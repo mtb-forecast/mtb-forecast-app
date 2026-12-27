@@ -61,6 +61,7 @@ import urllib.error
 from datetime import datetime, timedelta, timezone
 
 import mtb_regras_previsao as _regras
+from mtb_grupo_clima import chave_grupo_clima as _chave_grupo_clima
 
 # ── Configuração ─────────────────────────────────────────────────────────────
 SUPABASE_URL = os.getenv("SUPABASE_URL", "https://eydlkvrjopffyqpdstzh.supabase.co")
@@ -153,7 +154,7 @@ def load_trails() -> list[dict]:
         loc = row.get("localidades") or {}
         if isinstance(loc, list):
             loc = loc[0] if loc else {}
-        local_key = loc.get("localidade") or loc.get("cidade")
+        local_key = _chave_grupo_clima(loc)  # localidade + cidade, igual ao pipeline
         trails.append({
             "supabase_id": row["id"],
             "name":        row["name"],

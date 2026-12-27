@@ -46,6 +46,7 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import funcionalidades as ff  # noqa: E402 — interruptores em /admin/funcionalidades
+from mtb_grupo_clima import chave_grupo_clima  # noqa: E402 — mesma chave do pipeline e do Hourly
 
 SUPABASE_URL = (os.getenv("SUPABASE_URL") or "https://eydlkvrjopffyqpdstzh.supabase.co").rstrip("/")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY") or ""
@@ -114,7 +115,7 @@ def carregar_trilhas() -> list[dict]:
         lat, lon = float(r["lat"]), float(r["lon"])
         out.append({"id": r["id"], "name": r["name"], "lat": lat, "lon": lon,
                     # Sem localidade: o grupo é a própria coordenada (não some do clima)
-                    "local_key": loc.get("localidade") or loc.get("cidade") or f"coord:{lat:.3f},{lon:.3f}"})
+                    "local_key": chave_grupo_clima(loc) or f"coord:{lat:.3f},{lon:.3f}"})
     return out
 
 
