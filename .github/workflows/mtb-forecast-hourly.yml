@@ -2,7 +2,7 @@ name: MTB Forecast — Hourly (forecast only)
 
 on:
   # A cada 4 horas (02h, 06h, 10h, 14h, 18h e 22h BRT desde 27/12/2026), disparado pelo cron-job.org via
-  # workflow_dispatch (`0 */4 * * *`, desde 24/12/2026; antes rodava de hora em hora). O schedule
+  # workflow_dispatch (`0 2,6,10,14,18,22 * * *`; de 24 a 27/12/2026 era `0 */4 * * *`, antes de hora em hora). O schedule
   # nativo do GitHub descartava ~80% dos ticks. O nome "Hourly" ficou por histórico.
   workflow_dispatch:
 
