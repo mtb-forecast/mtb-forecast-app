@@ -37,16 +37,17 @@ Grupos sem trilha favoritada não usam o OWM (26/12/2026, grupos_com_favorito): 
 deles vem do Open-Meteo. Trilha sem favorito no grupo de uma monitorada recebe a mesma
 previsão da monitorada.
 
-APIs por execução (~187 trilhas, ~95 grupos em dez/2026, ~54 com favorita):
+APIs por execução (165 trilhas, 96 grupos em 27/12/2026, 34 com favorita):
   Open-Meteo forecast batch : 1 chamada (gratuita)
-  OWM onecall               : ~54 chamadas (só grupos com favorita), só 6x/dia (~325/dia).
-                              Somado ao pipeline completo (~124 por rodada) fica em
-                              ~450–570/dia, abaixo do limite de 1.000/dia (api_limits).
-                              Se a leitura de favoritos falhar, volta a ~95 por rodada.
+  OWM onecall               : 34 chamadas (só grupos com favorita), só 6x/dia (204/dia).
+                              Somado ao pipeline completo (121 por rodada) fica em
+                              ~325–446/dia, abaixo do limite de 1.000/dia (api_limits).
+                              Se a leitura de favoritos falhar, volta a 96 por rodada.
+                              Conta completa no CLAUDE.md ("Quota de API OWM").
 Agendamento: a cada 4 horas a partir das 10h (02h, 06h, 10h, 14h, 18h e 22h BRT) pelo
 cron-job.org desde 27/12/2026 (antes 00h/04h/…/20h, desde 24/12/2026), então hoje toda execução cai numa hora de OWM_HORAS_BRT. Antes rodava 24x/dia
 com OWM em toda execução (commit 8578441) → ~2.400 chamadas/dia e 429 a partir de ~1.000.
-Se voltar a rodar de hora em hora, OWM_HORAS_BRT segura o consumo nas mesmas ~570/dia.
+Se voltar a rodar de hora em hora, OWM_HORAS_BRT segura o consumo nos mesmos 204/dia.
 
 Para remover: delete este arquivo e .github/workflows/mtb-forecast-hourly.yml.
 """

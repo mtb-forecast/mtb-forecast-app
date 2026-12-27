@@ -100,19 +100,25 @@ Histórico de chuva divergia da realidade. Causa raiz tripla, confirmada em log 
   só `rain` (perde pancadas convectivas) nem somar rain + precipitation (dupla
   contagem).
 
-### Quota de API OWM (dez/2026: 187 trilhas, ~95 grupos de clima)
+### Quota de API OWM (27/12/2026: 165 trilhas, 96 grupos de clima, 34 com favorita)
 Limite One Call 3.0: **1.000 chamadas/dia (dia UTC)**, cadastrado em `api_limits`. Acima disso o
-OWM responde HTTP 429. Consumo medido no `api_usage_log` em 24/12/2026:
-- **Pipeline completo** (`mtb-forecast.py`): ~54 onecall + ~70 day_summary ≈ **124 por rodada**
-  (só grupos com favoritas). Rodadas: 06h todo dia + 12h sex–dom.
-- **Hourly** (`mtb-forecast-only.py`, roda a cada 4h): onecall **só nos grupos com trilha favoritada**
-  (~54 de ~95 desde 26/12/2026, `grupos_com_favorito`; os outros usam o Open-Meteo) e **só nas horas
-  BRT de `OWM_HORAS_BRT` (padrão 2,6,10,14,18,22 desde 27/12/2026)** ≈ 325/dia. Se a leitura de favoritos falhar, volta
-  a consultar todos os grupos (~570/dia). Hoje toda rodada cai num desses horários; se o job voltar a
-  rodar de hora em hora, as outras horas usam o Open-Meteo e o consumo não sobe.
-- Total ≈ 450/dia (seg–qui) e ≈ 570/dia (sex–dom); no pior caso (favoritos sem leitura) ≈ 694/818.
+OWM responde HTTP 429. Consumo medido no `api_usage_log` em 26 e 27/12/2026:
+- **Pipeline completo** (`mtb-forecast.py`): 53 onecall + 68 day_summary = **121 por rodada**
+  (só trilhas favoritadas; o pipeline agrupa por coordenada, por isso dá mais que os 34 grupos do
+  Hourly). Rodadas: 06h todo dia + 12h sex–dom. Cada rodada manual extra soma mais 121.
+- **Hourly** (`mtb-forecast-only.py`, a cada 4h): onecall **só nos grupos com trilha favoritada**
+  (34 de 96, `grupos_com_favorito`; os outros usam o Open-Meteo) e **só nas horas BRT de
+  `OWM_HORAS_BRT` (padrão 2,6,10,14,18,22 desde 27/12/2026)**: 34 × 6 = **204/dia**. Se a leitura de
+  favoritos falhar, volta a consultar os 96 grupos (576/dia). Hoje toda rodada cai num desses
+  horários; se o job voltar a rodar de hora em hora, as outras horas usam o Open-Meteo e o consumo
+  não sobe.
+- **Total ≈ 325/dia (seg–qui) e ≈ 446/dia (sex–dom)**; no pior caso (favoritos sem leitura)
+  ≈ 697/818. Folga para ~5 rodadas manuais do pipeline num dia de semana.
   Grupo novo com favorita, rodada extra do pipeline ou mudança no cron-job.org exigem refazer a conta
-  (grupos com favorita × nº de rodadas com OWM).
+  (grupos com favorita × nº de rodadas com OWM). Conferir com:
+  `select endpoint, sum(chamadas) from api_usage_log where api_name='openweathermap' and criado_em >= now() - interval '24 hours' group by 1`.
+- A rodada das 22h BRT cai às 01h UTC e conta no dia UTC seguinte. Ela fica perto da virada da
+  cota (ver abaixo): se der 429, só essa rodada usa o Open-Meteo.
 - Incidente 24/12/2026: depois da migração para o cron-job.org (commit 8578441), o Hourly passou
   a rodar 24x/dia com OWM em toda rodada (~2.400/dia). Deu 429 a partir de ~1.000 chamadas, e as
   colunas de previsão ficaram congeladas com o workflow verde.
