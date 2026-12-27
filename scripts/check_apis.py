@@ -616,6 +616,20 @@ def check_pollinations():
         add("Pollinations.ai (imagens)", "🔴", None, ms, err or "sem resposta", False, n)
 
 
+def check_metar():
+    """METAR da NOAA (mtb_chuva_metar.py): confirma a chuva que só o OWM viu antes de ela entrar
+    no solo. Fora do ar = 🟡: o pipeline segue conferindo o OWM só pelo Open-Meteo."""
+    nome = "METAR aviationweather.gov (confirmação de chuva)"
+    sc, body, ms, err, n = req("https://aviationweather.gov/api/data/metar?ids=SBSP,SBGR&hours=3&format=json",
+                               headers={"User-Agent": "mtb-forecaster/1.0"}, timeout=30)
+    if sc == 200 and isinstance(body, list) and body:
+        add(nome, "🟢", sc, ms, f"{len(body)} boletim(ns) de SBSP/SBGR nas últimas 3h", True, n)
+    elif sc == 200:
+        add(nome, "🟡", sc, ms, "Respondeu sem boletins de SBSP/SBGR: confirmação só pelos modelos", True, n)
+    else:
+        add(nome, "🟡", sc, ms, f"{_falha_generica(sc, err)} · confirmação só pelos modelos", True, n)
+
+
 def check_inpe_queimadas():
     """Focos de fogo do INPE (scripts/alertas_risco.py): o CSV diário de hoje (UTC) ou, logo
     depois da meia-noite UTC, o de ontem precisa estar na listagem."""
@@ -864,6 +878,7 @@ def main() -> int:
     check_openweather()
     check_consumo_owm()
     check_noaa()
+    check_metar()
     check_anthropic(em_uso.get("anthropic", {}))
     check_deepseek(em_uso.get("deepseek", {}))
     check_gemini(em_uso.get("gemini", {}))

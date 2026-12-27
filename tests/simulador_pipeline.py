@@ -42,7 +42,7 @@ TRILHA_ID = "00000000-0000-0000-0000-000000000sim"
 
 _CACHES_DADOS = ("_CACHE_OW_ONECALL", "_CACHE_OM_CLIMA_RAW", "_CACHE_OW_DAY_SUMMARY",
                  "_CACHE_OM_FORECAST", "_CACHE_OM_CHUVA_RAW", "_CACHE_OM_NOWCAST_RAW",
-                 "_CACHE_OM_VENTO_RAW", "_CACHE_WA_HIST")
+                 "_CACHE_OM_VENTO_RAW", "_CACHE_WA_HIST", "_CACHE_OM_CHUVA_FONTE", "_CACHE_METAR")
 
 
 class _Resp(io.BytesIO):
@@ -98,6 +98,9 @@ class Cenario:
     nowcast:       {horas_atrás (0..6): mm} — ICON seamless das últimas 6h
     chuva_futura:  {horas_à_frente (0..95): mm} — previsão (OWM até 48h e OM até 96h)
     ow_hoje/ow_ontem: total diário do OWM day_summary (None = igual à soma do histórico)
+    metar:         None = nenhum aeroporto perto; "seco" = boletim de hora em hora sem chuva;
+                   "chuva" = idem, com "-RA" nas horas de metar_chuva_h (horas atrás);
+                   "trovoada" = idem, com "VCTS ... CB" nas horas de metar_chuva_h
     """
     nome: str = "Trilha Simulada"
     regiao: str = "SP"
@@ -126,6 +129,9 @@ class Cenario:
     weather_code_hist: int = 1
     ow_current_rain_1h: float = 0.0
     ow_current_weather_id: int = 800
+    metar: str | None = None
+    metar_chuva_h: tuple = ()
+    metar_dist_km: float = 9.0
     owm_fora: bool = False         # OWM com cota esgotada (429)
     om_hist_fora: bool = False     # histórico OM indisponível (batch e individual)
     observacoes: list = field(default_factory=list)
@@ -210,6 +216,24 @@ def _montar_caches(c: Cenario, agora: datetime) -> None:
         "precipitation_probability": om_pop, "temperature_2m": om_t, "cloud_cover": om_cl,
         "relative_humidity_2m": om_h, "weather_code": om_wc,
     }}
+
+    # METAR: um aeroporto ao norte da trilha, com boletim de hora em hora desde ontem 00h
+    if c.metar:
+        trail = c.trail()
+        est = {"icaoId": "SBSI", "lat": trail["lat"] + c.metar_dist_km / 111.2, "lon": trail["lon"],
+               "siteType": ["METAR"]}
+        boletins = []
+        t = ontem_00
+        while t <= h0:
+            k = int(round((h0 - t).total_seconds() / 3600))
+            tempo = "CAVOK"
+            if k in c.metar_chuva_h:
+                tempo = "6000 -RA BKN030" if c.metar == "chuva" else "9999 VCTS FEW040CB"
+            z = t.astimezone(mf.timezone.utc)
+            boletins.append({"icaoId": "SBSI", "obsTime": int(t.timestamp()),
+                             "rawOb": f"METAR SBSI {z:%d%H}00Z 00000KT {tempo} 25/18 Q1015"})
+            t += timedelta(hours=1)
+        mf._CACHE_METAR.update({"estacoes": [est], "boletins": {"SBSI": boletins}})
 
     # Previsão OWM One Call (hourly: 48h a partir da hora corrente)
     if not c.owm_fora:

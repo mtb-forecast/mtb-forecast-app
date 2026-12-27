@@ -102,6 +102,7 @@ import time
 import re
 from datetime import datetime, timezone, timedelta, date
 from mtb_api_logger import log_api as _log_api, gravar_uso_api as _gravar_uso_api
+import mtb_chuva_metar as _metar
 
 # SSL context reutilizável para chamadas Open-Meteo — evita renegociação a cada request
 _SSL_CTX = ssl.create_default_context()
@@ -850,8 +851,12 @@ def fetch_historico_chuva_om(trail: dict, meia_vida: float) -> dict:
     agora_str = agora.strftime("%Y-%m-%dT%H:00")
 
     lk = trail.get("local_key")
+    # fonte: "om" | "weatherapi" (modelos que conferem o OWM no detector de lag) | "supabase" |
+    # "nenhuma" (sem série horária: nada para conferir, o OWM vale sozinho).
+    fonte_hist = "om"
     if lk and lk in _CACHE_OM_CHUVA_RAW:
         times, precips = _CACHE_OM_CHUVA_RAW[lk]
+        fonte_hist = _CACHE_OM_CHUVA_FONTE.get(lk, "om")
     else:
         data = None
         times = precips = None
@@ -871,6 +876,7 @@ def fetch_historico_chuva_om(trail: dict, meia_vida: float) -> dict:
             wa = _weatherapi_hist_horario(trail)
             if wa and wa["times"]:
                 times, precips = wa["times"], wa["precip"]
+                fonte_hist = "weatherapi"
                 print(f"  [OM hist] reserva WeatherAPI: {len(times)} horas, {sum(p or 0 for p in precips):.1f}mm")
             else:
                 # Última reserva: reusar registro anterior do Supabase com decaimento
@@ -896,16 +902,17 @@ def fetch_historico_chuva_om(trail: dict, meia_vida: float) -> dict:
                     # direto (sem elas, KeyError derrubava a trilha e a condição ficava velha).
                     return {"chuva_solo_mm": b48_prev, "chuva_ceu_mm": b48_prev,
                             "chuva_solo_48h_mm": b48_prev, "chuva_ceu_48h_mm": b48_prev,
-                            "efetivo": new_ef, "ultima_chuva_h": uc_adj}
+                            "efetivo": new_ef, "ultima_chuva_h": uc_adj, "fonte": "supabase"}
                 print(f"  [OM hist] ⚠️  sem fallback disponível — usando 0mm (veredicto pode ser otimista)")
                 return {"chuva_solo_mm": 0.0, "chuva_ceu_mm": 0.0,
                         "chuva_solo_48h_mm": 0.0, "chuva_ceu_48h_mm": 0.0,
-                        "efetivo": 0.0, "ultima_chuva_h": None}
+                        "efetivo": 0.0, "ultima_chuva_h": None, "fonte": "nenhuma"}
         if data is not None:
             times   = data.get("hourly", {}).get("time", [])
             precips = data.get("hourly", {}).get("precipitation", [])
         if lk:
             _CACHE_OM_CHUVA_RAW[lk] = (times, precips)
+            _CACHE_OM_CHUVA_FONTE[lk] = fonte_hist
 
     # Últimas 6h: as horas mais recentes do OM ainda são previsão de curto prazo, não medição.
     # Uma hora só conta como chuva se o OM e o ICON seamless concordarem (_combinar_hora_recente).
@@ -971,6 +978,7 @@ def fetch_historico_chuva_om(trail: dict, meia_vida: float) -> dict:
         "chuva_ceu_48h_mm":  round(chuva_ceu_48h_mm, 1),
         "efetivo":           round(efetivo, 1),
         "ultima_chuva_h":    ultima_chuva_h,
+        "fonte":             fonte_hist,
     }
 
 
@@ -1392,6 +1400,83 @@ def chuva_prevista_resto_de_hoje(oc_raw: dict | None, om_raw: dict | None,
     return round(total, 1), fonte
 
 
+# ── Confirmação de chuva do OWM (27/12/2026) ─────────────────────────────────
+# O day_summary do OWM NÃO é chuva medida: o "ontem" repete a previsão do dia mesmo quando a
+# chuva não veio (Mobai Bike Park, 26/12: 17.7mm previstos, 16.1mm no "ontem", METAR de SJC sem
+# chuva). O detector de lag somava isso ao solo sem conferir, e em 27/12 06h 20 de 25 "lags"
+# tinham o Open-Meteo em 0.0mm. Agora o OWM só reforça chuva que outra fonte também viu.
+
+def _janela_chuva_utc(agora: datetime | None = None) -> tuple:
+    """Mesma janela de chuva_solo_48h (ontem 00h BRT → agora), em UTC."""
+    agora = agora or datetime.now(BRT)
+    inicio = (agora - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return inicio.astimezone(timezone.utc), agora.astimezone(timezone.utc)
+
+
+def prefetch_metar(trails: list) -> None:
+    """Busca os METARs dos aeroportos até 30 km das trilhas (1 consulta de estações + lotes).
+
+    Falha = cache vazio e confirmação "sem_dado": o detector cai na regra dos modelos. Não há
+    reserva para observação de aeroporto; sem ela o pipeline segue como antes."""
+    _CACHE_METAR.clear()
+    try:
+        estacoes = _metar.buscar_estacoes()
+    except Exception as exc:
+        print(f"[METAR] Lista de estações indisponível: {exc} — confirmação só pelos modelos")
+        _log_api("aviationweather", "stationinfo", sucesso=0, falhas=1)
+        return
+    _log_api("aviationweather", "stationinfo", sucesso=1)
+    icaos: set[str] = set()
+    for t in trails:
+        try:
+            icaos.update(icao for _, icao in _metar.estacoes_proximas(estacoes, float(t["lat"]), float(t["lon"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not icaos:
+        print("[METAR] Nenhum aeroporto até 30 km das trilhas")
+        return
+    inicio, agora = _janela_chuva_utc()
+    horas = math.ceil((agora - inicio).total_seconds() / 3600) + 1
+    boletins, ok, falhas = _metar.buscar_boletins(sorted(icaos), horas)
+    _log_api("aviationweather", "metar", chamadas=ok + falhas, sucesso=ok, falhas=falhas)
+    _CACHE_METAR.update({"estacoes": estacoes, "boletins": boletins})
+    print(f"[METAR] {len(boletins)} de {len(icaos)} aeroporto(s) com boletim nas últimas {horas}h")
+
+
+def _confirmacao_metar(trail: dict) -> dict:
+    if not _CACHE_METAR.get("boletins"):
+        return {"estado": "sem_dado"}
+    inicio, agora = _janela_chuva_utc()
+    try:
+        return _metar.avaliar(float(trail["lat"]), float(trail["lon"]), _CACHE_METAR["estacoes"],
+                              _CACHE_METAR["boletins"], inicio, agora)
+    except Exception as exc:
+        print(f"  [METAR] {trail.get('name', '?')}: falha ao avaliar ({exc})")
+        return {"estado": "sem_dado"}
+
+
+def decidir_lag_owm(ow_solo_mm: float, om_solo_48h_mm: float, om_ceu_48h_mm: float,
+                    fonte_hist: str, metar: dict) -> tuple[bool, str]:
+    """Decide se a chuva que só o OWM viu entra no solo. Devolve (aceito, motivo).
+
+    Ordem: o METAR (observação) vence os modelos. Sem METAR conclusivo, o OWM só vale se o
+    histórico horário (Open-Meteo/ICON ou WeatherAPI) viu alguma chuva na janela. Sem histórico
+    horário (Supabase ou nada), não há com quem conferir e o OWM vale sozinho, como antes."""
+    if ow_solo_mm <= om_solo_48h_mm + 1.0:
+        return False, "sem lag"
+    est = metar.get("estado")
+    onde = f"{metar.get('estacao')} a {metar.get('dist_km')} km"
+    if est == "sem_chuva":
+        return False, f"METAR {onde} sem chuva ({int(metar.get('cobertura', 0) * 100)}% das horas com boletim)"
+    if est == "chuva":
+        return True, f"METAR {onde} registrou chuva"
+    if fonte_hist not in ("om", "weatherapi"):
+        return True, f"sem histórico horário para conferir ({fonte_hist})"
+    if om_ceu_48h_mm >= _CHUVA_MIN_ULTIMA_MM:
+        return True, f"histórico {fonte_hist} viu {om_ceu_48h_mm:.1f}mm"
+    return False, f"histórico {fonte_hist} em {om_ceu_48h_mm:.1f}mm e METAR {est}"
+
+
 def resumo_openmeteo(data: dict) -> dict:
     if not data:
         return None
@@ -1459,6 +1544,9 @@ def _om_past_hours_hist(agora: datetime | None = None) -> int:
 
 
 _CACHE_OM_CHUVA_RAW: dict = {}     # local_key → (times, precips)
+_CACHE_OM_CHUVA_FONTE: dict = {}   # local_key → "om" | "weatherapi" (ausente = "om", do batch)
+_CACHE_METAR: dict = {}            # {"estacoes": [...], "boletins": {ICAO: [...]}} — prefetch_metar
+_RESUMO_LAG: dict = {"aceito": [], "descartado": []}   # impresso no fim da rodada
 _CACHE_OM_VENTO_RAW: dict = {}     # local_key → (times, speeds, rajadas)
 _CACHE_OM_NOWCAST_RAW: dict = {}   # local_key → {time_str: precip_bruto_mm} — ICON seamless, past_hours=6
 _CACHE_THRESHOLD: dict = {}
@@ -2687,6 +2775,8 @@ def gravar_supabase(trilha_name: str, resultado: dict):
                 # passou pela mata). scripts/clima_sem_favorito.py copia esta para as
                 # trilhas sem favorito do mesmo grupo de clima (invariante 2).
                 "chuva_ceu_48h": resultado.get("chuva_bruta_mm"),
+                # Auditoria do detector de lag: aceito/descartado, motivo e o que o aeroporto viu.
+                "chuva_confirmacao": resultado.get("chuva_confirmacao"),
             }),
             "historico_atualizado_em": resultado.get("historico_atualizado_em"),
         }).encode("utf-8")
@@ -2936,30 +3026,51 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
     om_ef         = hist_om["efetivo"]
     om_uc         = hist_om["ultima_chuva_h"]
 
-    chuva_solo_48h    = max(om_chuva_solo_48h_mm, ow_chuva_solo_mm)
-    chuva_bruta_mm = round(max(hist_om.get("chuva_ceu_48h_mm", om_chuva_ceu_mm), ow_chuva_ceu_mm), 1)
+    om_chuva_ceu_48h_mm = hist_om.get("chuva_ceu_48h_mm", om_chuva_ceu_mm)
 
-    # Comparação de lag usa janela alinhada (ambas cobrem hoje+ontem). Até 24/12/2026 o
-    # histórico OM não trazia hoje, então a janela "hoje+ontem" era só ontem e o detector
-    # disparava em QUALQUER chuva de hoje (era ele que carregava a chuva do dia). Com
-    # _OM_JANELA_HIST as janelas ficaram de fato iguais: a regra (limiar 1mm, peso 0.9,
-    # chuva_penetracao nas duas fontes) não mudou, só passa a disparar em lag real.
-    LAG_THRESHOLD = 1.0   # mm de diferença para considerar lag do OM
-    lag_detectado = ow_chuva_solo_mm > om_chuva_solo_48h_mm + LAG_THRESHOLD
+    # Comparação de lag usa janela alinhada (ambas cobrem hoje+ontem, com chuva_penetracao nas
+    # duas fontes). Desde 27/12/2026 o lag só entra com confirmação (decidir_lag_owm): METAR
+    # do aeroporto perto e, sem ele, alguma chuva no histórico horário. O OWM sozinho, com o
+    # Open-Meteo e o ICON em zero, era previsão que não veio (Mobai, "choveu 19.5mm" sob céu limpo).
+    metar_info = _confirmacao_metar(trail)
+    fonte_hist = hist_om.get("fonte", "om")
+    lag_detectado, motivo_lag = decidir_lag_owm(ow_chuva_solo_mm, om_chuva_solo_48h_mm,
+                                                 om_chuva_ceu_48h_mm, fonte_hist, metar_info)
+    lag_bruto = ow_chuva_solo_mm > om_chuva_solo_48h_mm + 1.0
 
     if lag_detectado:
-        # Chuva vista pelo OW mas não pelo OM (lag NWP) — tratar como RECENTE
+        # Chuva vista pelo OW e confirmada, mas não pelo OM (lag NWP) — tratar como RECENTE
         # Peso 0.9 = conservador: protege o rider de falso "solo seco"
         acumulo_ef   = round(om_ef + (ow_chuva_solo_mm - om_chuva_solo_48h_mm) * 0.9, 2)
-        print(f"  [chuva hist] lag OM detectado: OW={ow_chuva_solo_mm:.1f}mm OM_48h={om_chuva_solo_48h_mm:.1f}mm (chuva_penetracao={chuva_penetracao_blend:.2f}) → ef={acumulo_ef:.2f}mm")
+        chuva_solo_48h = ow_chuva_solo_mm
+        chuva_bruta_mm = round(max(om_chuva_ceu_48h_mm, ow_chuva_ceu_mm), 1)
+        print(f"  [chuva hist] lag OM detectado: OW={ow_chuva_solo_mm:.1f}mm OM_48h={om_chuva_solo_48h_mm:.1f}mm (chuva_penetracao={chuva_penetracao_blend:.2f}) → ef={acumulo_ef:.2f}mm | confirmado: {motivo_lag}")
     else:
+        # Sem lag confirmado, a chuva do OWM não entra em nada (solo, texto, "última chuva").
         acumulo_ef = om_ef
+        chuva_solo_48h = om_chuva_solo_48h_mm
+        chuva_bruta_mm = round(om_chuva_ceu_48h_mm, 1)
+        if lag_bruto:
+            print(f"  [chuva hist] lag OWM descartado: OW={ow_chuva_solo_mm:.1f}mm OM_48h={om_chuva_solo_48h_mm:.1f}mm | {motivo_lag}")
+    if lag_bruto:
+        _RESUMO_LAG["aceito" if lag_detectado else "descartado"].append(f"{trail['name']} ({motivo_lag})")
+    if metar_info.get("estado") == "chuva" and not lag_detectado and om_chuva_ceu_48h_mm < _CHUVA_MIN_ULTIMA_MM:
+        # Auditoria: o aeroporto viu chuva que nenhum modelo viu (sem mm, não entra no solo).
+        print(f"  [METAR] {trail['name']}: {metar_info['estacao']} ({metar_info['dist_km']} km) registrou chuva "
+              f"há {metar_info.get('ultima_chuva_h')}h que OM/OWM não viram")
 
-    if lag_detectado and om_uc is None:
-        ultima_chuva = 2.0
-        print(f"  [chuva hist] lag detectado e OM sem ultima_chuva — setando 2.0h (conservador)")
-    else:
-        ultima_chuva = om_uc
+    # Horário da última chuva quando só o lag confirmado sabe dela: o do METAR, se ele viu;
+    # senão 2.0h (conservador). Nunca estimar pela hora do dia (era hora/2: "há 3h" às 06h
+    # em todas as trilhas com lag).
+    ultima_chuva = om_uc
+    if lag_detectado and (om_uc is None or om_uc > 12.0):
+        uc_metar = metar_info.get("ultima_chuva_h") if metar_info.get("estado") == "chuva" else None
+        if uc_metar is not None:
+            ultima_chuva = uc_metar
+            print(f"  [chuva-timing] {trail.get('name','?')}: última chuva pelo METAR {metar_info['estacao']} = {uc_metar}h (OM={om_uc}h)")
+        elif om_uc is None:
+            ultima_chuva = 2.0
+            print(f"  [chuva hist] lag confirmado e OM sem ultima_chuva — setando 2.0h (conservador)")
 
     # Umidade residual de inverno: Mata Atlântica com dossel denso retém umidade
     # estrutural no solo mesmo sem precipitação registrada — condensação noturna,
@@ -2974,15 +3085,6 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
         acumulo_ef = 0.3
         print(f"  [umid-residual] {trail['name']}: Mata Atlântica inverno "
               f"umid={hist.get('umidade_pct', 0):.0f}% → ef baseline=0.3mm (GRIP PERFEITO)")
-
-    # Correção de timing: se OW viu chuva hoje mas OM não capturou horário recente
-    if ow_hoje_raw > 0.5 and (ultima_chuva is None or ultima_chuva > 12.0):
-        agora_brt         = datetime.now(BRT)
-        horas_decorridas  = agora_brt.hour + agora_brt.minute / 60
-        estimativa        = round(max(1.0, min(horas_decorridas / 2, 12.0)), 1)
-        if ultima_chuva is None or estimativa < ultima_chuva:
-            print(f"  [chuva-timing] {trail.get('name','?')}: OW hoje={ow_hoje_raw:.1f}mm mas OM={om_uc}h → estimando {estimativa}h")
-            ultima_chuva = estimativa
 
     vento_hist   = fetch_vento_historico(trail, ow_vento_max_kmh=hist.get("vento_max_kmh_ow"))
 
@@ -3405,6 +3507,14 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
         "trail_type":     trail.get("trail_type", "natural"),
         "exposicao_raw":  trail.get("exposicao", "aberta"),
         "chuva_penetracao": chuva_penetracao_blend,
+        # Antes ficava só no _narrativa_ctx, e o dados_json.chuva_ceu_48h saía sempre nulo.
+        "chuva_bruta_mm":   chuva_bruta_mm,
+        "chuva_confirmacao": {
+            "lag": ("aceito" if lag_detectado else "descartado") if lag_bruto else "sem_lag",
+            "motivo": motivo_lag if lag_bruto else None,
+            "ow_ceu_mm": ow_chuva_ceu_mm, "om_ceu_mm": om_chuva_ceu_48h_mm,
+            "metar": metar_info,
+        },
         "rajada_max_kmh":   rajada_max_kmh,
         "desnivel_m":     trail.get("desnivel_m"),
         "extensao_km":    trail.get("extensao_km"),
@@ -4543,6 +4653,7 @@ def main() -> None:
         print(f"[MTBForecaster] Grupos de clima: {resumo}" + (f" | {sem_grupo} sem grupo" if sem_grupo else ""))
 
     prefetch_om_batch(TRAILS)
+    prefetch_metar(TRAILS)
 
     print("[MTBForecaster] Buscando dados de solo via tabela mestra...")
     for trail in TRAILS:
@@ -4611,6 +4722,13 @@ def main() -> None:
         _processar_pumptracks()
     else:
         print("\n[Pump Tracks] Ignorado (SKIP_PUMPTRACKS=true).")
+
+    # Resumo do detector de lag: quanto da chuva "só do OWM" entrou e quanto foi barrado.
+    print(f"\n[chuva-conf] lag OWM: {len(_RESUMO_LAG['aceito'])} aceito(s), "
+          f"{len(_RESUMO_LAG['descartado'])} descartado(s)")
+    for rotulo in ("aceito", "descartado"):
+        for linha in _RESUMO_LAG[rotulo]:
+            print(f"  [chuva-conf] {rotulo}: {linha}")
 
     print("\n[MTBForecaster] Concluído.")
     _pipeline_run_concluir(_run_id, "ok", _n_ok, _n_erro)
