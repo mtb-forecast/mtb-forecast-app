@@ -407,12 +407,33 @@ calibração de produção (`tests/fixtures/calibracao_modelo_25dez2026.json`). 
 
 ## Agente Python — Hourly
 
-`mtb-forecast-only.py`, a cada 4h (02/06/10/14/18/22h BRT, cron-job.org `0 2,6,10,14,18,22 * * *`; `OWM_HORAS_BRT` tem as mesmas horas). Atualiza só as colunas de previsão
-(`previsao_blocos`, `fds_d*`, métricas de 12h) de **todas** as trilhas, com ou sem favorito, e **só piora** o
-`veredicto_12h` (nunca rebaixa a gravidade, nunca grava em trilha sem favorito). Fonte por grupo: OWM (só nas
-horas de `OWM_HORAS_BRT` e só nos grupos com trilha favoritada) → Open-Meteo batch → WeatherAPI. O log mostra
-`[fonte] <grupo>: owm|om|weatherapi`. Unidades iguais às do pipeline: vento em m/s, rajada em km/h. No fim roda
-`clima_sem_favorito.py`, `alertas_risco.py` e `post_instagram_alertas.py`.
+`mtb-forecast-only.py`, a cada 4h (02/06/10/14/18/22h BRT, cron-job.org `0 2,6,10,14,18,22 * * *`; `OWM_HORAS_BRT`
+tem as mesmas horas). Atualiza só a previsão de **todas** as trilhas aprovadas, com ou sem favorito. Não toca em
+solo (`aderencia_status`, `acumulo_ef`), histórico de chuva nem `texto_dinamico`. Diagrama no fluxo 2c de
+[docs/fluxos.md](docs/fluxos.md#2c-hourly-mtb-forecast-onlypy--previsão-por-grupo-de-clima).
+
+1. Carrega as trilhas aprovadas e monta os grupos de clima (`mtb_grupo_clima`, o mesmo do pipeline); lê o status e
+   o `veredicto_12h` atuais de cada trilha.
+2. Pega uma trilha por grupo (102 grupos em 27/12/2026) e marca os grupos com favorita (`grupos_com_favorito`, 33).
+   Se a leitura dos favoritos falhar, todos os grupos ficam elegíveis ao OWM.
+3. Open-Meteo em 1 consulta multi-coordenada, no ponto de cada grupo; os grupos que ficarem sem resposta vão para
+   a WeatherAPI (`weatherapi_para_om`, no mesmo formato).
+4. Fonte por grupo (`escolher_fontes`): OWM One Call só nas horas de `OWM_HORAS_BRT` e só nos grupos com favorita;
+   senão, ou no primeiro erro, Open-Meteo/WeatherAPI convertidos para o formato do OWM (`om_para_hourly_owm`:
+   km/h → m/s, pop de 0 a 1, corte na hora atual, `precipitation`). O 429 desliga o OWM no resto da execução.
+   O log mostra `[fonte] <grupo>: owm|om|weatherapi`.
+5. Por trilha, com a previsão do grupo dela: métricas de 12h, 4 blocos de 6h, D+1 a D+3 (OWM só em dia com 24h,
+   senão Open-Meteo) e o `veredicto_12h` pela regra de `mtb_regras_previsao.py` (a mesma do pipeline).
+6. Grava em `condicoes` só as colunas de previsão (`rain_12h`, `wind_12h`, `rajada_12h`, `pop_12h`, `pico_3h`,
+   `fds_d*`) e refaz `previsao_blocos`. O `veredicto_12h` só é gravado se for mais grave que o atual
+   (`deve_gravar_veredicto_12h`) e nunca em trilha sem favorito. Unidades iguais às do pipeline: vento em m/s,
+   rajada em km/h.
+7. Grupo sem nenhuma fonte: grava o resto e termina com exit 1. Depois rodam `clima_sem_favorito.py`,
+   `alertas_risco.py` e `post_instagram_alertas.py`.
+
+Trilhas do mesmo grupo recebem a mesma previsão; uma trilha sem favorito no grupo de uma monitorada recebe a
+previsão do OWM. Cota: 33 grupos × 6 horas = 198 consultas por dia (conta em
+[.github/workflows/agenda.md](.github/workflows/agenda.md)).
 
 ---
 
