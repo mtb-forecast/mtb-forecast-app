@@ -59,6 +59,7 @@ Nenhum passo do Hourly gasta OWM além do 1º: são 33 grupos com favorita × 6 
 | `noticia-clima.yml` | depois do pipeline completo, se verde | `workflow_run` |
 | `mtb-email.yml` | depois do pipeline completo | `workflow_dispatch` |
 | `mtb-forecast-parcial.yml` | manual | `workflow_dispatch` |
+| `testes.yml` | em cada PR e em cada push no `develop` | `pull_request` / `push` (não é agendado) |
 
 ## Linha do tempo de um dia (BRT)
 

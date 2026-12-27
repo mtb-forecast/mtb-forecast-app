@@ -1,0 +1,42 @@
+name: Testes (Python)
+
+# Roda a suíte de testes (`python -m unittest discover -s tests`) em cada PR e em cada push no
+# develop. Os testes não usam rede nem banco. Criado em 27/12/2026: nenhum workflow rodava os
+# testes, e um teste dependente da data (clima_sem_favorito) ficou quebrado sem ninguém ver.
+# Duas versões de Python: 3.11 (pipeline, e-mail e posts) e 3.12 (Hourly, check de APIs e auditoria).
+
+on:
+  pull_request:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unittest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.12']
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Instalar dependências
+        run: pip install --quiet -r requirements-lock.txt requests
+
+      - name: Rodar os testes
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python -m unittest discover -s tests -v

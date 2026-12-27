@@ -627,6 +627,8 @@ pip install -r requirements.txt
 python -m unittest discover -s tests -v   # sem rede e sem banco
 ```
 
+O workflow `testes.yml` roda a mesma suíte em cada PR e em cada push no `develop`, com Python 3.11 e 3.12.
+
 Variáveis para rodar o agente localmente: `SUPABASE_SERVICE_KEY`, `OPENWEATHER_API_KEY`, `WEATHERAPI_KEY` e as
 chaves de IA. Scripts isolados aceitam `--dry-run` onde faz sentido (ex: `alertas_risco.py`).
 
