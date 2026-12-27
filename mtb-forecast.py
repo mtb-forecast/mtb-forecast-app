@@ -103,6 +103,7 @@ import re
 from datetime import datetime, timezone, timedelta, date
 from mtb_api_logger import log_api as _log_api, gravar_uso_api as _gravar_uso_api
 import mtb_chuva_metar as _metar
+import mtb_regras_previsao as _regras
 
 # SSL context reutilizável para chamadas Open-Meteo — evita renegociação a cada request
 _SSL_CTX = ssl.create_default_context()
@@ -3242,7 +3243,7 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
         trail_12h = {**trail, "rajada_max_kmh": rajada_12h}
         ader = calcular_aderencia(r, trail, acumulo_ef, p3, mes, enso)
         return {
-            "rain": r, "pico_3h": p3, "pop": pp, "wind": w, "temp_max": tm,
+            "rain": r, "pico_3h": p3, "pop": pp, "wind": w, "temp_max": tm, "rajada": rajada_12h,
             "veredicto": veredicto(ader, r, w, p3, inc, trail_12h, acumulo_ef,
                                    pico_proximas_3h=p3_iminente),
         }
@@ -3554,62 +3555,49 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
 
 def _aplicar_override_chuva_futura(resultado: dict) -> dict:
     """
-    Override pós-modelo: se qualquer bloco das próximas 12h tiver rain_mm > 3mm,
-    impede que o veredicto saia como DROP LIBERADO limpo.
-    Se rain_12h total > 10mm, escala adicionalmente para MELHOR ESPERAR.
-    Vale para o veredicto de 48h E para o de 12h (27/12/2026: o de 12h, que é justamente o
-    da janela da chuva, ficava de fora; Mobai com 10.6mm em 12h e "12h: DROP LIBERADO").
-    Mesmos limiares do veredicto_12h_simples do Hourly.
-    NÃO mexe na aderência (27/12/2026): ela é o solo de AGORA. Trocar SECO/GRIP por "ÚMIDO"
-    por causa da chuva prevista punha "Solo úmido" em 41 de 56 cards numa manhã de sol, com a
-    régua de solo dizendo seco. A chuva prevista já aparece no veredicto, no chip de chuva 24h
-    e na aderencia_futura.
-    Não toca em BAIXA ADERÊNCIA nem em MELHOR ESPERAR já definido.
+    Override pós-modelo pela chuva e pela rajada das próximas 12h, nos veredictos de 48h E de
+    12h (27/12/2026: o de 12h ficava de fora; Mobai com 10.6mm em 12h e "12h: DROP LIBERADO").
+    A regra é `mtb_regras_previsao.nivel_previsao_12h`, a MESMA do Hourly
+    (`veredicto_12h_simples`): nível 2 → MELHOR ESPERAR, nível 1 → tira o DROP LIBERADO limpo.
+    NÃO mexe na aderência (27/12/2026): ela é o solo de AGORA (invariante 17).
+    Não toca em BAIXA ADERÊNCIA (já dá ESPERAR) e nunca melhora um veredicto.
     Para remover: apagar esta função e a chamada no loop principal.
     """
-    blocos   = resultado.get("previsao_24h") or []
-    rain_12h = resultado.get("veredicto_12h", {}).get("rain", 0) or 0
-
-    tem_chuva_blocos = any(b.get("rain_mm", 0) > 3.0 for b in blocos[:2])
-    if not tem_chuva_blocos and rain_12h <= 3.0:
+    blocos = resultado.get("previsao_24h") or []
+    r12    = resultado.get("veredicto_12h") or {}
+    nivel, motivos = _regras.nivel_previsao_12h(
+        r12.get("rain", 0) or 0, r12.get("pico_3h", 0) or 0, r12.get("rajada", 0) or 0,
+        [b.get("rain_mm", 0) for b in blocos])
+    if nivel == _regras.NADA:
         return resultado
 
     status = resultado.get("aderencia", {}).get("status", "")
     if status == "BAIXA ADERÊNCIA":
         return resultado
 
-    v12 = (resultado.get("veredicto_12h") or {}).get("veredicto")
-    for vered in (resultado.get("veredicto", {}), v12):
+    for vered in (resultado.get("veredicto", {}), r12.get("veredicto")):
         if isinstance(vered, dict):
-            _escalar_por_chuva_12h(vered, rain_12h)
+            _escalar_veredicto(vered, nivel, motivos)
     return resultado
 
 
-def _escalar_por_chuva_12h(vered: dict, rain_12h: float) -> None:
+def _escalar_veredicto(vered: dict, nivel: int, motivos: list) -> None:
     texto_atual = vered.get("texto", "")
-
-    # Ângulo 1: >10mm nas próximas 12h → escala até MELHOR ESPERAR
-    if rain_12h > 10.0 and texto_atual in ("DROP LIBERADO", "DROP LIBERADO - Veja os alertas"):
+    if nivel == _regras.ESPERAR and texto_atual in ("DROP LIBERADO", "DROP LIBERADO - Veja os alertas"):
         vered["texto"]  = "MELHOR ESPERAR"
         vered["emoji"]  = "🚫"
         vered["cor"]    = "#dc2626"
         vered["bg"]     = "#fef2f2"
-        alerta = f"chuva intensa prevista nas próximas 12h ({rain_12h:.0f}mm) — aguarde condições melhores"
-        motivo = vered.get("motivo") or ""
-        if alerta not in motivo:
-            vered["motivo"] = (motivo + ", " + alerta).lstrip(", ")
-        return
-
-    if texto_atual == "DROP LIBERADO":
+    elif texto_atual == "DROP LIBERADO":
         vered["texto"]  = "DROP LIBERADO - Veja os alertas"
         vered["emoji"]  = "⚠️"
         vered["cor"]    = "#d97706"
         vered["bg"]     = "#fffbeb"
-
-    alerta = "chuva prevista nas próximas 12h — avalie as condições antes de pedalar"
     motivo = vered.get("motivo") or ""
-    if alerta not in motivo:
-        vered["motivo"] = (motivo + ", " + alerta).lstrip(", ")
+    for alerta in motivos:
+        if alerta not in motivo:
+            motivo = (motivo + ", " + alerta).lstrip(", ")
+    vered["motivo"] = motivo
 
 
 def _aplicar_override_vento_futuro(resultado: dict) -> dict:

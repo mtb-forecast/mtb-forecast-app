@@ -378,9 +378,9 @@ era de hora em hora; o nome "Hourly" ficou) que só atualiza colunas de previsã
 - **Nunca gravar `veredicto_12h` em trilha `SEM FAVORITO`** (nem sem linha em `condicoes`):
   o frontend mostra o pior entre 12h e 48h, e 31 trilhas sem modelo de solo apareciam como
   "Melhor esperar"/"Veja os alertas".
-- **Limiares de rajada = os do pipeline**: ≥40 km/h alerta, ≥50 km/h MELHOR ESPERAR. Ao
-  recalibrar `veredicto()`/`_aplicar_override_vento_futuro()`, atualizar
-  `veredicto_12h_simples()` junto.
+- **Limiares de chuva e rajada = os do pipeline**, pelo mesmo módulo `mtb_regras_previsao.py`
+  (27/12/2026). Nunca reimplementar limiar no `veredicto_12h_simples()`; o teste de paridade
+  `tests/test_regras_previsao.py` barra divergência.
 - Limitação conhecida: como só faz upgrade, um alerta que some da previsão fica até a próxima
   rodada completa (o job não sabe distinguir o 12h que ele gravou do que o pipeline gravou).
 - **"Nunca rebaixa" compara gravidade** (24/12/2026, `deve_gravar_veredicto_12h`): só grava se o
@@ -491,8 +491,14 @@ A tabela `biomas` tem **duas linhas** para Mata Atlântica fechada:
 Override pós-modelo `_aplicar_override_chuva_futura()` escalona DROP LIBERADO, no veredicto de
 48h **e no de 12h** (27/12/2026: o de 12h ficava de fora; Mobai com 10.6 mm em 12h e "12h: DROP
 LIBERADO"; mesmos limiares do `veredicto_12h_simples` do Hourly):
-- `rain_12h > 10.0mm` → MELHOR ESPERAR (independente do score de aderência)
-- bloco 12h com > 3mm → ALERTA (se veredicto era LIBERADO)
+- **Regra única em `mtb_regras_previsao.py` (`nivel_previsao_12h`, 27/12/2026)**, usada pelo pipeline
+  e pelo Hourly (`veredicto_12h_simples`). Antes divergiam: 10.0 mm era alerta num e ESPERAR no
+  outro, e 7 mm em 3h só pesava no Hourly. A trilha mudava de cor sem o tempo mudar.
+  - MELHOR ESPERAR: chuva em 12h > 10 mm, ou ≥ 7 mm em 3h, ou rajada em 12h ≥ 50 km/h
+  - tira o DROP LIBERADO limpo: chuva em 12h > 3 mm, ou um dos 2 primeiros blocos de 6h > 3 mm, ou
+    ≥ 3 mm em 3h, ou rajada em 12h ≥ 40 km/h
+  - `tests/test_regras_previsao.py` roda os dois scripts com os mesmos números e falha se divergirem.
+    Mudou limiar: mudar só no módulo.
 
 **Previsão não mexe no solo de agora (27/12/2026).** `aderencia_status` (o chip "Solo seco/úmido"
 do card, o bloco "Solo" do topo da página, o solo descrito no texto) vem só da chuva que caiu
