@@ -149,6 +149,39 @@ def avaliar(lat: float, lon: float, estacoes: list[dict], boletins_por_icao: dic
     return {"estado": "incerto", "estacao": icao, "dist_km": d, **r}
 
 
+def _fim_da_hora(t: datetime) -> datetime:
+    """Hora do modelo que contém o boletim. A chuva do modelo em T é a soma de T-1h → T; um
+    boletim das 14h30 ou das 15h00 (que traz o tempo presente e o recente, RE) cai em T = 15h."""
+    base = t.replace(minute=0, second=0, microsecond=0)
+    return base if base == t else base + timedelta(hours=1)
+
+
+def horas_secas(lat: float, lon: float, estacoes: list[dict], boletins_por_icao: dict,
+                inicio: datetime, agora: datetime) -> set[datetime]:
+    """Horas (UTC, fim da hora, como o modelo) em que o aeroporto mais perto, até RAIO_VETO_KM,
+    tem boletim e nenhum sinal de chuva ou convecção, e nenhum aeroporto até RAIO_CONFIRMA_KM viu
+    chuva ou convecção. Serve para descartar garoa de modelo sob céu limpo (27/12/2026, Mobai:
+    0.4mm ao meio-dia no Open-Meteo e no ICON, com CAVOK em SJC a 8 km)."""
+    perto = [(d, icao) for d, icao in estacoes_proximas(estacoes, lat, lon)
+             if boletins_por_icao.get(icao)]
+    if not perto or perto[0][0] > RAIO_VETO_KM:
+        return set()
+    secas: set[datetime] = set()
+    molhadas: set[datetime] = set()
+    for i, (_, icao) in enumerate(perto):
+        for b in boletins_por_icao[icao]:
+            t = _hora_utc(b)
+            raw = b.get("rawOb") or ""
+            if t is None or t < inicio or t > agora or " NIL" in raw:
+                continue
+            h = _fim_da_hora(t)
+            if classificar_boletim(raw) != "seco":
+                molhadas.add(h)
+            elif i == 0:
+                secas.add(h)
+    return secas - molhadas
+
+
 # ── Rede ─────────────────────────────────────────────────────────────────────
 
 def _get_json(url: str, timeout: int = 30):

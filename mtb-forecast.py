@@ -950,12 +950,21 @@ def fetch_historico_chuva_om(trail: dict, meia_vida: float) -> dict:
     # om_chuva_solo_mm e dificulta detectar lag real de hoje.
     ontem_00h = (agora - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
 
+    # Garoa de modelo sob céu limpo (27/12/2026, Mobai): hora com menos de METAR_SECO_MAX_MM no
+    # modelo e boletim seco no aeroporto até 20 km não é chuva (não entra no solo nem em
+    # "última chuva"). Acima disso o modelo vale: pancada pode cair na trilha e não no aeroporto.
+    horas_secas_metar = _horas_secas_metar(trail)
+    descartado_metar  = 0.0
+
     for i, t in enumerate(times):
         if t > agora_str:
             continue
         p_bruto     = float(precips[i] or 0.0) if i < len(precips) else 0.0
-        p           = p_bruto * chuva_penetracao   # interceptação de dossel aplicada
         dt_entry    = datetime.fromisoformat(t).replace(tzinfo=BRT)
+        if 0 < p_bruto < METAR_SECO_MAX_MM and dt_entry.astimezone(timezone.utc) in horas_secas_metar:
+            descartado_metar += p_bruto
+            p_bruto = 0.0
+        p           = p_bruto * chuva_penetracao   # interceptação de dossel aplicada
         horas_atras = max(0, (agora - dt_entry).total_seconds() / 3600)
 
         chuva_solo_mm += p
@@ -971,6 +980,11 @@ def fetch_historico_chuva_om(trail: dict, meia_vida: float) -> dict:
         # de previsão curta sob céu limpo virou "choveu há 1h"). O acúmulo soma tudo.
         if p_bruto >= _CHUVA_MIN_ULTIMA_MM and (ultima_chuva_h is None or horas_atras < ultima_chuva_h):
             ultima_chuva_h = round(horas_atras, 1)
+
+    if descartado_metar > 0:
+        print(f"  [METAR] {trail['name']}: {descartado_metar:.1f}mm do modelo em horas sem chuva "
+              f"no aeroporto descartados (garoa de modelo)")
+        _RESUMO_METAR_GAROA.append((trail.get("name", "?"), round(descartado_metar, 1)))
 
     return {
         "chuva_solo_mm":     round(chuva_solo_mm, 1),
@@ -1442,6 +1456,22 @@ def prefetch_metar(trails: list) -> None:
     _log_api("aviationweather", "metar", chamadas=ok + falhas, sucesso=ok, falhas=falhas)
     _CACHE_METAR.update({"estacoes": estacoes, "boletins": boletins})
     print(f"[METAR] {len(boletins)} de {len(icaos)} aeroporto(s) com boletim nas últimas {horas}h")
+
+
+METAR_SECO_MAX_MM = 1.0   # garoa de modelo descartável quando o aeroporto está seco naquela hora
+_RESUMO_METAR_GAROA: list = []
+
+
+def _horas_secas_metar(trail: dict) -> set:
+    if not _CACHE_METAR.get("boletins"):
+        return set()
+    inicio, agora = _janela_chuva_utc()
+    try:
+        return _metar.horas_secas(float(trail["lat"]), float(trail["lon"]), _CACHE_METAR["estacoes"],
+                                  _CACHE_METAR["boletins"], inicio, agora)
+    except Exception as exc:
+        print(f"  [METAR] {trail.get('name', '?')}: falha nas horas secas ({exc})")
+        return set()
 
 
 def _confirmacao_metar(trail: dict) -> dict:
@@ -4779,6 +4809,9 @@ def main() -> None:
     for rotulo in ("aceito", "descartado"):
         for linha in _RESUMO_LAG[rotulo]:
             print(f"  [chuva-conf] {rotulo}: {linha}")
+    print(f"[chuva-conf] garoa de modelo descartada pelo METAR: {len(_RESUMO_METAR_GAROA)} trilha(s)")
+    for nome, mm in _RESUMO_METAR_GAROA:
+        print(f"  [chuva-conf] garoa: {nome} ({mm}mm)")
 
     print("\n[MTBForecaster] Concluído.")
     _pipeline_run_concluir(_run_id, "ok", _n_ok, _n_erro)

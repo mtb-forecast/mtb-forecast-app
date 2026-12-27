@@ -53,6 +53,13 @@ Histórico de chuva divergia da realidade. Causa raiz tripla, confirmada em log 
   `[chuva-conf]` no fim do log. Aeroporto pequeno fecha de madrugada (SBSJ, SBMT: ~70% das horas)
   e fica "incerto": não veta sozinho, mas a regra (3) ainda descarta se o modelo deu zero.
   Testes: `tests/test_chuva_metar.py` e `TestLagFalsoDoOpenWeather` em `tests/test_pipeline_cenarios.py`.
+- **Garoa de modelo sob céu limpo (27/12/2026, `METAR_SECO_MAX_MM` / `_metar.horas_secas`)**: hora
+  do histórico com menos de 1 mm no modelo e boletim seco no aeroporto mais perto (até 20 km, sem
+  chuva nem convecção em nenhum aeroporto até 30 km naquela hora) vira 0: não entra no solo, na chuva
+  de ontem e hoje nem em "última chuva". A partir de 1 mm/h o modelo vale (pancada pode cair na
+  trilha e não no aeroporto). Caso: Mobai às 12h, OM e ICON com 0.4 mm e CAVOK em SJC, e o card
+  dizia "última chuva agora há pouco". Boletim das HH:MM cai na hora do modelo que termina em seguida.
+  Resumo `[chuva-conf] garoa` no fim do log.
 - **O `day_summary` de HOJE inclui a previsão do resto do dia (25/12/2026)**. O One Call devolve o
   dia inteiro, e as horas que ainda não passaram vêm da previsão. `chuva_prevista_resto_de_hoje()`
   desconta a chuva prevista do agora até 24h, pelo One Call ou, sem ele, pelo Open-Meteo, antes do

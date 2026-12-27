@@ -232,6 +232,25 @@ class TestLagFalsoDoOpenWeather(_Base):
         self.assertEqual(conf["lag"], "descartado")
         self.assertEqual(conf["metar"]["estado"], "sem_chuva")
 
+    def test_garoa_de_modelo_com_aeroporto_seco_nao_vira_ultima_chuva(self):
+        """Mobai, 27/12 12h: OM e ICON com 0.4mm na última hora, CAVOK em SJC. O card dizia
+        "última chuva agora há pouco"."""
+        r = self.sim(nome="Mobai", trail_type="bikepark", chuva_passada={0: 0.4, 1: 0.3},
+                     nowcast={0: 0.4, 1: 0.3}, metar="seco")
+        c = r.condicoes
+        self.assertIsNone(c["ultima_chuva_h"])
+        self.assertEqual(c["chuva_solo_48h"], 0.0)
+        self.assertIn("garoa de modelo", r.saida)
+
+    def test_pancada_do_modelo_vale_mesmo_com_aeroporto_seco(self):
+        # 3 mm numa hora: pode ter caído na trilha e não no aeroporto
+        r = self.sim(chuva_passada={1: 3.0}, nowcast={1: 3.0}, metar="seco")
+        self.assertLess(r.condicoes["ultima_chuva_h"], 2.0)
+
+    def test_garoa_de_modelo_sem_aeroporto_continua_contando(self):
+        r = self.sim(chuva_passada={0: 0.4}, nowcast={0: 0.4})
+        self.assertIsNotNone(r.condicoes["ultima_chuva_h"])
+
     def test_mobai_sem_aeroporto_perto_tambem_descarta(self):
         # Sem observação: o OWM sozinho, com OM e ICON em zero, não cria chuva.
         self.assertSoloSeco(self.sim(**self.MOBAI))
