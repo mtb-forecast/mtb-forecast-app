@@ -1,7 +1,8 @@
 # MTB Forecast — Diagramas de Fluxo do Sistema
 
 > Diagramas Mermaid e ASCII dos fluxos operacionais do MTB Forecaster.
-> **Revisado em 26/12/2026**: agenda pelo cron-job.org, cadeia de reservas de API, janela do histórico
+> **Revisado em 27/12/2026** (arquitetura geral movida para o README; confirmação de chuva por METAR no fluxo do lag).
+> Revisão de 26/12/2026: agenda pelo cron-job.org, cadeia de reservas de API, janela do histórico
 > de anteontem 00h até agora, nowcast com concordância, narrativa por último, e-mail via Resend/Brevo,
 > alertas de calor e fogo, clima das trilhas sem favorito, navegação Feed · Trilhas · Mapa · Perfil. Saíram: `/dashboard`, Telegram,
 > Strava pessoal (`condicoes_strava`) e a aprovação de trilha.
@@ -10,42 +11,10 @@
 
 ## 1. Arquitetura geral do sistema
 
-```
-┌───────────────────────────────────────────────────────────────────────────┐
-│                          FONTES EXTERNAS (com reserva)                     │
-│  Previsão: OpenWeather One Call 3.0 → Open-Meteo → WeatherAPI → Windy      │
-│  Histórico: Open-Meteo batch (past_hours) + ICON nowcast → WeatherAPI      │
-│  Chuva hoje/ontem: OpenWeather day_summary → WeatherAPI history            │
-│  ENSO: NOAA CPC ONI · Fogo: INPE Queimadas → NASA FIRMS                    │
-│  IA: DeepSeek → Claude → Gemini → Groq → texto local                       │
-└────────────────────────────────────┬──────────────────────────────────────┘
-                                     ▼
-┌───────────────────────────────────────────────────────────────────────────┐
-│          GITHUB ACTIONS (disparo pelo cron-job.org via workflow_dispatch)  │
-│  mtb-forecast.py      pipeline completo · 06h todo dia + 12h sex–dom       │
-│  mtb-forecast-only.py Hourly · a cada 4h · só previsão + piora 12h         │
-│  scripts/alertas_risco.py  calor e fogo (no fim dos dois)                  │
-│  scripts/clima_sem_favorito.py  clima das trilhas sem favorito (idem)      │
-│  mtb_email_html.py    report por e-mail após o pipeline                    │
-│  scripts/post_*.py    Instagram (Stories, Feed, Reels) e notícias          │
-│  scripts/check_apis.py  saúde das APIs, 06h, e-mail de status aos admins   │
-└────────────────────────────────────┬──────────────────────────────────────┘
-                                     ▼
-┌───────────────────────────────────────────────────────────────────────────┐
-│               SUPABASE (PostgreSQL + Auth + Storage + RLS)                 │
-│  trilhas · condicoes · previsao_blocos · condicoes_log · favoritos         │
-│  profiles · observacoes_trilha · feed_eventos · seguidores                 │
-│  alertas_trilha · funcionalidades · api_usage_log · 16 tabelas do modelo   │
-│  STORAGE: logos · avatars · pumptrack-photos · reels                       │
-└────────────────────────────────────┬──────────────────────────────────────┘
-                                     ▼
-┌───────────────────────────────────────────────────────────────────────────┐
-│                  WEB APP (Next.js 15 App Router / Vercel)                  │
-│  Nav: Feed · Trilhas · Mapa · Perfil                                       │
-│  Server Components leem o Supabase; o navegador recalcula o solo (drift)   │
-│  e consulta o Open-Meteo direto (reserva: /api/clima com WeatherAPI)       │
-└───────────────────────────────────────────────────────────────────────────┘
-```
+O mapa geral (agendamento → execução → fontes com reservas → Supabase → saídas), a agenda do cron-job.org,
+a cadeia de workflows por `workflow_run` e os diagramas do Hourly e do app ficam no
+[README, seção "Visão geral da arquitetura"](../README.md#visão-geral-da-arquitetura). Este arquivo detalha os
+fluxos internos.
 
 ---
 
@@ -84,7 +53,7 @@ flowchart TD
     SOLO[_lookup_solo\nclay_pct, sand_pct, texture_class] --> PREV
     PREV[Previsão horária do grupo\nOWM; se fora: om_forecast_para_hourly_ow\nD+N só do OWM se o dia tiver 24h] --> HIST
     HIST[Histórico OM: anteontem 00h → agora\nprecipitation, temp, vento, nuvens, umidade\núltimas 6h combinadas com ICON\n≥ 0.2 mm nos dois para contar] --> DAYSUM
-    DAYSUM[day_summary hoje+ontem\nmenos a previsão do resto de hoje\nlag se OW > OM + 1.0 mm → +dif × 0.9] --> ENSO
+    DAYSUM[day_summary hoje+ontem\nmenos a previsão do resto de hoje\nlag se OW > OM + 1.0 mm\nsó com confirmação decidir_lag_owm:\nMETAR → histórico horário ≥ 0.2 mm\n→ +dif × 0.9] --> ENSO
     ENSO[_enso_mult_regional\nfase_raw × macro-região] --> MEIAVIDA
     MEIAVIDA[meia-vida: base por solo/exposição/região\n× clima × trail_type, clamp 4–72h] --> ACUMULO
     ACUMULO[acumulo_ef = Σ p × chuva_penetracao × 0.5^t/τ\n+ lag] --> ADERENCIA
@@ -163,7 +132,9 @@ flowchart TD
     P[p = p_bruto × chuva_penetracao\nse p_bruto ≥ 0.2: ultima_chuva_h\nchuva_solo_48h soma de ontem 00h em diante] --> PESO
     PESO[ef += p × 0.5^horas_atras/meia_vida] --> LOOP
     LOOP -->|fim| LAG
-    LAG{OW day_summary sem previsão de hoje\n× chuva_penetracao > OM + 1.0?} -->|Sim| ADD[ef += diferença × 0.9]
+    LAG{OW day_summary sem previsão de hoje\n× chuva_penetracao > OM + 1.0?} -->|Sim| CONF
+    CONF{Confirmado?\nMETAR sem chuva descarta\nMETAR com chuva confirma\nsenão histórico horário ≥ 0.2 mm\nteto 4× sem METAR} -->|Sim| ADD[ef += diferença × 0.9]
+    CONF -->|Não, lag descartado| RES
     LAG -->|Não| RES
     ADD --> RES([acumulo_ef · chuva_solo_48h · ultima_chuva_h])
 ```
