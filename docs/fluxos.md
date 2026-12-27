@@ -2,7 +2,8 @@
 
 > Diagramas Mermaid e ASCII dos fluxos operacionais do MTB Forecaster.
 > **Revisado em 27/12/2026** (arquitetura geral movida para o README; confirmação de chuva por METAR no fluxo do lag;
-> fluxo 3b do veredicto: teto da previsão, pisos de rajada, override das 12h com 20/10 mm, relato pelo limiar do modelo).
+> fluxo 3b do veredicto: teto da previsão, pisos de rajada, override das 12h com 20/10 mm, relato pelo limiar do modelo;
+> fluxo 2b do grupo de clima por distância).
 > Revisão de 26/12/2026: agenda pelo cron-job.org, cadeia de reservas de API, janela do histórico
 > de anteontem 00h até agora, nowcast com concordância, narrativa por último, e-mail via Resend/Brevo,
 > alertas de calor e fogo, clima das trilhas sem favorito, navegação Feed · Trilhas · Mapa · Perfil. Saíram: `/dashboard`, Telegram,
@@ -26,8 +27,9 @@ flowchart TD
     START([cron-job.org → workflow_dispatch]) --> TABLES
     TABLES[Carrega as tabelas do modelo\ncaches globais via Supabase REST] --> ONI
     ONI[fetch_oni_atual\nNOAA ONI → fase_raw] --> TRILHAS
-    TRILHAS[Trilhas aprovadas\nJOIN localidades + mantenedores\nmodelo completo só nas com favorito] --> BATCH
-    BATCH[Prefetch em batch por grupo de clima\nOM previsão + OM histórico + ICON nowcast\nOWM onecall + day_summary\nreservas no 1º erro, disjuntor em 429] --> LOOP
+    TRILHAS[Trilhas aprovadas\nJOIN localidades + mantenedores\nmodelo completo só nas com favorito] --> GRUPO
+    GRUPO[Grupos de clima por distância\nmtb_grupo_clima com TODAS as aprovadas\nponto de previsão = centro do grupo\nver fluxo 2b] --> BATCH
+    BATCH[Prefetch em batch por grupo de clima\nno ponto do grupo, _clat/_clon\nOM previsão + OM histórico + ICON nowcast\nOWM onecall + day_summary\nreservas no 1º erro, disjuntor em 429] --> LOOP
     LOOP{Para cada trilha} --> PIPELINE
     PIPELINE[processar_trilha\nVer fluxo 3] --> OVR1
     OVR1[_aplicar_override_chuva_futura\n12h e 48h, mtb_regras_previsao\n> 20 mm ou ≥ 10 mm em 3h ou rajada ≥ 50 → ESPERAR\n> 3 mm ou rajada ≥ 40 → alerta\nnão mexe na aderência] --> OVR2
@@ -46,13 +48,44 @@ flowchart TD
 
 ---
 
+## 2b. Grupo de clima por distância (`mtb_grupo_clima`)
+
+Trilhas do mesmo grupo (`local_key`) dividem as consultas de tempo (OWM, `day_summary`, Open-Meteo,
+WeatherAPI, Windy) e usam o mesmo ponto de previsão: o centro do grupo. Os quatro scripts que consultam o
+tempo agrupam igual, sempre com **todas** as trilhas aprovadas: o pipeline completo (que só processa as
+favoritas, mas busca as coordenadas de todas), o Hourly, o `clima_sem_favorito` e o calor do `alertas_risco`.
+
+```mermaid
+flowchart TD
+    IN([Todas as trilhas aprovadas\nid, lat, lon]) --> ORD[Ordem fixa: latitude, longitude, id\nmesmo conjunto dá sempre os mesmos grupos]
+    ORD --> LIG[Ligação: duas trilhas a até 2 km\nLIGACAO_KM ficam no mesmo grupo, encadeando]
+    LIG --> DIAM{Grupo passa de 6 km\nde ponta a ponta?\nDIAMETRO_MAX_KM}
+    DIAM -->|Sim| DIV[Divide em pedaços de até 3 km de raio\nsementes em ordem fixa]
+    DIAM -->|Não| PONTO
+    DIV --> PONTO[Ponto de previsão = centro da caixa do grupo\nclima_lat/clima_lon · _clat/_clon no pipeline\ncoord_clima nos outros scripts]
+    PONTO --> USO[Consultas de tempo uma vez por grupo, no ponto\nOWM onecall + day_summary, Open-Meteo,\nWeatherAPI, Windy, calor dos alertas]
+    PONTO -.não usa.-> TRILHA[Solo, METAR e mapa:\ncoordenada de cada trilha]
+    IN -->|consulta das coordenadas falha| FALHA[Agrupa só entre as trilhas carregadas\ne avisa no log]
+```
+
+- Em 27/12/2026: 165 trilhas, **102 grupos**, 33 com trilha favoritada; nenhuma trilha a mais de 1.9 km do
+  ponto do grupo. A cota do OWM depende disso: grupos com favorita × 3 + pump tracks no pipeline, grupos com
+  favorita × 6 no Hourly (conta em `.github/workflows/agenda.md`).
+- Trilha nova pode mudar o grupo das vizinhas, o que é esperado.
+- Por que mudou: até 27/12/2026 o grupo era o nome do bairro. "Boa Vista" juntava São Vicente e Mairiporã, a
+  72 km, com números idênticos; e trilhas vizinhas em bairros diferentes tinham pontos diferentes (Hopi Hari em
+  grip perfeito, Trilha dos Macacos 2026 a 770 m em baixa aderência).
+- Nunca montar a chave à mão nem usar `trail["lat"]` numa URL de tempo. Testes: `tests/test_grupo_clima.py`.
+
+---
+
 ## 3. Pipeline por trilha (`processar_trilha`)
 
 ```mermaid
 flowchart TD
     TRAIL([Trilha]) --> SOLO
     SOLO[_lookup_solo\nclay_pct, sand_pct, texture_class] --> PREV
-    PREV[Previsão horária do grupo\nOWM; se fora: om_forecast_para_hourly_ow\nD+N só do OWM se o dia tiver 24h] --> HIST
+    PREV[Previsão horária do grupo, no ponto do grupo\nsolo e METAR pela coordenada da trilha\nOWM; se fora: om_forecast_para_hourly_ow\nD+N só do OWM se o dia tiver 24h] --> HIST
     HIST[Histórico OM: anteontem 00h → agora\nprecipitation, temp, vento, nuvens, umidade\núltimas 6h combinadas com ICON\n≥ 0.2 mm nos dois para contar] --> DAYSUM
     DAYSUM[day_summary hoje+ontem\nmenos a previsão do resto de hoje\nlag se OW > OM + 1.0 mm\nsó com confirmação decidir_lag_owm:\nMETAR → histórico horário ≥ 0.2 mm\n→ +dif × 0.9] --> ENSO
     ENSO[_enso_mult_regional\nfase_raw × macro-região] --> MEIAVIDA
@@ -248,7 +281,7 @@ flowchart TD
     FF -->|Não| END0([sai])
     FF -->|Sim| TR[Trilhas monitoradas]
     TR --> FOGO[Focos de satélite das últimas 24h\nINPE Queimadas → NASA FIRMS\n≤ 5 km perto · 5–15 km região]
-    TR --> CALOR[Calor hoje/amanhã/depois, 6h–20h\nOpen-Meteo → WeatherAPI\nextremo: sensação ≥ 40 ou máx ≥ 37\nforte: sensação ≥ 37 ou máx ≥ 34]
+    TR --> CALOR[Calor hoje/amanhã/depois, 6h–20h\num ponto por grupo de clima, pontos_de_calor\nOpen-Meteo → WeatherAPI\nextremo: sensação ≥ 40 ou máx ≥ 37\nforte: sensação ≥ 37 ou máx ≥ 34]
     FOGO & CALOR --> GRAVA[alertas_trilha\nválido por 9h]
     GRAVA --> FEED[feed_eventos se novo ou pior\ncalor forte não vai ao feed]
     FEED --> IG[post_instagram_alertas.py\nStories de fogo e de calor extremo\nff.ligado alertas_instagram]
@@ -264,8 +297,8 @@ O mesmo `chip`/`titulo`/`texto` aparece no card, no mapa, na página da trilha, 
 flowchart TD
     START([Fim do pipeline e de cada Hourly]) --> FF{ff.ligado clima_sem_favorito?}
     FF -->|Não| END0([sai])
-    FF -->|Sim| GR[Trilhas sem favorito\nagrupadas por local_key]
-    GR --> REF{Trilha monitorada no grupo\ncom report de hoje?}
+    FF -->|Sim| GR[Trilhas sem favorito\nmesmo grupo de clima por distância\nque o pipeline, local_key]
+    GR --> REF{Trilha monitorada no mesmo grupo\ncom report de hoje?}
     REF -->|Sim| COPIA[Copia o report dela\nchuva do céu: dados_json.chuva_ceu_48h\n+ chuva do Open-Meteo depois do report]
     REF -->|Não| API[Open-Meteo batch\nanteontem 00h → +24h\nreserva: WeatherAPI]
     COPIA & API --> GRAVA[PATCH condicoes\nsó onde aderencia_status = SEM FAVORITO\nnunca toca solo nem veredicto]
