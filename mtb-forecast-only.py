@@ -23,7 +23,7 @@ rajada em km/h. O frontend converte wind × 3.6 para exibir km/h.
 Tabela `previsao_blocos`: DELETE + INSERT (4 blocos de 6h por trilha).
 
 Fonte da previsão horária (métricas 12h, pico 48h, veredicto_12h, blocos 24h):
-  · OWM One Call 3.0 — só nas horas BRT de OWM_HORAS_BRT (padrão 0,4,8,12,16,20).
+  · OWM One Call 3.0 — só nas horas BRT de OWM_HORAS_BRT (padrão 2,6,10,14,18,22).
   · Open-Meteo (batch que já é baixado para o D+3) — nas demais horas, quando o
     OWM falha para um grupo, ou depois de um 429 (cota esgotada: o OWM não é mais
     consultado no resto da execução). Ver om_para_hourly_owm().
@@ -43,8 +43,8 @@ APIs por execução (~187 trilhas, ~95 grupos em dez/2026, ~54 com favorita):
                               Somado ao pipeline completo (~124 por rodada) fica em
                               ~450–570/dia, abaixo do limite de 1.000/dia (api_limits).
                               Se a leitura de favoritos falhar, volta a ~95 por rodada.
-Agendamento: a cada 4 horas (00h, 04h, 08h, 12h, 16h e 20h BRT) pelo cron-job.org desde
-24/12/2026, então hoje toda execução cai numa hora de OWM_HORAS_BRT. Antes rodava 24x/dia
+Agendamento: a cada 4 horas a partir das 10h (02h, 06h, 10h, 14h, 18h e 22h BRT) pelo
+cron-job.org desde 27/12/2026 (antes 00h/04h/…/20h, desde 24/12/2026), então hoje toda execução cai numa hora de OWM_HORAS_BRT. Antes rodava 24x/dia
 com OWM em toda execução (commit 8578441) → ~2.400 chamadas/dia e 429 a partir de ~1.000.
 Se voltar a rodar de hora em hora, OWM_HORAS_BRT segura o consumo nas mesmas ~570/dia.
 
@@ -81,7 +81,7 @@ def _parse_horas(valor: str) -> frozenset[int]:
 
 # Horas BRT em que o OWM é consultado. Nas demais o job usa só o Open-Meteo.
 # 6 rodadas × ~95 grupos ≈ 570 chamadas/dia (limite One Call 3.0: 1.000/dia).
-OWM_HORAS_BRT = _parse_horas(os.getenv("OWM_HORAS_BRT", "0,4,8,12,16,20"))
+OWM_HORAS_BRT = _parse_horas(os.getenv("OWM_HORAS_BRT", "2,6,10,14,18,22"))
 
 # Mínimo de horas futuras no OM para ele servir de fonte (métricas 12h + blocos 24h).
 _OM_MIN_HORAS = 24

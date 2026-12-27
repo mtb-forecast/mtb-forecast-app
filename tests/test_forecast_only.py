@@ -305,15 +305,16 @@ class TestEscolherFontes(unittest.TestCase):
 
 
 class TestHorario(unittest.TestCase):
-    def test_horas_multiplas_de_4(self):
+    def test_horas_do_agendamento(self):
         permitidas = [h for h in range(24)
                       if fo.owm_hora_permitida(datetime(2026, 12, 24, h, 5, tzinfo=BRT))]
-        self.assertEqual(permitidas, [0, 4, 8, 12, 16, 20])
+        self.assertEqual(permitidas, [2, 6, 10, 14, 18, 22])
 
     def test_usa_hora_brt_mesmo_com_relogio_utc(self):
         from datetime import timezone
-        # 15h UTC = 12h BRT
-        self.assertTrue(fo.owm_hora_permitida(datetime(2026, 12, 24, 15, 0, tzinfo=timezone.utc)))
+        # 13h UTC = 10h BRT
+        self.assertTrue(fo.owm_hora_permitida(datetime(2026, 12, 24, 13, 0, tzinfo=timezone.utc)))
+        self.assertFalse(fo.owm_hora_permitida(datetime(2026, 12, 24, 15, 0, tzinfo=timezone.utc)))
 
     def test_parse_horas(self):
         self.assertEqual(fo._parse_horas("0, 6,12,x,25"), frozenset({0, 6, 12}))
