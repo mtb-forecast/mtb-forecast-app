@@ -38,7 +38,6 @@ mf = _carregar("mtb_forecast_ds", "mtb-forecast.py")
 composta = _carregar("composta_ds", "scripts/agregar_trilhas_compostas.py")
 clima = _carregar("clima_ds", "scripts/post_noticia_clima.py")
 externa = _carregar("externa_ds", "scripts/post_noticia_externa.py")
-reels = _carregar("reels_ds", "scripts/post_reels_clima_extremo.py")
 
 
 def _resp_chat(content):
@@ -143,18 +142,11 @@ class TestScriptsRequests(Base):
         self.assertEqual(out["frase_destaque"], "Calor")
         self.assert_flash_sem_raciocinio(enviados[0])
 
-    def test_reels(self):
-        mock.patch.object(reels, "DEEPSEEK_KEY", "ds-chave").start()
-        enviados = self._post(reels, _resp_chat('"heavy rain over Brazilian city"'))
-        self.assertEqual(reels._prompt_via_deepseek("chuva forte"), "heavy rain over Brazilian city")
-        self.assert_flash_sem_raciocinio(enviados[0])
-
 
 class TestNenhumDeepseekChat(unittest.TestCase):
     def test_codigo_nao_usa_mais_nome_legado(self):
         for arq in ["mtb-forecast.py", "scripts/agregar_trilhas_compostas.py",
-                    "scripts/post_noticia_clima.py", "scripts/post_noticia_externa.py",
-                    "scripts/post_reels_clima_extremo.py"]:
+                    "scripts/post_noticia_clima.py", "scripts/post_noticia_externa.py"]:
             texto = (RAIZ / arq).read_text(encoding="utf-8")
             self.assertNotIn('"model": "deepseek-chat"', texto, arq)
             self.assertEqual(texto.count('"model": "deepseek-flash"'),

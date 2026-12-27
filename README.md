@@ -79,7 +79,7 @@ com reserva própria.
 ║                    → alertas_risco.py → clima_sem_favorito.py              ║
 ║     └─ dispara: mtb-email.yml (mtb_email_html.py)                          ║
 ║     └─ workflow_run: instagram-post · noticia-clima · instagram-dica       ║
-║                      · noticia-externa ──► reels-clima-extremo             ║
+║                      · noticia-externa                                     ║
 ║ HOURLY             mtb-forecast-only.py → clima_sem_favorito.py            ║
 ║                    → alertas_risco.py → post_instagram_alertas.py          ║
 ║ CHECK              check_apis.py → e-mail de status aos admins             ║
@@ -106,12 +106,12 @@ com reserva própria.
 ║ IA: DeepSeek → Claude → Gemini → Groq    ║                   ▼
 ║     → texto local                        ║  ╔════════════ 5. SAÍDAS ═══════════╗
 ║ BUSCA: Tavily → Claude web_search        ║  ║ WEB APP Next.js 15 (Vercel)      ║
-║ IMAGEM: Pollinations (pago → grátis)     ║  ║  Feed · Trilhas · Mapa · Perfil  ║
+║                                          ║  ║  Feed · Trilhas · Mapa · Perfil  ║
 ║ FOTOS: Wikidata + Wikimedia Commons      ║  ║  navegador: Open-Meteo direto →  ║
 ║ GEOCODING: Open-Meteo → WeatherAPI       ║  ║  /api/clima (WeatherAPI)         ║
 ║ E-MAIL: Resend → Brevo                   ║  ║ E-MAIL  /api/send-email          ║
 ║ INSTAGRAM: Meta Graph API (sem reserva)  ║  ║  (Resend → Brevo)                ║
-╚══════════════════════════════════════════╝  ║ INSTAGRAM Stories · Feed · Reels ║
+╚══════════════════════════════════════════╝  ║ INSTAGRAM Stories · Feed         ║
                                               ║  imagens /api/og/instagram/*     ║
                                               ╚══════════════════════════════════╝
 ```
@@ -127,7 +127,7 @@ reserva de alguns jobs. Os demais rodam em cadeia por `workflow_run`. Horários 
 |---|---|---|---|
 | 02h | Hourly | Hourly | cron-job.org |
 | 06h | **Pipeline completo** + Hourly + Check de APIs | idem | cron-job.org |
-| 06h30 · 07h · 07h20 | (reserva) dica · notícia externa · Reels | idem | schedule nativo, só se a cadeia não postou |
+| 06h30 · 07h | (reserva) dica · notícia externa | idem | schedule nativo, só se a cadeia não postou |
 | 08h | Provas (contagem só às segundas) | Provas | cron-job.org (reserva nativa 08h10) |
 | 10h · 14h · 18h · 22h | Hourly | Hourly | cron-job.org |
 | 12h | — | **Pipeline completo** | cron-job.org |
@@ -140,7 +140,7 @@ flowchart LR
     CRON -->|06h| CHK[check-apis.yml]
     CRON -->|08h| PROV[provas-instagram.yml]
     CRON -->|09h| AUD[auditoria-diaria.yml]
-    GHS([schedule nativo GitHub]) -.reserva.-> DICA & NEXT & REELS & PROV
+    GHS([schedule nativo GitHub]) -.reserva.-> DICA & NEXT & PROV
     GHS -->|seg 07h| TOK[refresh-instagram-token.yml]
 
     PIPE -->|workflow_dispatch<br/>pelo script| MAIL[mtb-email.yml]
@@ -148,11 +148,10 @@ flowchart LR
     PIPE -->|workflow_run, só se verde| NCL[noticia-clima.yml]
     PIPE -->|workflow_run| DICA[instagram-dica.yml]
     PIPE -->|workflow_run| NEXT[noticia-externa.yml]
-    NEXT -->|workflow_run| REELS[reels-clima-extremo.yml]
     MAN([manual]) --> PARC[mtb-forecast-parcial.yml<br/>estado ou trilha]
 ```
 
-Dica, notícia externa e Reels postam no máximo uma vez por dia (`ig.ja_postou_hoje`): a 2ª rodada de sex–dom e
+Dica e notícia externa postam no máximo uma vez por dia (`ig.ja_postou_hoje`): a 2ª rodada de sex–dom e
 a reserva nativa saem sem postar. Disparo manual sempre posta.
 
 ### 3. Pipeline completo: fontes, reservas e gravação
@@ -243,7 +242,6 @@ flowchart LR
 | `scripts/agregar_trilhas_compostas.py` | DeepSeek → Claude → texto local | `condicoes` da composta | `trilhas_compostas`, `texto_composta` |
 | `scripts/post_noticia_clima.py` | DeepSeek → Claude · Graph API | `noticias_clima`, `feed_eventos` | `noticia_clima(_instagram)` |
 | `scripts/post_noticia_externa.py` | Tavily → Claude `web_search` · DeepSeek → Claude | `noticias_externas` | `noticia_externa(_instagram)` |
-| `scripts/post_reels_clima_extremo.py` | DeepSeek · Pollinations (pago → grátis) · ffmpeg | Storage `reels` | `reels_clima_extremo`, `reels_instagram` |
 | `scripts/post_instagram_provas.py` | rota `/api/og/instagram/prova` (Open-Meteo → WeatherAPI, Wikidata/Commons) | `provas_instagram` | `instagram_provas` |
 | `scripts/importar_provas.py` (manual) | geocoding Open-Meteo → WeatherAPI | `provas` | — |
 | `scripts/check_apis.py` | todas as APIs acima + `api_usage_log` × `api_limits` | — (painel + e-mail) | — |
@@ -281,7 +279,6 @@ cairia nos IPs da Vercel.
 | Narrativa | DeepSeek → Claude Haiku → Gemini → Groq → texto local | `mtb-forecast.py` |
 | Texto de composta / notícias | DeepSeek → Claude (→ texto local na composta) | scripts |
 | Busca da notícia externa | Tavily → Claude `web_search` | `post_noticia_externa.py` |
-| Imagens do Reels | Pollinations pago (`POLLINATIONS_API_KEY`) → gratuito | `post_reels_clima_extremo.py` |
 | Tempo das provas / geocoding | Open-Meteo → WeatherAPI | rota `prova`, `importar_provas.py` |
 | Tempo no navegador | Open-Meteo direto → `/api/clima` (WeatherAPI) | `lib/clima/openMeteo.ts` |
 | Previsão estendida das seleções | Open-Meteo → WeatherAPI | servidor |
@@ -400,7 +397,7 @@ Regras que valem para toda a tela:
 6. Passos seguintes do workflow: `agregar_trilhas_compostas.py`, `alertas_risco.py` e `clima_sem_favorito.py`.
 
 Ao terminar, rodam por `workflow_run`: `instagram-post.yml` (Story de condição + mapa), `noticia-clima.yml`,
-`instagram-dica.yml` e `noticia-externa.yml` (que encadeia o `reels-clima-extremo.yml`).
+`instagram-dica.yml` e `noticia-externa.yml`.
 
 **Simulador:** `tests/simulador_pipeline.py` roda o caminho do loop principal para uma trilha sem rede, com a
 calibração de produção (`tests/fixtures/calibracao_modelo_25dez2026.json`). Cenários em
@@ -464,7 +461,6 @@ Features novas ficam fora do pipeline principal: script, tabela e interruptor pr
 | Alertas de calor e fogo (`alertas_risco`) e Stories dos alertas (`alertas_instagram`) | `scripts/alertas_risco.py`, `scripts/post_instagram_alertas.py` |
 | Trilhas compostas por trechos (`trilhas_compostas`, `texto_composta`) | `scripts/agregar_trilhas_compostas.py` |
 | Notícia climática interna e externa (+ Instagram) | `scripts/post_noticia_clima.py`, `scripts/post_noticia_externa.py` |
-| Reels de clima extremo | `scripts/post_reels_clima_extremo.py` |
 | Clima das trilhas sem favorito (`clima_sem_favorito`) | `scripts/clima_sem_favorito.py` |
 | Stories das provas (`instagram_provas`) | `scripts/post_instagram_provas.py` |
 | Story de condição, Story do mapa, Dica do dia | `scripts/post_instagram.py`, `post_instagram_mapa.py`, `post_instagram_dica.py` |
@@ -505,7 +501,6 @@ vermelho.
 | Dica do dia | `post_instagram_dica.py` | Feed 1080×1350 com legenda | no fim do pipeline, 1 por dia (reserva 06h30) |
 | Notícia climática | `post_noticia_clima.py` | Story | depois do pipeline |
 | Notícia externa | `post_noticia_externa.py` | Story | no fim do pipeline, 1 por dia (reserva 07h) |
-| Reels de clima extremo | `post_reels_clima_extremo.py` | Reels com legenda | depois da notícia externa, 1 por dia (reserva 07h20) |
 | Alertas de calor e fogo | `post_instagram_alertas.py` | Story | no Hourly, só com alerta novo |
 | Provas de Enduro, DH e MTB | `post_instagram_provas.py` | Story, marca os organizadores | 08h BRT: contagem às segundas, tempo de D-3 até o fim da prova |
 
@@ -527,7 +522,6 @@ estiver errado.
 | `instagram-post.yml` | `workflow_run` do pipeline (ou manual, `so_mapa`/região) | Story de condição + mapa |
 | `noticia-clima.yml` | `workflow_run` do pipeline verde | Notícia climática |
 | `noticia-externa.yml` | `workflow_run` do pipeline (reserva 07h) | Notícia externa, 1 por dia |
-| `reels-clima-extremo.yml` | `workflow_run` da notícia externa (reserva 07h20) | Reels, 1 por dia |
 | `instagram-dica.yml` | `workflow_run` do pipeline (reserva 06h30) | Dica do dia, 1 por dia |
 | `provas-instagram.yml` | 08h BRT (cron-job.org, reserva 08h10) | Stories das provas |
 | `check-apis.yml` | 06h BRT (cron-job.org) | Saúde das APIs, cotas, modelos de IA, token do Instagram; e-mail de status |
@@ -575,7 +569,6 @@ devem ser reativadas: o app usa as chaves novas (publishable / secret).
 | `FIRMS_MAP_KEY` | NASA FIRMS (reserva do INPE) |
 | `DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` | Cadeia de IA |
 | `TAVILY_API_KEY` | Busca da notícia externa |
-| `POLLINATIONS_API_KEY` | Imagens pagas do Reels (sem ela, endpoint gratuito) |
 | `RESEND_API_KEY`, `BREVO_API_KEY`, `SEND_EMAIL_SECRET` | E-mail e checagem de consumo |
 | `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_BUSINESS_ACCOUNT_ID`, `META_APP_ID`, `META_APP_SECRET` | Instagram |
 | `GH_DISPATCH_TOKEN` | Disparo de workflows (e-mail) e atualização de secrets |
@@ -671,7 +664,6 @@ previsão · ≥ 40 km/h soma 2 e nunca sai DROP LIBERADO limpo · ≥ 50 km/h s
 | [Tavily](https://tavily.com) | Busca da notícia externa (reserva: Claude com `web_search`) |
 | [Resend](https://resend.com) · [Brevo](https://www.brevo.com) | E-mail |
 | [Meta Graph API](https://developers.facebook.com/docs/graph-api) | Instagram |
-| [Pollinations.ai](https://pollinations.ai) | Fundos das cenas do Reels |
 | [Supabase](https://supabase.com) | Banco, Auth e Storage |
 | [Strava API v3](https://developers.strava.com) | Importação de segmentos (admin) |
 | [Stripe](https://stripe.com) | Assinaturas |
@@ -728,7 +720,7 @@ serve aos testes; `requirements-lock.txt` fixa as versões no CI.
 - Grupo de clima por distância (`mtb_grupo_clima.py`): trilhas a até 2 km juntas, ponto de previsão no centro do
   grupo, solo e METAR por trilha. Substitui o grupo por nome de bairro; mesmos grupos no pipeline, no Hourly, no
   clima das trilhas sem favorito e no calor dos alertas.
-- Hourly em 02/06/10/14/18/22h BRT; dica, notícia externa e Reels encadeados no fim do pipeline.
+- Hourly em 02/06/10/14/18/22h BRT; dica e notícia externa encadeadas no fim do pipeline. Reels de notícias removido.
 - Stories de provas de Enduro, DH e Mountain Bike (`provas`, `/admin/provas`).
 - README com a arquitetura detalhada (agenda, cadeia de workflows, fontes e reservas).
 

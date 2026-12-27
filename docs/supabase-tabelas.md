@@ -605,7 +605,6 @@ Textos descritivos de condição de solo exibidos no card do rider.
 **Bucket Storage:** `logos` — público, aceita jpeg/png/webp. Upload via `POST /api/admin/upload-logo` (canvas comprime para WebP antes do envio).
 
 **Usado em:**
-- `mtb-forecast.py` → JOIN em `_carregar_trilhas_supabase()` — carrega a localidade (cidade e bairro) da trilha; o grupo de clima é por distância (`mtb_grupo_clima.py`)
 - `app/(app)/trilhas/page.tsx` → `select('*, condicoes(*), localidades(*), mantenedores(*)')`
 - `app/(app)/trilhas/[id]/page.tsx` → `LogoMantenedor` no header da trilha
 - `app/(app)/mantenedores/[id]/page.tsx` → hero + grid de TrilhaCards
@@ -637,8 +636,18 @@ Tabela principal de trilhas aprovadas e visíveis no app.
 | `mantenedor_id` | uuid FK | Referência para `mantenedores.id` (opcional) |
 | `created_at` | timestamptz | Timestamp de criação |
 
+**Grupo de clima (27/12/2026):** `lat`/`lon` definem o grupo de clima da trilha (`mtb_grupo_clima.py`). Trilhas a
+até 2 km uma da outra ficam no mesmo grupo, e um grupo com mais de 6 km de ponta a ponta é dividido. O grupo não é
+gravado em tabela nenhuma. Ele é recalculado a cada execução, sempre com as coordenadas de todas as trilhas
+aprovadas (`select=id,lat,lon&aprovada=eq.true`), mesmo quando o script processa só as favoritas. O tempo é
+consultado no centro do grupo, e o solo, o bioma e o METAR pela coordenada da própria trilha. Mudar `lat`/`lon` de
+uma trilha pode mudar o grupo dela e o das vizinhas, e com isso a conta da cota do OWM (ver
+`.github/workflows/agenda.md`).
+
 **Usado em:**
-- `mtb-forecast.py` → `_carregar_trilhas_supabase()` — carrega trilhas aprovadas
+- `mtb-forecast.py` → `_carregar_trilhas_supabase()` — carrega trilhas aprovadas, mais as coordenadas de todas para
+  montar os grupos de clima
+- `mtb-forecast-only.py`, `scripts/clima_sem_favorito.py` e `scripts/alertas_risco.py` → mesmos grupos de clima
 - `app/(app)/trilhas/page.tsx` — listagem com filtros
 - `app/(app)/trilhas/[id]/page.tsx` — página de detalhe
 - `app/(app)/mantenedores/[id]/page.tsx` — grid de trilhas do mantenedor
@@ -660,6 +669,11 @@ Cache de geocodificação reversa (Nominatim / OpenStreetMap).
 | — | UNIQUE INDEX | `(estado, cidade, COALESCE(localidade, ''))` |
 
 Preenchida no cadastro da trilha (`getOrCreateLocalidade` em `/trilhas/cadastrar`), a partir da geocodificação reversa.
+
+**Usado em:**
+- `mtb-forecast.py` → JOIN em `_carregar_trilhas_supabase()` (`localidades!localidade_id(cidade,localidade)`): cidade e
+  bairro da trilha, só para exibição e texto. Até 27/12/2026 o bairro era a chave do grupo de clima. Desde então o
+  grupo é por distância (ver `trilhas`).
 
 ---
 
@@ -716,7 +730,7 @@ Resultado do processamento do agente Python por trilha. Uma linha por trilha (DE
 | `temp_min` | numeric | Temperatura mínima prevista (°C) |
 | `grip_threshold_ef` | numeric | Acúmulo em que o solo volta ao grip (usado na régua de solo) |
 | `veredicto_origem_trecho` | text | Em trilha composta, o trecho que definiu o pior caso |
-| `dados_json` | jsonb (string JSON) | Metadados do cálculo, inclusive `chuva_penetracao` (usado por `recalcularSolo` no app) e `chuva_ceu_48h` (chuva do céu, antes da mata). Desde 27/12/2026 também `chuva_confirmacao`: auditoria da confirmação do lag do OWM (`decidir_lag_owm`): `lag` (`aceito` / `descartado` / `sem_lag`), `motivo`, `ow_ceu_mm`, `om_ceu_mm` e `metar` (`estado` = `chuva` / `sem_chuva` / `incerto` / `sem_dado`, `estacao`, `dist_km` e o resumo dos boletins). Em trilha `SEM FAVORITO`: `{"clima": {origem: "regiao"\|"api", fonte, chuva_ontem_hoje_mm, referencia}}`, gravado por `scripts/clima_sem_favorito.py` |
+| `dados_json` | jsonb (string JSON) | Metadados do cálculo, inclusive `chuva_penetracao` (usado por `recalcularSolo` no app) e `chuva_ceu_48h` (chuva do céu, antes da mata). Desde 27/12/2026 também `chuva_confirmacao`: auditoria da confirmação do lag do OWM (`decidir_lag_owm`): `lag` (`aceito` / `descartado` / `sem_lag`), `motivo`, `ow_ceu_mm`, `om_ceu_mm` e `metar` (`estado` = `chuva` / `sem_chuva` / `incerto` / `sem_dado`, `estacao`, `dist_km` e o resumo dos boletins). Em trilha `SEM FAVORITO`: `{"clima": {origem: "regiao"\|"api", fonte, chuva_ontem_hoje_mm, referencia}}`, gravado por `scripts/clima_sem_favorito.py`; `regiao` = copiado do report de uma trilha monitorada do mesmo grupo de clima (`referencia` traz o nome dela e a hora do report) |
 | **`cloud_pct`** | NUMERIC(5,1) | **NOVA (jun/2026)** — cobertura de nuvens média no período histórico (%) |
 | **`humidity_pct`** | NUMERIC(5,1) | **NOVA (jun/2026)** — umidade relativa média no período histórico (%) |
 | **`temp_media_c`** | NUMERIC(5,1) | **NOVA (jun/2026)** — temperatura média no período histórico (°C) |
@@ -867,6 +881,8 @@ PK `(trilha_id, tipo)`, `tipo` = `calor` ou `incendio`. Colunas: `nivel`, `titul
 (prontos, o mesmo texto em todo canal), `dados` (jsonb: focos, distâncias, horas de calor, `fonte` =
 "INPE Queimadas" ou "NASA FIRMS" para fogo, "Open-Meteo" ou "WeatherAPI" para calor), `valido_ate`
 (9h). RLS de leitura pública, escrita só com a chave de serviço. Escrito por `scripts/alertas_risco.py`.
+O calor é calculado uma vez por grupo de clima (`pontos_de_calor`, no centro do grupo): trilhas do mesmo grupo
+recebem o mesmo alerta de calor. O fogo é por trilha (distância dos focos até a coordenada dela).
 
 ### `alertas_instagram`
 
@@ -894,8 +910,7 @@ Interruptores de `/admin/funcionalidades` (`chave`, `nome`, `descricao`, `grupo`
 `ligado`, `atualizado_por`, `atualizado_em`). Os scripts consultam via `scripts/funcionalidades.py`
 (`ff.ligado("chave")`); falha de leitura ou linha ausente = ligado. Chaves: `alertas_risco`,
 `alertas_instagram`, `instagram_story_condicao`, `instagram_mapa`, `instagram_dica`, `noticia_clima`,
-`noticia_clima_instagram`, `noticia_externa`, `noticia_externa_instagram`, `reels_clima_extremo`,
-`reels_instagram`, `trilhas_compostas`, `texto_composta`, `clima_sem_favorito`, `instagram_provas`.
+`noticia_clima_instagram`, `noticia_externa`, `noticia_externa_instagram`, `trilhas_compostas`, `texto_composta`, `clima_sem_favorito`, `instagram_provas`.
 
 ### `api_usage_log` e `api_limits`
 
@@ -965,7 +980,7 @@ não é gravado e volta na execução seguinte. RLS sem política: só a chave d
 | `avatars` | Foto de perfil (`/api/profile/avatar`) |
 | `logos` | Logo de mantenedor (`/api/admin/upload-logo`, WebP comprimido no navegador) |
 | `pumptrack-photos` | Fotos de pump track (`/api/pump-track/foto`) |
-| `reels` | Vídeos do Reels de clima extremo (público, exigido pela Graph API) |
+| `reels` | Vídeos do Reels de clima extremo (Reels removido em 27/12/2026; bucket fica como histórico) |
 | `instagram-bg` | Fundos antigos dos Stories (não usado desde 25/12/2026) |
 
 ---
@@ -974,11 +989,11 @@ não é gravado e volta na execução seguinte. RLS sem política: só a chave d
 
 | Arquivo | Tabelas acessadas |
 |---|---|
-| `mtb-forecast.py` | todas do Grupo 1, `trilhas`, `localidades`, `mantenedores`, `favoritos`, `condicoes`, `condicoes_log`, `previsao_blocos`, `observacoes_trilha`, `trilhas_pumptrack`, `condicoes_pumptrack`, `feed_eventos`, `pipeline_runs`, `api_usage_log` |
+| `mtb-forecast.py` | todas do Grupo 1, `trilhas`, `localidades`, `favoritos`, `condicoes`, `condicoes_log`, `previsao_blocos`, `observacoes_trilha`, `trilhas_pumptrack`, `condicoes_pumptrack`, `feed_eventos`, `pipeline_runs`, `api_usage_log` |
 | `mtb-forecast-only.py` (Hourly) | `trilhas`, `favoritos`, `condicoes`, `previsao_blocos`, `trilhas_pumptrack`, `condicoes_pumptrack`, `api_usage_log` |
 | `mtb_email_html.py` | `profiles`, `favoritos`, `trilhas`, `condicoes`, `previsao_blocos`, `observacoes_trilha`, `alertas_trilha` |
 | `scripts/alertas_risco.py` | `trilhas`, `favoritos`, `alertas_trilha`, `feed_eventos`, `funcionalidades` |
-| `scripts/post_instagram*.py`, `post_noticia_*.py`, `post_reels_clima_extremo.py` | `condicoes`, `previsao_blocos`, `instagram_dicas`, `noticias_*`, `alertas_instagram`, `feed_eventos`, `funcionalidades` |
+| `scripts/post_instagram*.py`, `post_noticia_*.py` | `condicoes`, `previsao_blocos`, `instagram_dicas`, `noticias_*`, `alertas_instagram`, `feed_eventos`, `funcionalidades` |
 | `scripts/agregar_trilhas_compostas.py` | `trilha_segmentos`, `trilhas`, `condicoes`, `funcionalidades` |
 | `scripts/clima_sem_favorito.py` | `trilhas`, `favoritos`, `condicoes`, `funcionalidades` |
 | `scripts/check_apis.py` | `api_usage_log`, `api_limits` |

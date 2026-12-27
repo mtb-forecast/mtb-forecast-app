@@ -1,6 +1,6 @@
-"""Conferência de "já postou hoje" da dica, da notícia externa e do Reels (27/12/2026).
+"""Conferência de "já postou hoje" da dica e da notícia externa (27/12/2026).
 
-Os três rodam no fim de cada rodada do pipeline (até 2 por dia) e no schedule de
+As duas rodam no fim de cada rodada do pipeline (até 2 por dia) e no schedule de
 reserva do GitHub: só a primeira execução automática do dia posta. Sem rede.
 """
 
@@ -91,17 +91,14 @@ class TestWorkflowsEncadeados(unittest.TestCase):
             self.assertIn("schedule:", s, nome)  # reserva
             self.assertIn("concurrency:", s, nome)
 
-    def test_reels_depois_da_noticia_externa(self):
-        s = self._ler("reels-clima-extremo.yml")
-        nome_noticia = next(l for l in self._ler("noticia-externa.yml").splitlines()
-                            if l.startswith("name:")).split(":", 1)[1].strip()
-        self.assertIn(f'workflows: ["{nome_noticia}"]', s)
-        self.assertIn("concurrency:", s)
+    def test_reels_removido(self):
+        # O Reels de notícias foi removido em 27/12/2026: não pode voltar encadeado.
+        self.assertFalse((RAIZ / ".github" / "workflows" / "reels-clima-extremo.yml").exists())
+        self.assertFalse((RAIZ / "scripts" / "post_reels_clima_extremo.py").exists())
 
     def test_scripts_usam_a_conferencia(self):
         for script, tabela in [("post_instagram_dica.py", '"instagram_dicas", "ultima_postagem"'),
-                               ("post_noticia_externa.py", '"noticias_externas", "created_at"'),
-                               ("post_reels_clima_extremo.py", '"noticias_externas", "reels_postado_em"')]:
+                               ("post_noticia_externa.py", '"noticias_externas", "created_at"')]:
             s = (RAIZ / "scripts" / script).read_text(encoding="utf-8")
             self.assertIn("ig.execucao_automatica()", s, script)
             self.assertIn(tabela, s, script)
