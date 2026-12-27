@@ -1,7 +1,7 @@
 import { ImageResponse } from 'next/og'
 import { type NextRequest } from 'next/server'
 import {
-  carregarFontes, F_TITULO, F_TEXTO, FundoTopo, Marca, Rodape, cortar, tamanhoPorComprimento, escolherTema, acento, type Tema, SEM_CACHE, sbGet, TIPO_POST,
+  carregarFontes, F_TITULO, F_TEXTO, FundoTopo, TEMAS, Marca, Rodape, cortar, tamanhoPorComprimento, escolherTema, acento, type Tema, SEM_CACHE, sbGet, TIPO_POST,
 } from '../_comum/og'
 import { buscarWeatherAPIComoOM, lerParams } from '@/lib/clima/weatherapiComoOM'
 
@@ -24,6 +24,8 @@ type Modalidade = 'Downhill' | 'Enduro' | 'Downhill + Enduro' | 'Mountain Bike'
 interface Prova {
   nome: string
   modalidade: Modalidade
+  foto_arquivo?: string | null
+  foto_desligada?: boolean | null
   data_inicio: string   // YYYY-MM-DD
   data_fim: string | null
   cidade: string | null
@@ -186,8 +188,13 @@ function Linha({ rotulo, valor, t, destaque, primeira }: { rotulo: string; valor
   )
 }
 
+// Crédito da foto de fundo (a licença das fotos do Commons exige o autor)
+function Credito({ foto, t }: { foto?: Foto | null; t: Tema }) {
+  return foto ? <div style={{ display: 'flex', fontSize: 18, color: t.texto45, marginTop: -14, marginBottom: 22 }}>{cortar(foto.credito, 95)}</div> : null
+}
+
 // ── Story semanal: contagem regressiva ──────────────────────────────────────
-function StorySemana({ p, hoje, t }: { p: Prova; hoje: string; t: Tema }) {
+function StorySemana({ p, hoje, t, foto }: { p: Prova; hoje: string; t: Tema; foto?: Foto | null }) {
   const { cor, rgb } = acento(COR_MOD[p.modalidade].cor, COR_MOD[p.modalidade].rgb, t)
   const faltam = diasPara(p.data_inicio, hoje)
   const semanas = Math.floor(faltam / 7)
@@ -198,7 +205,7 @@ function StorySemana({ p, hoje, t }: { p: Prova; hoje: string; t: Tema }) {
 
   return (
     <div style={{ width: L, height: A, display: 'flex', position: 'relative', fontFamily: F_TEXTO }}>
-      <FundoTopo tema={t} largura={L} altura={A} cor={cor} rgb={rgb} brilhoX="90%" brilhoY="10%" opacTopo={1.1} />
+      <FundoTopo tema={t} largura={L} altura={A} cor={cor} rgb={rgb} brilhoX="90%" brilhoY="10%" opacTopo={1.1} imagem={foto?.src} />
       <div style={{ position: 'absolute', top: 0, left: 0, width: L, height: A, display: 'flex', flexDirection: 'column', padding: '200px 84px 230px 84px' }}>
         <Topo t={t} direita="PROVAS 2027" />
 
@@ -254,6 +261,7 @@ function StorySemana({ p, hoje, t }: { p: Prova; hoje: string; t: Tema }) {
             ? 'Data ainda em confirmação. Acompanhe a organização antes de se programar.'
             : 'A partir de 3 dias antes, a gente posta aqui a previsão do tempo no local da prova.'}
         </div>
+        <Credito foto={foto} t={t} />
 
         <Rodape tema={t} chamada="Calendário de provas →" cor={cor} />
       </div>
@@ -281,7 +289,7 @@ function DiaSemPrevisao({ data, t }: { data: string; t: Tema }) {
 }
 
 // ── Story de clima: 3 dias antes até o dia ───────────────────────────────────
-function StoryClima({ p, hoje, c, t }: { p: Prova; hoje: string; c: Clima; t: Tema }) {
+function StoryClima({ p, hoje, c, t, foto }: { p: Prova; hoje: string; c: Clima; t: Tema; foto?: Foto | null }) {
   const { cor, rgb } = acento(COR_MOD[p.modalidade].cor, COR_MOD[p.modalidade].rgb, t)
   const faltam = diasPara(p.data_inicio, hoje)
   const durante = faltam <= 0 && diasPara(p.data_fim || p.data_inicio, hoje) >= 0
@@ -298,7 +306,7 @@ function StoryClima({ p, hoje, c, t }: { p: Prova; hoje: string; c: Clima; t: Te
 
   return (
     <div style={{ width: L, height: A, display: 'flex', position: 'relative', fontFamily: F_TEXTO }}>
-      <FundoTopo tema={t} largura={L} altura={A} cor={cor} rgb={rgb} brilhoX="90%" brilhoY="10%" opacTopo={1.1} />
+      <FundoTopo tema={t} largura={L} altura={A} cor={cor} rgb={rgb} brilhoX="90%" brilhoY="10%" opacTopo={1.1} imagem={foto?.src} />
       <div style={{ position: 'absolute', top: 0, left: 0, width: L, height: A, display: 'flex', flexDirection: 'column', padding: '200px 84px 230px 84px' }}>
         <Topo t={t} direita={`PREVISÃO DAS ${hora}H`} />
 
@@ -384,6 +392,7 @@ function StoryClima({ p, hoje, c, t }: { p: Prova; hoje: string; c: Clima; t: Te
             <div style={{ display: 'flex', fontSize: 31, fontWeight: 800, color: cor }}>{arrobas(p.instagram)}</div>
           </div>
         ) : <div style={{ display: 'flex', height: 28 }} />}
+        <Credito foto={foto} t={t} />
 
         <Rodape tema={t} chamada="Previsão hora a hora no app →" cor={cor} />
       </div>
@@ -457,6 +466,60 @@ async function climaDaProva(p: Prova): Promise<Clima> {
   }
 }
 
+// ── Foto da cidade no fundo ─────────────────────────────────────────────────
+// Arquivo do Wikimedia Commons escolhido em /admin/provas (`foto_arquivo`) ou, sem ele, a foto
+// oficial do município no Wikidata (P18). Colagem é descartada. A foto vem minúscula (FOTO_LARGURA px)
+// e é esticada até 1080×1920: o aumento desfoca (o Satori não tem filtro de blur). Os endereços
+// são montados com hosts fixos; do banco só vem o nome do arquivo, nunca uma URL.
+type Foto = { src: string; credito: string }
+const FOTO_LARGURA = 120
+const UA = { 'User-Agent': 'mtb-forecaster-provas/1.0 (https://www.mtbforecaster.com.br)' }
+const HOSTS_MINIATURA = new Set(['upload.wikimedia.org', 'thumb.wikimedia.org'])
+const COLAGEM = /collage|colagem|montagem|mosaico|montage/i
+
+async function arquivoDaCidade(cidade: string, estado: string): Promise<string | null> {
+  const esc = (v: string) => v.replace(/["\\]/g, '')
+  const sparql = `SELECT ?img WHERE { ?m wdt:P31 wd:Q3184121; rdfs:label "${esc(cidade)}"@pt; wdt:P131 ?e. ?e rdfs:label "${esc(estado)}"@pt. ?m wdt:P18 ?img } LIMIT 1`
+  const r = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(sparql), { headers: UA })
+  if (!r.ok) return null
+  const img: string | undefined = (await r.json()).results?.bindings?.[0]?.img?.value
+  return img ? decodeURIComponent(img.split('/').pop() ?? '') : null
+}
+
+async function fotoDaProva(p: Prova): Promise<Foto | null> {
+  if (p.foto_desligada) return null
+  let arquivo = p.foto_arquivo?.trim() || null
+  if (!arquivo) {
+    const estado = p.uf ? UF_NOME[p.uf] : null
+    if (!p.cidade || !estado || /a definir/i.test(p.cidade)) return null
+    arquivo = await arquivoDaCidade(p.cidade, estado)
+    if (!arquivo || COLAGEM.test(arquivo)) return null
+  }
+  const q = new URLSearchParams({ action: 'query', format: 'json', titles: 'File:' + arquivo, prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: String(FOTO_LARGURA) })
+  const m = await fetch('https://commons.wikimedia.org/w/api.php?' + q, { headers: UA })
+  if (!m.ok) return null
+  const pg = Object.values((await m.json()).query?.pages ?? {})[0] as { imageinfo?: { thumburl?: string; extmetadata?: Record<string, { value: string }> }[] }
+  const info = pg?.imageinfo?.[0]
+  if (!info?.thumburl) return null
+  const thumb = new URL(info.thumburl)
+  if (thumb.protocol !== 'https:' || !HOSTS_MINIATURA.has(thumb.hostname)) return null
+  const bin = await fetch(thumb, { headers: UA })
+  if (!bin.ok) return null
+  const tipo = bin.headers.get('content-type') ?? 'image/jpeg'
+  if (!/^image\/(jpeg|png|webp)$/.test(tipo)) return null
+  const src = `data:${tipo};base64,${Buffer.from(await bin.arrayBuffer()).toString('base64')}`
+  const limpo = (v?: string) => (v ?? '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+  const autor = cortar(limpo(info.extmetadata?.Artist?.value) || 'autor desconhecido', 40)
+  const lic = limpo(info.extmetadata?.LicenseShortName?.value)
+  return { src, credito: `Foto: ${autor}${lic ? ` · ${lic}` : ''} · Wikimedia Commons` }
+}
+const UF_NOME: Record<string, string> = {
+  AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal',
+  ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais',
+  PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte',
+  RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins',
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DATA = /^\d{4}-\d{2}-\d{2}$/
 
@@ -484,7 +547,7 @@ export async function GET(req: NextRequest) {
       const id = params.get('id')
       if (!id || !UUID.test(id)) return new Response('id required', { status: 400 })
       const linhas = await sbGet<Prova>(
-        `provas?id=eq.${id}&select=nome,modalidade,data_inicio,data_fim,cidade,uf,local,organizador,instagram,status,lat,lon&limit=1`,
+        `provas?id=eq.${id}&select=nome,modalidade,data_inicio,data_fim,cidade,uf,local,organizador,instagram,status,lat,lon,foto_arquivo,foto_desligada&limit=1`,
       )
       if (!linhas[0]?.data_inicio) return new Response('Prova nao encontrada ou sem data', { status: 404 })
       prova = { ...linhas[0], instagram: linhas[0].instagram ?? [] }
@@ -499,12 +562,14 @@ export async function GET(req: NextRequest) {
       }
     }
     if (tipo === 'clima' && !clima) return new Response('sem clima', { status: 404 })
-    const t = escolherTema(params, TIPO_POST.prova, prova.nome)
+    // Com foto, o fundo é sempre o escuro (texto claro sobre o véu). Sem foto, nada muda.
+    const foto = await fotoDaProva(prova).catch(() => null)
+    const t = foto ? TEMAS.floresta : escolherTema(params, TIPO_POST.prova, prova.nome)
 
     return new ImageResponse(
       tipo === 'clima'
-        ? <StoryClima p={prova} hoje={hoje} c={clima!} t={t} />
-        : <StorySemana p={prova} hoje={hoje} t={t} />,
+        ? <StoryClima p={prova} hoje={hoje} c={clima!} t={t} foto={foto} />
+        : <StorySemana p={prova} hoje={hoje} t={t} foto={foto} />,
       { width: L, height: A, fonts: carregarFontes(), headers: SEM_CACHE },
     )
   } catch (err) {
