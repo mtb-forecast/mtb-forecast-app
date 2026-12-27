@@ -395,6 +395,11 @@ era de hora em hora; o nome "Hourly" ficou) que só atualiza colunas de previsã
   execução. Desde 26/12/2026 nenhum erro é repetido e a WeatherAPI é a 3ª fonte (grupos sem OM).
   O log mostra `[fonte] <grupo>: owm|om|weatherapi`. Grupo sem nenhuma das três → grava o resto e
   termina com exit 1.
+- **Checklist ao mudar o pipeline principal (27/12/2026, pedido do usuário)**: (1) o Hourly calcula
+  o mesmo número? (`veredicto_12h_simples` × `_aplicar_override_chuva_futura` /
+  `_aplicar_override_vento_futuro`; `compute_fds_*` × `resumo_dia_*`); (2) mesmas unidades e mesmo
+  campo de chuva (`precipitation`); (3) o Hourly continua sem tocar em `aderencia_status`,
+  `acumulo_ef`, histórico de chuva e `texto_dinamico`; (4) a cadeia de fontes é a mesma.
 - Testes: `python -m unittest discover -s tests -v` (sem rede e sem banco).
 
 ## Simulador de cenários do pipeline (25/12/2026)
@@ -1045,3 +1050,4 @@ e o histórico ficou sem chuva hora a hora e sem clima.
 15. **Etapas de publicação externa (Instagram, etc.) nunca engolem erro em silêncio** — sempre propagar pra falhar o workflow visivelmente, mesmo com a gravação no banco já feita
 16. **Chuva só do OWM (`day_summary`) nunca entra no solo sem confirmação** (METAR ou histórico horário ≥ 0.2 mm, `decidir_lag_owm`), e "última chuva" nunca é estimada pela hora do dia
 17. **Previsão nunca muda o solo de agora** (`aderencia_status`, `acumulo_ef`): previsão não é confirmação. Ela entra no veredicto, na `aderencia_futura` e nos cards D+N
+18. **Mudou o pipeline principal (`mtb-forecast.py`), validar o `mtb-forecast-only.py` no mesmo PR**: limiares de chuva e rajada do veredicto de 12h, unidades, fontes e fallbacks, colunas gravadas e o que nunca pode tocar (solo, texto). Dizer no PR o que foi conferido, mesmo quando nada mudou no Hourly
