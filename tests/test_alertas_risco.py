@@ -374,3 +374,23 @@ class TestFogoFirms(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPontosDeCalor(unittest.TestCase):
+    def test_linhas_da_dh42_dividem_o_mesmo_ponto(self):
+        """27/12/2026: a 34 m uma da outra, caíam em -46.59 e -46.58 no arredondamento, e só a
+        Line 2 recebeu o alerta de calor."""
+        trilhas = [{"id": "l1", "lat": -23.354024, "lon": -46.58533},
+                   {"id": "l2", "lat": -23.354019, "lon": -46.58496}]
+        chave = ar.pontos_de_calor(trilhas)
+        self.assertEqual(chave["l1"], chave["l2"])
+
+    def test_trilhas_longe_ficam_em_pontos_diferentes(self):
+        trilhas = [{"id": "a", "lat": -23.35, "lon": -46.58}, {"id": "b", "lat": -23.40, "lon": -46.58}]
+        chave = ar.pontos_de_calor(trilhas)
+        self.assertNotEqual(chave["a"], chave["b"])
+
+    def test_grupo_nao_depende_da_ordem_de_entrada(self):
+        trilhas = [{"id": str(i), "lat": -23.35 + i * 0.004, "lon": -46.58} for i in range(6)]
+        self.assertEqual(ar.pontos_de_calor(trilhas), ar.pontos_de_calor(list(reversed(trilhas))))
+
