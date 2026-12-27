@@ -4,8 +4,8 @@
 |---|---|---|
 | `README.md`, seção "Visão geral da arquitetura" | Mapa geral em 5 camadas, agenda do cron-job.org, cadeia de `workflow_run`, fontes com cada reserva, Hourly, scripts isolados, app no navegador | API, reserva, workflow, horário ou script novo/alterado |
 | `.github/workflows/agenda.md` | Horários de cada workflow e conta da cota do OWM | Mudou o cron-job.org (e `lib/schedule.ts` junto) |
-| `docs/fluxos.md` | Fluxos internos (pipeline por trilha, meia-vida, `acumulo_ef`, ENSO, e-mail, alertas) | Mudou a ordem ou a regra de um fluxo |
-| `docs/formulas-modelo.md` | Fórmulas do modelo de solo, detector de lag, aderência | Mudou cálculo, limiar ou fonte do modelo |
+| `docs/fluxos.md` | Fluxos internos (pipeline por trilha, grupo de clima (2b), meia-vida, `acumulo_ef`, ENSO, e-mail, alertas) | Mudou a ordem ou a regra de um fluxo |
+| `docs/formulas-modelo.md` | Fórmulas do modelo de solo, grupo de clima, detector de lag, aderência | Mudou cálculo, limiar ou fonte do modelo |
 | `docs/veredicto.md` | Pesos, limiares, overrides e veredicto exibido | Mudou `veredicto_pesos`, override ou `mtb_regras_previsao.py` |
 | `docs/supabase-tabelas.md` | Inventário das tabelas (58 em 27/12/2026), colunas, RLS e matriz de uso | Migration nova (conferir no banco, não só no código) |
 | `CLAUDE.md` | Regras, lições e invariantes | Toda decisão ou incidente que não pode voltar |
@@ -134,7 +134,7 @@ WeatherAPI, Windy) e usam o mesmo ponto de previsão: o centro do grupo (`clima_
   de 1.9 km do ponto do grupo.
 - **Sempre com todas as trilhas aprovadas**: o pipeline só processa as favoritas, mas busca as
   coordenadas de todas (`select=id,lat,lon`) para agrupar igual ao Hourly, ao `clima_sem_favorito`
-  ("mesma região" depende disso) e ao calor do `alertas_risco` (`pontos_de_calor`). Se essa consulta
+  (o "mesmo grupo" de onde ele copia o report depende disso) e ao calor do `alertas_risco` (`pontos_de_calor`). Se essa consulta
   falhar, agrupa só entre as que carregou e avisa no log.
 - **Por que**: até 27/12/2026 o grupo era o nome do bairro. "Boa Vista" juntava a Asa Racing (São
   Vicente, litoral) com a DH42 (Mairiporã, a 72 km), com números idênticos; e trilhas vizinhas em
@@ -142,6 +142,9 @@ WeatherAPI, Windy) e usam o mesmo ponto de previsão: o centro do grupo (`clima_
   770 m em baixa aderência). Antes, o ponto era a coordenada da primeira trilha processada do grupo.
 - Nunca montar a chave à mão nem usar `trail["lat"]` numa URL de tempo: usar o ponto do grupo.
   Testes: `tests/test_grupo_clima.py`.
+- Mudou `LIGACAO_KM`, `DIAMETRO_MAX_KM` ou o cálculo do ponto: refazer a conta da cota do OWM (grupos com
+  favorita mudam) e atualizar o fluxo 2b de `docs/fluxos.md`, a fórmula em `docs/formulas-modelo.md` e o
+  parágrafo "Grupo de clima" do README.
 
 ### Quota de API OWM (27/12/2026: 165 trilhas, 102 grupos de clima, 33 com favorita)
 Limite One Call 3.0: **1.000 chamadas/dia (dia UTC)**, cadastrado em `api_limits`. Acima disso o
@@ -1003,11 +1006,11 @@ calculou; as outras, uma API gratuita. Ao ser favoritada, a trilha entra no pipe
 - **Histórico e previsão de 24h** (`ultima_chuva_h`, `temp_media_c`, `humidity_pct`, `cloud_pct`,
   `temp_max/min`, `rain_mm`, `pop_24h`, `wind_ms`, `fonte`, `dados_json.clima`): o script, depois do
   pipeline (`continue-on-error`) e no Hourly (a cada 4h).
-  - **Mesma região** (`local_key` com trilha favoritada e report do pipeline de HOJE): copia o report
+  - **Mesmo grupo de clima** (`local_key` de `mtb_grupo_clima`, trilhas a até 2 km, com trilha favoritada e report do pipeline de HOJE): copia o report
     dela e soma a chuva do Open-Meteo que caiu depois do report. A chuva copiada é a do céu
     (`dados_json.chuva_ceu_48h`, gravado pelo pipeline desde 26/12/2026), nunca `chuva_solo_48h`, que
     já passou pela mata da outra trilha (invariante 2). Report sem o campo: `chuva_solo_48h / chuva_penetracao`.
-  - **Fora da região**: Open-Meteo em lote (1 consulta, mesma janela do pipeline + 24h), reserva
+  - **Fora de grupo com favorita**: Open-Meteo em lote (1 consulta, mesma janela do pipeline + 24h), reserva
     WeatherAPI no primeiro erro (history de ontem + forecast). Sem fonte: não grava e sai com exit 1.
   - `dados_json` = `{"clima": {origem: "regiao"|"api", fonte, chuva_ontem_hoje_mm, referencia}}`.
     `chuva_solo_48h`, `acumulo_ef` e veredictos nunca são tocados.
@@ -1184,3 +1187,4 @@ feito, para ser lido pelo Duet (agente de IA no Gmail). **Só lê**: não grava 
 16. **Chuva só do OWM (`day_summary`) nunca entra no solo sem confirmação** (METAR ou histórico horário ≥ 0.2 mm, `decidir_lag_owm`), e "última chuva" nunca é estimada pela hora do dia
 17. **Previsão nunca muda o solo de agora** (`aderencia_status`, `acumulo_ef`): previsão não é confirmação. Ela entra no veredicto, na `aderencia_futura` e nos cards D+N
 18. **Mudou o pipeline principal (`mtb-forecast.py`), validar o `mtb-forecast-only.py` no mesmo PR**: limiares de chuva e rajada do veredicto de 12h, unidades, fontes e fallbacks, colunas gravadas e o que nunca pode tocar (solo, texto). Dizer no PR o que foi conferido, mesmo quando nada mudou no Hourly
+19. **Tempo sempre pelo ponto do grupo de clima** (`mtb_grupo_clima`, agrupado com todas as trilhas aprovadas): nunca agrupar por nome de bairro nem consultar tempo pela coordenada da trilha. Solo, bioma e METAR seguem por trilha
