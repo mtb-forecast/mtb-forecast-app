@@ -460,6 +460,9 @@ era de hora em hora; o nome "Hourly" ficou) que só atualiza colunas de previsã
   `tests/test_regras_previsao.py` barra divergência.
 - Limitação conhecida: como só faz upgrade, um alerta que some da previsão fica até a próxima
   rodada completa (o job não sabe distinguir o 12h que ele gravou do que o pipeline gravou).
+- **Cards D+N**: o Hourly refaz os números (`fds_d*_rain/wind/rajada/pop/temp*`), não a cor (`fds_d*_veredicto`
+  fica a da rodada completa). Com a WeatherAPI (`days=3`: hoje, D+1 e D+2), o D+3 não é atualizado. Fórmulas na
+  seção 2 de `docs/formulas-modelo.md`.
 - **"Nunca rebaixa" compara gravidade** (24/12/2026, `deve_gravar_veredicto_12h`): só grava se o
   novo for mais grave que o `veredicto_12h` atual (ESPERAR/EVITAR > ALERTA > resto). Antes, um
   "Veja os alertas" do Hourly sobrescrevia um "MELHOR ESPERAR" do pipeline.

@@ -145,6 +145,9 @@ previsao_blocos: DELETE + INSERT de 4 blocos de 6h)]
 - **Log**: uma linha `[fonte] <grupo>: owm|om|weatherapi` por grupo e o resumo
   `Fontes: OWM=… · Open-Meteo=… · WeatherAPI=… · nenhuma=…`.
 - **Nenhum erro é repetido**: no primeiro erro, entra a reserva; o 429 do OWM desliga a fonte no resto da execução.
+- **O que fica da rodada completa**: o veredicto de 48h, o `fds_d*_veredicto` (cor de cada card D+N), o solo e o
+  texto. Os números dos cards D+N são refeitos, a cor não. Com a WeatherAPI (`days=3`: hoje, D+1 e D+2), o D+3
+  também não é atualizado. Fórmulas em [formulas-modelo.md, seção 2](formulas-modelo.md).
 - Alinhamento com o pipeline completo (invariante 18): mesmos limiares (`mtb_regras_previsao.py`), mesmas
   unidades (vento em m/s, rajada em km/h) e o mesmo grupo de clima. Testes: `tests/test_forecast_only.py` e
   `tests/test_regras_previsao.py`.
