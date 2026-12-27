@@ -504,7 +504,7 @@ cota em [.github/workflows/agenda.md](.github/workflows/agenda.md).
 
 ## Banco de dados — Supabase
 
-56 tabelas no schema `public`, todas com RLS. Inventário completo em
+58 tabelas no schema `public`, todas com RLS. Inventário completo em
 [docs/supabase-tabelas.md](docs/supabase-tabelas.md).
 
 | Grupo | Tabelas |

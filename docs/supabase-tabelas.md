@@ -1,7 +1,8 @@
 # MTB Forecast — Inventário Completo de Tabelas Supabase
 
 > Referência montada a partir de `mtb-forecast.py`, dos scripts, das migrations SQL e do código Next.js.
-> **Atualizado em 26/12/2026** com a lista real do banco (56 tabelas no schema `public`, todas com RLS).
+> **Atualizado em 27/12/2026** com a lista real do banco (58 tabelas no schema `public`, todas com RLS;
+> entraram `provas` e `provas_instagram`).
 > As tabelas do Strava pessoal (`trilhas_pessoais`, `strava_segmentos_config`, `strava_config_sugestoes`,
 > `condicoes_strava`) e `trilhas_pendentes` não existem mais: trilha nova entra direto em `trilhas`
 > (`aprovada = true`) pelo import de GPX em `/trilhas/cadastrar`.
@@ -22,6 +23,7 @@
 | [Alertas de risco](#grupo-7--alertas-de-risco) | 2 | Calor e fogo perto das trilhas monitoradas |
 | [Conteúdo e Instagram](#grupo-8--conteúdo-e-instagram) | 4 | Dicas, notícias climáticas e frases |
 | [Operação](#grupo-9--operação) | 4 | Interruptores, consumo e limites de API, rodadas do pipeline |
+| [Provas](#grupo-10--provas) | 2 | Calendário de provas de Enduro, DH e Mountain Bike e Stories já postados |
 
 ---
 
@@ -663,11 +665,11 @@ Preenchida no cadastro da trilha (`getOrCreateLocalidade` em `/trilhas/cadastrar
 
 ### `condicoes`
 
-Resultado do processamento do agente Python por trilha. Uma linha por trilha (DELETE + INSERT a cada rodada completa; o Hourly atualiza só as colunas de previsão e piora o `veredicto_12h`). Colunas conferidas no banco em 26/12/2026.
+Resultado do processamento do agente Python por trilha. Uma linha por trilha (DELETE + INSERT a cada rodada completa; o Hourly atualiza só as colunas de previsão e piora o `veredicto_12h`). Colunas conferidas no banco em 27/12/2026.
 
 | Coluna | Tipo | Descrição |
 |---|---|---|
-| `id` | serial PK | Auto-incremento |
+| `id` | uuid PK | Gerado pelo banco |
 | `trilha_id` | uuid FK | Referência para `trilhas.id` |
 | `gerado_em` | timestamptz | Quando o agente gerou este registro |
 | `aderencia_status` | text | `SECO` / `GRIP PERFEITO` / `BOA ADERÊNCIA - ÚMIDO` / `BAIXA ADERÊNCIA` |
@@ -714,7 +716,7 @@ Resultado do processamento do agente Python por trilha. Uma linha por trilha (DE
 | `temp_min` | numeric | Temperatura mínima prevista (°C) |
 | `grip_threshold_ef` | numeric | Acúmulo em que o solo volta ao grip (usado na régua de solo) |
 | `veredicto_origem_trecho` | text | Em trilha composta, o trecho que definiu o pior caso |
-| `dados_json` | jsonb (string JSON) | Metadados do cálculo, inclusive `chuva_penetracao` (usado por `recalcularSolo` no app) e `chuva_ceu_48h` (chuva do céu, antes da mata). Em trilha `SEM FAVORITO`: `{"clima": {origem: "regiao"\|"api", fonte, chuva_ontem_hoje_mm, referencia}}`, gravado por `scripts/clima_sem_favorito.py` |
+| `dados_json` | jsonb (string JSON) | Metadados do cálculo, inclusive `chuva_penetracao` (usado por `recalcularSolo` no app) e `chuva_ceu_48h` (chuva do céu, antes da mata). Desde 27/12/2026 também `chuva_confirmacao`: auditoria da confirmação do lag do OWM (`decidir_lag_owm`): `lag` (`aceito` / `descartado` / `sem_lag`), `motivo`, `ow_ceu_mm`, `om_ceu_mm` e `metar` (`estado` = `chuva` / `sem_chuva` / `incerto` / `sem_dado`, `estacao`, `dist_km` e o resumo dos boletins). Em trilha `SEM FAVORITO`: `{"clima": {origem: "regiao"\|"api", fonte, chuva_ontem_hoje_mm, referencia}}`, gravado por `scripts/clima_sem_favorito.py` |
 | **`cloud_pct`** | NUMERIC(5,1) | **NOVA (jun/2026)** — cobertura de nuvens média no período histórico (%) |
 | **`humidity_pct`** | NUMERIC(5,1) | **NOVA (jun/2026)** — umidade relativa média no período histórico (%) |
 | **`temp_media_c`** | NUMERIC(5,1) | **NOVA (jun/2026)** — temperatura média no período histórico (°C) |
@@ -756,7 +758,8 @@ Hourly. Não é coluna de `condicoes`: o app monta `previsao_24h` em runtime jun
 ### `condicoes_log`
 
 Histórico de cada rodada por trilha (a `condicoes` guarda só a última). Colunas: `trilha_id`, `gerado_em`,
-`veredicto`, `pop_12h`, `pop_24h`, `pico_3h`, `rain_12h`, `chuva_solo_48h`, `acumulo_ef`, `ultima_chuva_h`.
+`veredicto`, `pop_12h`, `pop_24h`, `pico_3h`, `rain_12h`, `chuva_solo_48h`, `acumulo_ef`, `ultima_chuva_h`,
+`created_at`.
 Usado para diagnóstico e calibração.
 
 ---
@@ -888,7 +891,7 @@ Interruptores de `/admin/funcionalidades` (`chave`, `nome`, `descricao`, `grupo`
 (`ff.ligado("chave")`); falha de leitura ou linha ausente = ligado. Chaves: `alertas_risco`,
 `alertas_instagram`, `instagram_story_condicao`, `instagram_mapa`, `instagram_dica`, `noticia_clima`,
 `noticia_clima_instagram`, `noticia_externa`, `noticia_externa_instagram`, `reels_clima_extremo`,
-`reels_instagram`, `trilhas_compostas`, `texto_composta`, `clima_sem_favorito`.
+`reels_instagram`, `trilhas_compostas`, `texto_composta`, `clima_sem_favorito`, `instagram_provas`.
 
 ### `api_usage_log` e `api_limits`
 
@@ -900,6 +903,46 @@ Interruptores de `/admin/funcionalidades` (`chave`, `nome`, `descricao`, `grupo`
 
 Uma linha por rodada do pipeline completo (`iniciado_em`, `concluido_em`, `trilhas_ok`, `trilhas_erro`,
 `status`, `erro_msg`, `git_sha`).
+
+---
+
+## Grupo 10 — Provas
+
+Stories de provas de Enduro, Downhill e Mountain Bike (migration `20261227120000_provas.sql`). Isolado do
+pipeline: não lê nem grava `condicoes`.
+
+### `provas`
+
+Calendário montado pelo usuário (CSV) e carregado por `scripts/importar_provas.py`. Leitura pública
+(`provas_select_public`); só admin altera pelo app (`provas_admin_update`, em `/admin/provas`).
+
+| Coluna | Tipo | Descrição |
+|---|---|---|
+| `id` | uuid PK | |
+| `chave` | text | Nome normalizado; chave do reimport (reimportar atualiza pela chave e preserva `ativo`) |
+| `nome` | text | Nome da prova |
+| `modalidade` | text | `Downhill`, `Enduro`, `Downhill + Enduro` ou `Mountain Bike` (define a cor do Story) |
+| `data_inicio`, `data_fim` | date | Período; sem data, a prova não posta |
+| `data_texto` | text | Data como veio no CSV |
+| `cidade`, `uf`, `local` | text | Onde é a prova |
+| `lat`, `lon` | double | Coordenadas da cidade (geocoding Open-Meteo → WeatherAPI); vazias quando a cidade não é única ("A definir") |
+| `organizador` | text | Quem organiza |
+| `instagram` | text[] | Usernames sem @, marcados nos Stories (`user_tags`) |
+| `status` | text | Ex: "Em confirmação" (aviso amarelo no Story) |
+| `fonte`, `fonte_url`, `observacoes` | text | Origem do dado |
+| `ativo` | boolean | Liga/desliga a prova em `/admin/provas` |
+| `foto_arquivo` | text | Arquivo do Wikimedia Commons escolhido à mão (só o nome do arquivo, nunca URL) |
+| `foto_desligada` | boolean | Story sem foto da cidade |
+| `criado_em`, `atualizado_em` | timestamptz | |
+
+### `provas_instagram`
+
+Um registro por Story já postado: `prova_id`, `tipo` (`semana` = contagem, `clima` = tempo no local),
+`data_ref` (dia de referência), `media_id`, `marcados` (text[], quem foi marcado), `postado_em`. Post que falha
+não é gravado e volta na execução seguinte. RLS sem política: só a chave de serviço.
+
+**Usado em:** `scripts/post_instagram_provas.py`, `app/api/og/instagram/prova/route.tsx`,
+`app/(app)/admin/provas`.
 
 ---
 
@@ -935,6 +978,7 @@ Uma linha por rodada do pipeline completo (`iniciado_em`, `concluido_em`, `trilh
 | `scripts/agregar_trilhas_compostas.py` | `trilha_segmentos`, `trilhas`, `condicoes`, `funcionalidades` |
 | `scripts/clima_sem_favorito.py` | `trilhas`, `favoritos`, `condicoes`, `funcionalidades` |
 | `scripts/check_apis.py` | `api_usage_log`, `api_limits` |
+| `scripts/post_instagram_provas.py`, `scripts/importar_provas.py` | `provas`, `provas_instagram`, `funcionalidades` |
 | `app/(app)/feed/page.tsx` + `components/SuasTrilhasAgora.tsx` | `feed_eventos`, `seguidores`, `favoritos`, `trilhas` + `condicoes` + `previsao_blocos`, `alertas_trilha` |
 | `app/(app)/trilhas/page.tsx`, `favoritas`, `mantenedores/[id]` | `trilhas` + `condicoes`, `favoritos`, `profiles`, `localidades`, `trilhas_pumptrack`, `mantenedores`, `alertas_trilha` |
 | `app/(app)/trilhas/[id]/page.tsx` | `trilhas` + `condicoes`, `previsao_blocos`, `favoritos`, `observacoes_trilha`, `trilha_segmentos`, `mantenedores`, `bicicletas`, `alertas_trilha` |
@@ -942,6 +986,7 @@ Uma linha por rodada do pipeline completo (`iniciado_em`, `concluido_em`, `trilh
 | `app/(app)/trilhas/cadastrar/page.tsx` | `trilhas`, `trilhas_pumptrack`, `localidades`, `mantenedores` |
 | `app/(app)/perfil/page.tsx` | `profiles`, `favoritos`, `seguidores`, `bicicletas` |
 | `app/(app)/selecoes/*` | `selecoes_trilhas`, `selecao_*` |
-| `app/(app)/admin/*` | `profiles`, `trilhas`, `mantenedores`, `funcionalidades`, `trilha_segmentos` |
+| `app/(app)/admin/*` | `profiles`, `trilhas`, `mantenedores`, `funcionalidades`, `trilha_segmentos`, `provas` |
+| `app/api/og/instagram/prova/route.tsx` | `provas` |
 | `app/page.tsx` (landing) | `condicoes` + `trilhas` + `previsao_blocos`, `alertas_trilha` |
 | `app/api/stripe/webhook/route.ts` | `assinaturas`, `profiles` |
