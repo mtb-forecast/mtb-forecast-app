@@ -511,6 +511,33 @@ def buscar_focos_com_fallback(agora: datetime) -> tuple[list, str]:
             raise RuntimeError(f"INPE: {exc_inpe} | FIRMS: {exc_firms}") from exc_firms
 
 
+CALOR_AGRUPAR_KM = 2.0   # trilhas a menos disso usam o mesmo ponto de previsão
+
+
+def pontos_de_calor(trilhas: list, km: float = CALOR_AGRUPAR_KM) -> dict:
+    """trilha_id → (lat, lon) do ponto de previsão de calor. Trilhas vizinhas (até `km` do
+    primeiro ponto do grupo) dividem o mesmo ponto, e por isso o mesmo alerta.
+
+    Antes cada trilha usava a coordenada arredondada em 2 casas. Duas trilhas lado a lado podiam
+    cair em lados opostos do arredondamento: as linhas 1 e 2 da DH42 (Mairiporã), a 34 m uma da
+    outra, viraram -46.59 e -46.58, e só uma recebeu "Calor forte · sensação 37°C" (27/12/2026).
+    A ordem é fixa (por latitude, longitude e id), então o grupo não muda de uma rodada para outra.
+    """
+    grupos: list[tuple[float, float]] = []
+    chave = {}
+    for t in sorted(trilhas, key=lambda t: (float(t["lat"]), float(t["lon"]), str(t["id"]))):
+        lat, lon = float(t["lat"]), float(t["lon"])
+        for g in grupos:
+            if distancia_km(lat, lon, g[0], g[1]) <= km:
+                chave[t["id"]] = g
+                break
+        else:
+            g = (round(lat, 3), round(lon, 3))
+            grupos.append(g)
+            chave[t["id"]] = g
+    return chave
+
+
 def url_open_meteo(lats: list, lons: list) -> str:
     return ("https://api.open-meteo.com/v1/forecast"
             f"?latitude={','.join(str(x) for x in lats)}&longitude={','.join(str(x) for x in lons)}"
@@ -623,7 +650,7 @@ def main() -> int:
         print(f"[Alertas] [ERRO] Fogo: {exc}")
 
     # Calor
-    chave = {t["id"]: (round(float(t["lat"]), 2), round(float(t["lon"]), 2)) for t in trilhas}
+    chave = pontos_de_calor(trilhas)
     clima, fonte_calor, falhas_calor = buscar_calor_com_fallback(sorted(set(chave.values())))
     if clima is not None:
         print(f"[Alertas] {fonte_calor}: {len(clima)} ponto(s)")

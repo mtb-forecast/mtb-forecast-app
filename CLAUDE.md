@@ -895,6 +895,10 @@ o chip de chuva desde o report: não muda status, cor, ordem nem o modelo.
 - **Relato do rider "Incêndio Florestal"** (`status_trilha = 'incendio'`, 26/12/2026) é outra coisa: é
   o que o rider viu na avaliação, expira em 7 dias como os outros status e aparece como aviso no card
   (antes de "sem manutenção"/"árvore caída") e no e-mail. Não deixa a trilha vermelha como "fechada".
+- **Trilhas vizinhas, mesmo ponto de previsão (27/12/2026, `pontos_de_calor`)**: trilhas a até 2 km
+  dividem um ponto do Open-Meteo e, por isso, o mesmo alerta de calor. Antes cada uma usava a
+  coordenada arredondada em 2 casas, e as linhas 1 e 2 da DH42 (34 m de distância) caíram em -46.59 e
+  -46.58: só uma mostrava "Calor forte".
 - **Classificação pelo número mostrado**: o nível sai dos valores arredondados (`_arred`), os mesmos
   do texto. Antes, máxima de 36.6°C virava "máxima de 37°C" num alerta "forte".
 - **Feed**: evento quando o alerta é novo (1 por trilha e tipo a cada 20h) ou piora. **Calor forte
