@@ -1,9 +1,25 @@
 # Mapa de Veredictos — MTB Forecaster
 
 > Atualizado em 27/12/2026 (regra única do 12h em `mtb_regras_previsao.py`; previsão não mexe na aderência;
-> previsão conta no máximo 2 pontos; rajada de 40–50 km/h pesa 2, com pisos; relato usa o limiar do modelo)
+> previsão conta no máximo 2 pontos; rajada de 40–50 km/h pesa 2, com pisos; relato usa o limiar do modelo;
+> tempo no ponto do grupo de clima por distância)
 > com a calibração de produção (`tests/fixtures/calibracao_modelo_25dez2026.json`)
 > e o código de `veredicto()`, dos overrides e de `ajustar_por_observacoes()` em `mtb-forecast.py`.
+
+## De onde vêm os dados
+
+O veredicto junta duas coisas que vêm de lugares diferentes:
+
+| Entrada | Vem de | Fatores |
+|---|---|---|
+| Tempo (previsto e passado) | **ponto do grupo de clima** (`mtb_grupo_clima`: trilhas a até 2 km no mesmo grupo, ponto no centro; ver [fluxos.md, fluxo 2b](fluxos.md)) | chuva prevista, pico de 3h, próximas 3h, vento e rajada previstos, vento histórico, regra das 12h, vento dos próximos 3 dias |
+| Solo e trilha | **cada trilha** | aderência (pela mata e pelo solo da trilha, `chuva_penetracao`), inclinação, `trail_type`, exposição (limiar da rajada), confirmação do lag pelo METAR mais próximo da trilha, relatos |
+
+Por isso duas trilhas do mesmo grupo recebem a mesma previsão, mas podem ter veredictos diferentes: a mata
+fechada segura mais chuva, o solo seca em ritmos diferentes, e a inclinação e o tipo de trilha mudam o risco.
+O Hourly busca a previsão uma vez por grupo e calcula o `veredicto_12h` de cada trilha com favorito a partir
+dela. Como a regra das 12h só olha o tempo, trilhas do mesmo grupo recebem o mesmo nível do Hourly, e cada uma
+só grava se ele for mais grave que o 12h dela.
 
 ## Escala de risco
 
