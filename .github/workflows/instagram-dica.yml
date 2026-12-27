@@ -2,7 +2,12 @@ name: Instagram Dica do Dia
 
 on:
   schedule:
-    - cron: "30 9 * * *"  # 06h30 BRT — diário
+    - cron: "30 9 * * *"  # 06h30 BRT — reserva (o GitHub atrasa ~6h)
+  workflow_run:
+    # Fim de cada rodada do pipeline (06h todo dia, 12h de sex a dom). O script só posta
+    # na primeira execução automática do dia; o schedule acima fica como reserva.
+    workflows: ["Agent MTB Forecaster"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       dica_id:
@@ -14,6 +19,11 @@ on:
         required: false
         default: false
         type: boolean
+
+# Uma execução por vez: a conferência de "já postou hoje" não pode correr em paralelo.
+concurrency:
+  group: instagram-dica
+  cancel-in-progress: false
 
 permissions:
   contents: read

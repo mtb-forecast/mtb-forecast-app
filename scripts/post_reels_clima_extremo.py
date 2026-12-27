@@ -515,6 +515,13 @@ def _main() -> None:
     if not SUPABASE_URL or not SUPABASE_KEY:
         raise RuntimeError("SUPABASE_URL / SUPABASE_SERVICE_KEY não configuradas")
 
+    # Roda depois de cada notícia externa (encadeada no fim do pipeline) e no schedule
+    # de reserva: no máximo um Reels por dia.
+    if ig.execucao_automatica() and ig.ja_postou_hoje(
+            SUPABASE_URL, _sb_headers(), "noticias_externas", "reels_postado_em"):
+        print("[Reels Clima Extremo] O Reels de hoje já foi postado — nada a fazer")
+        return
+
     noticia = buscar_noticia_pendente()
     if noticia is None:
         return

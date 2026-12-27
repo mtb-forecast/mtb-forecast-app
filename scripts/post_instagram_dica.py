@@ -128,6 +128,13 @@ def _main():
     print(f"Horário: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
     print("=" * 60)
 
+    # Roda no fim de cada rodada do pipeline (2 por dia de sex a dom) e no schedule de
+    # reserva: só a primeira execução automática do dia posta.
+    if (not force_id and ig.execucao_automatica()
+            and ig.ja_postou_hoje(SUPABASE_URL, _sb_headers(), "instagram_dicas", "ultima_postagem")):
+        print("\n— A dica de hoje já foi postada. Nada a fazer.")
+        return
+
     print(f"\n[1/4] Buscando próxima dica{f' (forçado id={force_id})' if force_id else ' (round-robin)'}...")
     dica = get_next_dica(force_id)
     dica_id = dica["id"]
