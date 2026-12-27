@@ -1,6 +1,9 @@
 # MTB Forecast — Documentação Completa do Modelo
 
-> Gerado a partir de `mtb-forecast.py`. **Revisado em 26/12/2026**: cascata de fontes com reserva no
+> Gerado a partir de `mtb-forecast.py`. **Revisado em 27/12/2026**: o lag do OWM só entra no solo com
+> confirmação (METAR ou histórico horário, teto de 4×), a previsão não mexe mais no solo de agora
+> (`aderencia_status`), e a regra de chuva e rajada das 12h fica num módulo só (`mtb_regras_previsao.py`).
+> Revisão de 26/12/2026: cascata de fontes com reserva no
 > primeiro erro (a fusão 70/30 saiu), janela do histórico de anteontem 00h até agora, nowcast ICON
 > com concordância, nomes atuais do bioma (`chuva_penetracao`, `sol_penetracao`, `vento_penetracao`,
 > `tolerancia_bioma`), pesos de produção do veredicto e regra de recuperação atual.
@@ -18,6 +21,7 @@
 | Histórico de chuva, clima e vento | Open-Meteo batch (`past_hours`) → Open-Meteo individual → WeatherAPI hora a hora → última condição gravada + secagem |
 | Nowcast das últimas 6h | Open-Meteo `models=icon_seamless` (`past_hours=6&forecast_hours=1`) |
 | Chuva de hoje/ontem (detector de lag) | OpenWeather `/data/3.0/onecall/day_summary` → WeatherAPI history |
+| Confirmação do lag | METAR dos aeroportos (NOAA `aviationweather.gov`, grátis, sem chave; `prefetch_metar` em `mtb_chuva_metar.py`) → histórico horário (Open-Meteo/ICON ou WeatherAPI) |
 | ENSO | NOAA CPC `oni.ascii.txt` |
 | Narrativa (`texto_dinamico`) | DeepSeek → Claude Haiku → Gemini → Groq → texto local |
 | Configuração | Supabase REST (16 tabelas do modelo + dados operacionais) |
@@ -59,15 +63,37 @@ overlay: nunca alterar o cache ERA5 no lugar.
 
 ### Detector de lag de assimilação
 
-O `day_summary` de **hoje** inclui a previsão do resto do dia. `chuva_prevista_resto_de_hoje()` desconta a
-chuva prevista de agora até 24h antes da comparação. Ontem é dia fechado.
+O `day_summary` do OWM **não é chuva medida**. O de **hoje** inclui a previsão do resto do dia:
+`chuva_prevista_resto_de_hoje()` desconta a chuva prevista de agora até 24h antes da comparação. O de
+**ontem** também não é dia fechado: repete a previsão do dia mesmo quando a chuva não veio (Mobai Bike Park,
+26/12/2026: 17.7 mm "hoje" e 16.1 mm "ontem" com o METAR de SJC sem chuva). Por isso a diferença só entra no
+solo depois de confirmada (`decidir_lag_owm`).
 
 ```python
 ow_solo = (ow_hoje_sem_previsao + ow_ontem) * chuva_penetracao
 om_solo = chuva_solo_48h_om                      # já com chuva_penetracao
-if ow_solo > om_solo + 1.0:                       # lag detectado
-    acumulo_ef += (ow_solo - om_solo) * 0.9       # conservador: evita falso "solo seco"
+if ow_solo > om_solo + 1.0:                       # LAG_LIMIAR_MM: lag candidato
+    aceito, motivo, ow_solo = decidir_lag_owm(ow_solo, om_solo, om_ceu_48h, fonte_hist, metar)
+    if aceito:
+        acumulo_ef += (ow_solo - om_solo) * 0.9   # conservador: evita falso "solo seco"
 ```
+
+**Ordem da confirmação** (o METAR é observação e vence os modelos):
+
+| # | Condição | Resultado |
+|---|---|---|
+| 1 | METAR "sem chuva": aeroporto até 20 km (`RAIO_VETO_KM`), boletim em ≥ 75% das horas (`COBERTURA_MIN`), sem TS/VCSH/CB | descarta |
+| 2 | METAR com chuva até 30 km (`RAIO_CONFIRMA_KM`) | confirma |
+| 3 | Sem METAR conclusivo, histórico horário (OM/ICON ou WeatherAPI) com < 0.2 mm do céu na janela | descarta |
+| 4 | Histórico horário viu chuva: o OWM vale no máximo 4× o que ele viu (`LAG_TETO_SO_MODELO`); se o teto não passa do limiar de 1 mm, descarta | confirma com teto |
+| 5 | Sem histórico horário (Supabase ou nada) | o OWM vale sozinho |
+
+Aeroporto pequeno que fecha de madrugada (SBSJ, SBMT: ~70% das horas com boletim) fica "incerto": não veta
+sozinho, mas a regra 3 ainda descarta se o modelo deu zero. Lag descartado não entra em `acumulo_ef`,
+`chuva_solo_48h`, `chuva_bruta_mm` (texto) nem em "última chuva". Com lag confirmado, o horário da última
+chuva vem do METAR ou fica em 2.0h; nunca é estimado pela hora do dia. Auditoria em
+`condicoes.dados_json.chuva_confirmacao` (`lag`, `motivo`, `ow_ceu_mm`, `om_ceu_mm`, `metar`) e no resumo
+`[chuva-conf]` no fim do log. Falha da NOAA = `sem_dado`, e vale a regra 3.
 
 **Regra crítica:** `chuva_penetracao` em AMBAS as fontes antes de qualquer comparação ou `max()`.
 
@@ -395,13 +421,15 @@ Onde `τ = meia_vida_h`, `t_i` é a quantidade de horas atrás que a chuva ocorr
 
 ### Aplicação do lag OWM (detector de assimilação)
 
-Após calcular `acumulo_ef` via OM, o detector de lag adiciona a diferença ponderada se detectado
-(com a previsão do resto de hoje já descontada do `day_summary`):
+Após calcular `acumulo_ef` via OM, o detector de lag adiciona a diferença ponderada, só se a chuva do OWM
+for confirmada (ver "Detector de lag de assimilação" na seção 1), com a previsão do resto de hoje já
+descontada do `day_summary`:
 
 ```python
 if bruto_ow_ef > bruto_om_ef + 1.0:
-    diferenca = bruto_ow_ef - bruto_om_ef
-    acumulo_ef += diferenca * 0.9
+    aceito, _, bruto_ow_ef = decidir_lag_owm(...)   # METAR → histórico horário, teto de 4×
+    if aceito:
+        acumulo_ef += (bruto_ow_ef - bruto_om_ef) * 0.9
 ```
 
 O peso 0.9 é conservador: protege o rider de falso "solo seco" sem inflar excessivamente o acúmulo.
@@ -507,7 +535,11 @@ score = max(0.0, min(100.0, impacto * coef_base))  # coef_base = 10.0
 | BOA ADERÊNCIA - ÚMIDO | 3.0 | 7.0 |
 | BAIXA ADERÊNCIA | 7.0 | — |
 
-A aderência reflete o solo **agora** (histórico). O `pico_3h` previsto entra no veredicto, não aqui.
+A aderência reflete o solo **agora**: só a chuva que caiu (`acumulo_ef`) e sinais observados (garoa,
+umidade, nuvens). **A previsão não mexe no solo de agora** (27/12/2026, invariante 17): ela entra no
+veredicto (score e overrides), no chip "chuva 24h", na `aderencia_futura` e nos cards D+N. Antes, o override
+de chuva futura trocava SECO/GRIP por BOA - ÚMIDO e a recuperação segurava BAIXA com mais de 3 mm previstos:
+em 27/12 às 10h, 41 de 56 cards diziam "Solo úmido" numa manhã de sol.
 
 ### Tolerância do local (`fator_tolerancia`)
 
@@ -539,8 +571,8 @@ limiar_descanso = threshold_solo_descansado(mes, enso, trail)
 if (status == "BAIXA ADERÊNCIA"
         and acumulo_ef < limiar_descanso * 1.5
         and not saturado
-        and not rain_mm > 3.0              # chuva chegando impede a secagem
         and not secagem_bloqueada):        # atmosfera saturada
+    # a chuva PREVISTA não entra aqui (27/12/2026): previsão não é chuva que caiu
     status = "BOA ADERÊNCIA - ÚMIDO"
 ```
 
@@ -577,7 +609,10 @@ A tabela completa de fatores, pesos de produção, limiares e ajustes pós-model
 - Terreno: inclinação > 30% +2, > 20% +1 (só com umidade); natural úmida +1; bikepark −1 (+2 se saturado).
 - Tendência: piora para BAIXA +2, para BOA +1, melhora −1.
 - Classificação: ≤ 1 DROP LIBERADO · ≤ 3 Veja os alertas · ≥ 4 MELHOR ESPERAR.
-- Depois: override de chuva futura (rain_12h > 10 mm → MELHOR ESPERAR), override de vento futuro
+- Depois: override de chuva e rajada das próximas 12h, nos veredictos de 12h e de 48h, pela regra única
+  `mtb_regras_previsao.nivel_previsao_12h` (a mesma do Hourly): chuva em 12h > 10 mm, ≥ 7 mm em 3h ou rajada
+  ≥ 50 km/h → MELHOR ESPERAR; chuva em 12h > 3 mm, um dos 2 primeiros blocos de 6h > 3 mm, ≥ 3 mm em 3h ou
+  rajada ≥ 40 km/h → tira o DROP LIBERADO limpo. Não mexe na aderência. Depois, override de vento futuro
   (rajada D+1..D+3 ≥ 50 km/h → MELHOR ESPERAR), relatos de riders das últimas 24h (lama → MELHOR ESPERAR),
   e só então a narrativa.
 
@@ -772,3 +807,6 @@ Maior bloco contínuo de horas nas próximas 48h com:
 11. **Nowcast:** nunca alterar o array do cache no lugar (`precips = list(precips)`); concordância OM+ICON nas últimas 6h
 12. **"Última chuva" só a partir de 0.2 mm/h**; o acúmulo soma tudo
 13. **`day_summary` de hoje sem a previsão do resto do dia** antes do detector de lag
+14. **Chuva só do OWM nunca entra no solo sem confirmação** (METAR ou histórico horário ≥ 0.2 mm, `decidir_lag_owm`), e "última chuva" nunca é estimada pela hora do dia
+15. **Previsão nunca muda o solo de agora** (`aderencia_status`, `acumulo_ef`): entra no veredicto, na `aderencia_futura` e nos cards D+N
+16. **Limiares de chuva e rajada do veredicto de 12h só em `mtb_regras_previsao.py`**, usado pelo pipeline e pelo Hourly (`tests/test_regras_previsao.py`)

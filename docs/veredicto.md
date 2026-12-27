@@ -1,6 +1,7 @@
 # Mapa de Veredictos — MTB Forecaster
 
-> Atualizado em 26/12/2026 com a calibração de produção (`tests/fixtures/calibracao_modelo_25dez2026.json`)
+> Atualizado em 27/12/2026 (regra única do 12h em `mtb_regras_previsao.py`; previsão não mexe na aderência)
+> com a calibração de produção (`tests/fixtures/calibracao_modelo_25dez2026.json`)
 > e o código de `veredicto()`, dos overrides e de `ajustar_por_observacoes()` em `mtb-forecast.py`.
 
 ## Escala de risco
@@ -73,9 +74,17 @@ A chuva prevista passa pela mata (`chuva_penetracao`) antes de virar acúmulo na
 
 ## Ajustes depois do modelo (nesta ordem, no loop principal)
 
-1. **`_aplicar_override_chuva_futura`**: um bloco de 6h com mais de 3 mm nas primeiras 12h, ou
-   `rain_12h` acima de 3 mm, rebaixa SECO/GRIP para BOA. Com `rain_12h` acima de 10 mm, o veredicto
-   vira MELHOR ESPERAR. Fora isso, DROP LIBERADO vira "Veja os alertas".
+1. **`_aplicar_override_chuva_futura`**: chuva e rajada das próximas 12h, aplicado ao veredicto de 48h
+   **e ao de 12h**, pela regra única `nivel_previsao_12h` de `mtb_regras_previsao.py` (a mesma do Hourly):
+
+   | Nível | Condição (qualquer uma) | Efeito |
+   |---|---|---|
+   | MELHOR ESPERAR | chuva em 12h > 10 mm · ≥ 7 mm em 3h dentro das 12h · rajada em 12h ≥ 50 km/h | DROP LIBERADO (limpo ou com alertas) → MELHOR ESPERAR |
+   | Alerta | chuva em 12h > 3 mm · um dos 2 primeiros blocos de 6h > 3 mm · ≥ 3 mm em 3h · rajada em 12h ≥ 40 km/h | DROP LIBERADO limpo → "Veja os alertas" |
+
+   **Não mexe na aderência** (27/12/2026): ela é o solo de agora, e previsão não é chuva que caiu. Trilha em
+   BAIXA ADERÊNCIA fica como está (já dá ESPERAR). Mudou um limiar: mudar só no módulo;
+   `tests/test_regras_previsao.py` falha se o pipeline e o Hourly divergirem.
 2. **`_aplicar_override_vento_futuro`**: rajada nos dias D+1 a D+3 ≥ 50 km/h → MELHOR ESPERAR;
    de 40 a 50 km/h → "Veja os alertas". Os overrides só pioram o veredicto.
 3. **`ajustar_por_observacoes`** (relatos de riders): seco −1, grip/boa 0, baixa +1, lama +2,
@@ -86,9 +95,10 @@ A chuva prevista passa pela mata (`chuva_penetracao`) antes de virar acúmulo na
 
 O app, o e-mail, o Story e o texto mostram o **pior entre o veredicto de 12h e o de 48h**
 (`selecionarVeredicto` em `lib/veredicto.ts`, `_veredicto_exibido()` no Python). O status `fechada`
-relatado por riders nos últimos 7 dias vence o modelo. O Hourly (`mtb-forecast-only.py`) só piora o
-`veredicto_12h` (≥ 40 km/h de rajada → alerta, ≥ 50 km/h → MELHOR ESPERAR), nunca melhora, e nunca grava em
-trilha sem favorito. Trilha sem favorito não tem veredicto: o app mostra "Previsão climática" em azul claro
+relatado por riders nos últimos 7 dias vence o modelo. O Hourly (`mtb-forecast-only.py`, a cada 4h)
+recalcula o `veredicto_12h` com a mesma regra (`veredicto_12h_simples` → `nivel_previsao_12h`) e só grava se o
+novo for mais grave (`deve_gravar_veredicto_12h`: ESPERAR/EVITAR > ALERTA > resto). Nunca melhora e nunca
+grava em trilha sem favorito. Limitação: um alerta que some da previsão fica até a próxima rodada completa. Trilha sem favorito não tem veredicto: o app mostra "Previsão climática" em azul claro
 (`classificarVeredicto` → tom `azul`), só com o clima.
 
 ## Invariantes (testadas em `tests/test_modelo_veredicto.py` e `tests/test_pipeline_cenarios.py`)
@@ -96,3 +106,5 @@ trilha sem favorito. Trilha sem favorito não tem veredicto: o app mostra "Previ
 - Mais chuva, passada ou prevista, ou mais rajada nunca melhora o veredicto.
 - BAIXA ADERÊNCIA nunca sai como DROP LIBERADO limpo.
 - Os overrides só pioram.
+- A previsão nunca muda a aderência de agora (`aderencia_status`, `acumulo_ef`).
+- Pipeline e Hourly dão o mesmo nível para os mesmos números (`tests/test_regras_previsao.py`).
