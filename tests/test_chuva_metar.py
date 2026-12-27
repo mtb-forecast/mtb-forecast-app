@@ -130,3 +130,48 @@ class TestAvaliar(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestHorasSecas(unittest.TestCase):
+    """27/12/2026, Mobai: 0.4mm do modelo ao meio-dia com CAVOK em SJC."""
+
+    def setUp(self):
+        from datetime import datetime, timedelta, timezone
+        self.dt, self.td, self.tz = datetime, timedelta, timezone
+        self.agora = datetime(2026, 12, 27, 15, 5, tzinfo=timezone.utc)
+        self.inicio = self.agora - timedelta(hours=6)
+        self.est = [{"icaoId": "SBSJ", "lat": -23.2289, "lon": -45.8711},
+                    {"icaoId": "SBTA", "lat": -23.05, "lon": -45.75}]
+
+    def _b(self, icao, h, tempo="CAVOK", minuto=0):
+        t = self.dt(2026, 12, 27, h, minuto, tzinfo=self.tz.utc)
+        return {"icaoId": icao, "obsTime": int(t.timestamp()),
+                "rawOb": f"METAR {icao} 27{h:02d}{minuto:02d}Z 17005KT {tempo} 33/22 Q1015"}
+
+    def test_cavok_vira_hora_seca_no_fim_da_hora(self):
+        bol = {"SBSJ": [self._b("SBSJ", h) for h in range(10, 16)]}
+        secas = m.horas_secas(-23.18, -45.88, self.est, bol, self.inicio, self.agora)
+        self.assertIn(self.dt(2026, 12, 27, 15, tzinfo=self.tz.utc), secas)
+
+    def test_speci_meia_hora_cai_na_hora_seguinte(self):
+        bol = {"SBSJ": [self._b("SBSJ", 14, minuto=30)]}
+        secas = m.horas_secas(-23.18, -45.88, self.est, bol, self.inicio, self.agora)
+        self.assertEqual(secas, {self.dt(2026, 12, 27, 15, tzinfo=self.tz.utc)})
+
+    def test_chuva_ou_conveccao_tira_a_hora(self):
+        bol = {"SBSJ": [self._b("SBSJ", 14, "9999 -RA BKN030"), self._b("SBSJ", 13, "9999 VCSH FEW030")]}
+        self.assertEqual(m.horas_secas(-23.18, -45.88, self.est, bol, self.inicio, self.agora), set())
+
+    def test_chuva_em_outro_aeroporto_ate_30km_tira_a_hora(self):
+        bol = {"SBSJ": [self._b("SBSJ", 14)], "SBTA": [self._b("SBTA", 14, "6000 -TSRA BKN030CB")]}
+        self.assertEqual(m.horas_secas(-23.18, -45.88, self.est, bol, self.inicio, self.agora), set())
+
+    def test_aeroporto_longe_nao_vale(self):
+        bol = {"SBSJ": [self._b("SBSJ", 14)]}
+        self.assertEqual(m.horas_secas(-23.40, -46.10, self.est, bol, self.inicio, self.agora), set())
+
+    def test_nil_nao_conta(self):
+        bol = {"SBSJ": [{"icaoId": "SBSJ", "obsTime": int(self.dt(2026, 12, 27, 14, tzinfo=self.tz.utc).timestamp()),
+                         "rawOb": "METAR SBSJ 271400Z NIL"}]}
+        self.assertEqual(m.horas_secas(-23.18, -45.88, self.est, bol, self.inicio, self.agora), set())
+
