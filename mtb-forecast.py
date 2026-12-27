@@ -104,6 +104,7 @@ from datetime import datetime, timezone, timedelta, date
 from mtb_api_logger import log_api as _log_api, gravar_uso_api as _gravar_uso_api
 import mtb_chuva_metar as _metar
 import mtb_regras_previsao as _regras
+from mtb_grupo_clima import chave_grupo_clima as _chave_grupo_clima
 
 # SSL context reutilizável para chamadas Open-Meteo — evita renegociação a cada request
 _SSL_CTX = ssl.create_default_context()
@@ -4854,7 +4855,7 @@ def _carregar_trilhas_supabase(ids: set | None = None) -> list:
         loc = row.get("localidades") or {}
         if isinstance(loc, list):
             loc = loc[0] if loc else {}
-        local_key = loc.get("localidade") or loc.get("cidade") or None
+        local_key = _chave_grupo_clima(loc)  # localidade + cidade (mtb_grupo_clima)
         trilhas.append({
             "supabase_id": row["id"],
             "name":        row["name"],
