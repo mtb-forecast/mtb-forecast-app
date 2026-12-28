@@ -22,7 +22,7 @@ export const STATUS_TRILHA_MAX_SELECAO = 2
 // Relatos de status expiram após esse prazo — evita etiqueta desatualizada
 // presa no card quando ninguém mais reporta (não existe opção "normalizada").
 const STATUS_TRILHA_JANELA_DIAS = 7
-// O CHECK da coluna lista os slugs aceitos (migration 20261226180000_status_trilha_incendio.sql):
+// O CHECK da coluna lista os slugs aceitos (migration 20261226140151_status_trilha_incendio.sql):
 // opção nova aqui exige migration lá.
 
 export function statusTrilhaLabel(value: string) {
