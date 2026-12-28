@@ -257,7 +257,7 @@
   {
    "bioma": "Mata Atlântica",
    "exposicao": "fechada",
-   "altitude_min": 600,
+   "altitude_min": 1200,
    "sol_penetracao": 0.025,
    "mes_sazonal_fim": null,
    "chuva_penetracao": 0.5,

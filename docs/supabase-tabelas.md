@@ -444,8 +444,9 @@ Fonte única de verdade para coeficientes físicos de dossel por bioma e exposi�
 | Pantanal | aberta | — | 0.990 | 0.800 | 0.900 | 1.00 |
 | Pampa | aberta | — | 0.990 | 0.950 | 0.940 | 1.00 |
 | Amazônia | fechada | — | 0.175 | 0.100 | 0.020 | 1.00 |
-| Mata Atlântica | fechada | — | 0.225 | 0.125 | 0.035 | 0.90 |
-| Mata Atlântica | fechada | 600m | 0.180 | 0.100 | 0.025 | 0.50 |
+| Mata Atlântica | fechada | — | 0.550 | 0.125 | 0.015 | 0.70 |
+| Mata Atlântica | fechada | 1200m (era 600m até 28/12/2026) | 0.500 | 0.100 | 0.025 | 0.50 |
+| Mata Atlântica | fechada (cidade = Jundiaí) | — | 0.550 | 0.125 | 0.015 | 0.70 |
 | Cerrado | fechada | — | 0.500 | 0.275 | 0.175 | 1.00 |
 | Caatinga | fechada | — | 0.600 | 0.325 | 0.225 | 1.00 |
 | Pantanal | fechada | — | 0.400 | 0.175 | 0.100 | 1.00 |

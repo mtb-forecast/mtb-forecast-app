@@ -8,7 +8,7 @@ MTB Agent V6.4
 Alterações V5.24:
 - Campo `bioma` lido do trilhas.csv (coluna opcional, ex: "Mata Atlântica")
 - fator_tolerancia(): threshold mais conservador para biomas com instabilidade orográfica
-  · Mata Atlântica + altitude >= 600m + fechada → threshold 25% menor (mais conservador)
+  · Mata Atlântica + altitude >= 1200m + fechada → threshold mais conservador (era 600m até 28/12/2026)
   · Mata Atlântica demais casos → threshold 10% menor
   · Outros biomas → sem ajuste
 - Badge 🌿 Mata Atlântica exibido no card quando bioma identificado
@@ -1970,7 +1970,7 @@ def _carregar_biomas() -> list:
     except Exception as exc:
         print(f"  [Biomas] Erro: {exc} — usando fallback conservador")
         return [
-            {"bioma": "Mata Atlântica", "exposicao": "fechada", "altitude_min": 600,  "chuva_penetracao": 0.180, "vento_penetracao": 0.100, "sol_penetracao": 0.025, "tolerancia_bioma": 0.50, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
+            {"bioma": "Mata Atlântica", "exposicao": "fechada", "altitude_min": 1200, "chuva_penetracao": 0.180, "vento_penetracao": 0.100, "sol_penetracao": 0.025, "tolerancia_bioma": 0.50, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
             {"bioma": "Mata Atlântica", "exposicao": "fechada", "altitude_min": None, "chuva_penetracao": 0.225, "vento_penetracao": 0.125, "sol_penetracao": 0.035, "tolerancia_bioma": 0.90, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
             {"bioma": "Mata Atlântica", "exposicao": "aberta",  "altitude_min": None, "chuva_penetracao": 0.965, "vento_penetracao": 0.600, "sol_penetracao": 0.775, "tolerancia_bioma": 0.90, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
         ]
