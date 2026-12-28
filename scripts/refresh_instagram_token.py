@@ -22,6 +22,15 @@ import sys
 
 import requests
 
+# Console do Windows (cp1252) não imprime emoji nem "⚠"/"→": o print levantava
+# UnicodeEncodeError. Força UTF-8 na saída quando ela permite (no Actions já é).
+for _fluxo in (sys.stdout, sys.stderr):
+    if hasattr(_fluxo, "reconfigure"):
+        try:
+            _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
 GRAPH = "https://graph.facebook.com"
 # A renovação só conta se der pelo menos isso de prazo a mais que o token atual.
 GANHO_MINIMO_S = 24 * 3600
