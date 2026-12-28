@@ -21,6 +21,15 @@ import sys
 import urllib.error
 import urllib.request
 
+# Console do Windows (cp1252) não imprime emoji nem "⚠"/"→": o print levantava
+# UnicodeEncodeError. Força UTF-8 na saída quando ela permite (no Actions já é).
+for _fluxo in (sys.stdout, sys.stderr):
+    if hasattr(_fluxo, "reconfigure"):
+        try:
+            _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
 APP_URL = "https://www.mtbforecaster.com.br"
 
 

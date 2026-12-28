@@ -24,6 +24,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import instagram_comum as ig  # noqa: E402
 import funcionalidades as ff  # noqa: E402 — interruptores em /admin/funcionalidades
 
+# Console do Windows (cp1252) não imprime emoji nem "⚠"/"→": o print levantava
+# UnicodeEncodeError. Força UTF-8 na saída quando ela permite (no Actions já é).
+for _fluxo in (sys.stdout, sys.stderr):
+    if hasattr(_fluxo, "reconfigure"):
+        try:
+            _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARQ_REGIOES = os.path.join(RAIZ, "public", "geo", "regioes-mapa.json")
 

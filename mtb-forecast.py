@@ -107,6 +107,16 @@ import mtb_regras_previsao as _regras
 import mtb_grupo_clima as _grupo_clima
 import mtb_metno as _metno
 
+import sys  # noqa: E402
+# Console do Windows (cp1252) não imprime emoji nem "⚠"/"→": o print levantava
+# UnicodeEncodeError. Força UTF-8 na saída quando ela permite (no Actions já é).
+for _fluxo in (sys.stdout, sys.stderr):
+    if hasattr(_fluxo, "reconfigure"):
+        try:
+            _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
 
 def _clat(trail: dict) -> float:
     """Latitude do ponto de previsão do grupo de clima (mtb_grupo_clima)."""
