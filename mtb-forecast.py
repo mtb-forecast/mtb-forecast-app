@@ -3146,6 +3146,23 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
     is_garoa_persistente = hist.get("is_garoa_persistente", False)            # ≥6h húmido+nublado+chuva nas 48h
     garoa_horas_hist     = hist.get("garoa_horas_hist", 0)
 
+    # Garoa de modelo sob aeroporto seco (28/12/2026): o código WMO do Open-Meteo e o "current"
+    # do OWM são modelo, não observação. Paredão e Travessão às 06h: 0.3mm no solo, última chuva
+    # há 37h, "drizzle/fog" no OM e umidade de 87% de madrugada → GRIP virou ÚMIDO e o veredicto
+    # piorou, com o METAR (até 20 km) seco nas mesmas horas que já tinha descartado a garoa
+    # do modelo no histórico. Mesma regra de METAR_SECO: aeroporto com boletim seco em pelo menos
+    # 3 das últimas 4 horas derruba esses dois sinais. Sem aeroporto perto (ou fechado de
+    # madrugada), vale o modelo.
+    if is_garoa_wmo or is_garoa_ow:
+        _secas = _horas_secas_metar(trail)
+        if _secas:
+            _h_utc = datetime.now(BRT).replace(minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+            _ult4 = {_h_utc - timedelta(hours=k) for k in range(4)}
+            if len(_ult4 & _secas) >= 3:
+                print(f"  [METAR] {trail['name']}: garoa do modelo nas últimas 4h descartada "
+                      f"(aeroporto seco em {len(_ult4 & _secas)}/4h)")
+                is_garoa_wmo = is_garoa_ow = False
+
     # Condição atmosférica (instantânea): OW current preferível à média 48h do OM.
     # Dew point: temp - dew_point < 2°C = ar fisicamente saturado (garoa/névoa).
     umidade_ref    = ow_current.get("humidity") or hist.get("umidade_pct") or 0
@@ -3190,13 +3207,25 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
     aderencia = calcular_aderencia(rain, trail, acumulo_ef, pico_3h, mes, enso,
                                    garoa_ativa=garoa_ativa,
                                    secagem_bloqueada=secagem_bloqueada)
-    trail["rajada_max_kmh"] = rajada_max_kmh
     hourly_oc = (oc_raw or {}).get("hourly", [])[:48]
     if not hourly_oc and om_raw:
         # OWM fora (429/5xx): sem isto, 12h, blocos de 24h, horários de chuva, aderência
         # futura e o override de chuva futura viam "sem chuva" mesmo com o OM prevendo chuva.
         hourly_oc = om_forecast_para_hourly_ow(om_raw)
         print(f"  [fonte] {trail['name']}: previsão horária via Open-Meteo ({len(hourly_oc)}h) — OWM indisponível")
+
+    # Vento previsto no veredicto do dia: só as próximas 12h (28/12/2026, regra do usuário).
+    # Antes o veredicto de 48h usava a rajada e o vento das 24h (e um override, já removido,
+    # olhava até 3 dias à frente): Paredão, Travessão e E-Pedreira saíam MELHOR ESPERAR hoje por
+    # rajada prevista para daqui a 3 dias. Vento dos dias seguintes fica nos cards D+N.
+    # Sem série horária (WeatherAPI/MET Norway) fica o resumo de 24h, que é o que a fonte tem.
+    _h12_vento = hourly_oc[:12]
+    if _h12_vento:
+        rajada_vered_kmh = round(max((h.get("wind_gust", 0.0) or 0.0 for h in _h12_vento), default=0.0) * 3.6, 1)
+        wind_vered = round(max((h.get("wind_speed", 0.0) or 0.0 for h in _h12_vento), default=0.0), 1)
+    else:
+        rajada_vered_kmh, wind_vered = rajada_max_kmh, wind
+    trail["rajada_max_kmh"] = rajada_vered_kmh
 
     # Horas do Open-Meteo para fallback de D+3 (4 dias = ~96h)
     # Estrutura diferente: chaves separadas por variável em vez de lista de dicts
@@ -3418,8 +3447,9 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
         trail_dia = {**trail, "rajada_max_kmh": rajada}
         vered_dia = veredicto(ader, r, w, p3, inc, trail_dia, ef_pos_chuva, vento_hist)
         if rajada >= 50.0 and vered_dia.get("texto") != "MELHOR ESPERAR":
-            # Mesmo limiar de _aplicar_override_vento_futuro: se a tempestade do dia já
-            # manda ESPERAR hoje, o card do próprio dia não pode sair mais leve.
+            # Tempestade no dia (>= RAJADA_ESPERAR_KMH): o card do próprio dia sai MELHOR ESPERAR.
+            # Desde 28/12/2026 é só aqui que o vento dos dias seguintes aparece: o veredicto de
+            # hoje vê só as próximas 12h.
             vered_dia = {**vered_dia, "texto": "MELHOR ESPERAR", "emoji": "🌪️",
                          "cor": "#dc2626", "bg": "#fef2f2",
                          "motivo": ((vered_dia.get("motivo") or "") +
@@ -3492,7 +3522,7 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
 
     aderencia_futura = calcular_aderencia_futura_oc()
     pico_iminente_3h = round(sum(_precip_hora(h) for h in hourly_oc[:3]), 1)
-    vered = veredicto(aderencia, rain, wind, pico_3h, inclinacao, trail, acumulo_ef, vento_hist,
+    vered = veredicto(aderencia, rain, wind_vered, pico_3h, inclinacao, trail, acumulo_ef, vento_hist,
                       aderencia_futura=aderencia_futura, pico_proximas_3h=pico_iminente_3h)
 
     resumo_12h     = resumo_12h_oc()
@@ -3509,8 +3539,8 @@ def processar_trilha(trail: dict, datas: dict) -> dict:
     horas_para_grip, chuva_futura_bloqueia_secagem = estimar_horas_para_grip(blocos_24h)
     estimativa_secagem = _fmt_horas_secagem(horas_para_grip, chuva_futura_bloqueia_secagem)
 
-    # A narrativa NÃO é gerada aqui: os overrides do loop principal (chuva futura, vento
-    # futuro, relato de rider) ainda mudam veredicto e aderência depois desta função.
+    # A narrativa NÃO é gerada aqui: os overrides do loop principal (chuva futura,
+    # relato de rider) ainda mudam veredicto e aderência depois desta função.
     # Gerar aqui fazia o texto dizer "drop liberado" com o veredicto gravado em MELHOR
     # ESPERAR (25/12/2026). Guardamos só os dados fixos; finalizar_narrativa() monta o
     # prompt com o veredicto final, logo antes de gravar.
@@ -3626,48 +3656,11 @@ def _escalar_veredicto(vered: dict, nivel: int, motivos: list) -> None:
     vered["motivo"] = motivo
 
 
-def _aplicar_override_vento_futuro(resultado: dict) -> dict:
-    """
-    Override pós-modelo, espelha _aplicar_override_chuva_futura(): olha a rajada
-    máxima prevista em fds (d1/d2/d3 — próximos 3 dias) e, se indicar tempestade
-    (>=50 km/h), força MELHOR ESPERAR mesmo com solo seco/GRIP — vento de tempestade
-    é risco estrutural (queda de árvore), independente da aderência do solo.
-    Entre 40-50 km/h (ventos fortes, mas não tempestade), só escala DROP LIBERADO
-    limpo para "Veja os alertas", sem forçar ESPERAR.
-    Para remover: apagar esta função e a chamada no loop principal.
-    """
-    fds = resultado.get("fds") or {}
-    rajadas = {d: (fds.get(d, {}).get("rajada") or 0.0) for d in ("d1", "d2", "d3")}
-    rajada_max_fds = max(rajadas.values(), default=0.0)
-
-    if rajada_max_fds < 40.0:
-        return resultado
-
-    dia_pior = max(rajadas, key=rajadas.get)
-    label = {"d1": "amanhã", "d2": "em 2 dias", "d3": "em 3 dias"}[dia_pior]
-
-    vered = resultado.get("veredicto", {})
-    texto_atual = vered.get("texto", "")
-
-    if rajada_max_fds >= 50.0:
-        vered["texto"] = "MELHOR ESPERAR"
-        vered["emoji"] = "🌪️"
-        vered["cor"]   = "#dc2626"
-        vered["bg"]    = "#fef2f2"
-        alerta = f"tempestade prevista {label} — rajadas de até {rajada_max_fds:.0f} km/h, risco de queda de árvores"
-    else:
-        if texto_atual == "DROP LIBERADO":
-            vered["texto"] = "DROP LIBERADO - Veja os alertas"
-            vered["emoji"] = "⚠️"
-            vered["cor"]   = "#d97706"
-            vered["bg"]    = "#fffbeb"
-        alerta = f"ventos fortes previstos {label} — rajadas de até {rajada_max_fds:.0f} km/h"
-
-    motivo = vered.get("motivo") or ""
-    if alerta not in motivo:
-        vered["motivo"] = (motivo + ", " + alerta).lstrip(", ")
-
-    return resultado
+# _aplicar_override_vento_futuro REMOVIDO em 28/12/2026 (regra do usuário): ele olhava a rajada
+# de amanhã, de 2 e de 3 dias e punha HOJE em MELHOR ESPERAR (>= 50 km/h) ou tirava o verde
+# (40–50 km/h). Na rodada de 28/12 06h, 5 trilhas foram para ESPERAR por rajada prevista para
+# daqui a 3 dias. O veredicto do dia vê só o vento das próximas 12h (processar_trilha); o vento
+# dos dias seguintes fica no card de cada dia (resumo_dia_oc: >= 50 km/h → MELHOR ESPERAR).
 
 
 # Mapeamento condição reportada → delta de risco (positivo = piora)
@@ -4321,7 +4314,7 @@ def _com_sufixo_pedalar(narrativa: str, sev: int) -> str:
 
 def finalizar_narrativa(dados: dict) -> dict:
     """Gera o texto_dinamico com o veredicto e a aderência FINAIS (depois dos overrides
-    de chuva futura, vento futuro e relato de rider). Chamar logo antes de gravar."""
+    de chuva futura e relato de rider). Chamar logo antes de gravar."""
     ctx = dict(dados.pop("_narrativa_ctx", None) or {})
     ctx.update({
         "aderencia":        dados.get("aderencia") or {},
@@ -4734,7 +4727,6 @@ def main() -> None:
             try:
                 dados = processar_trilha(trail, datas)
                 dados = _aplicar_override_chuva_futura(dados)
-                dados = _aplicar_override_vento_futuro(dados)
                 dados = ajustar_por_observacoes(dados, trail)
                 # Por último: o texto precisa ver o veredicto e a aderência finais.
                 dados = finalizar_narrativa(dados)

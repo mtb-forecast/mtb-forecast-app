@@ -1,6 +1,7 @@
 # Mapa de Veredictos — MTB Forecaster
 
-> Atualizado em 27/12/2026 (regra única do 12h em `mtb_regras_previsao.py`; previsão não mexe na aderência;
+> Atualizado em 28/12/2026 (vento previsto só nas próximas 12h; override de vento de D+1..D+3 removido;
+> garoa de modelo descartada com METAR seco). Antes, 27/12/2026 (regra única do 12h em `mtb_regras_previsao.py`; previsão não mexe na aderência;
 > previsão conta no máximo 2 pontos; rajada de 40–50 km/h pesa 2, com pisos; relato usa o limiar do modelo;
 > tempo no ponto do grupo de clima por distância)
 > com a calibração de produção (`tests/fixtures/calibracao_modelo_25dez2026.json`)
@@ -12,7 +13,7 @@ O veredicto junta duas coisas que vêm de lugares diferentes:
 
 | Entrada | Vem de | Fatores |
 |---|---|---|
-| Tempo (previsto e passado) | **ponto do grupo de clima** (`mtb_grupo_clima`: trilhas a até 2 km no mesmo grupo, ponto no centro; ver [fluxos.md, fluxo 2b](fluxos.md#2b-grupo-de-clima-por-distância-mtb_grupo_clima)) | chuva prevista, pico de 3h, próximas 3h, vento e rajada previstos, vento histórico, regra das 12h, vento dos próximos 3 dias |
+| Tempo (previsto e passado) | **ponto do grupo de clima** (`mtb_grupo_clima`: trilhas a até 2 km no mesmo grupo, ponto no centro; ver [fluxos.md, fluxo 2b](fluxos.md#2b-grupo-de-clima-por-distância-mtb_grupo_clima)) | chuva prevista, pico de 3h, próximas 3h, vento e rajada previstos (12h), vento histórico, regra das 12h |
 | Solo e trilha | **cada trilha** | aderência (pela mata e pelo solo da trilha, `chuva_penetracao`), inclinação, `trail_type`, exposição (limiar da rajada), confirmação do lag pelo METAR mais próximo da trilha, relatos |
 
 Por isso duas trilhas do mesmo grupo recebem a mesma previsão, mas podem ter veredictos diferentes: a mata
@@ -77,7 +78,7 @@ MELHOR ESPERAR por previsão vem só das regras fortes (override das 12h e pisos
 
 | Fator | Peso | Condição |
 |-------|------|----------|
-| 🔮 vento_alto | 1 | vento sustentado previsto ≥ 12 m/s |
+| 🔮 vento_alto | 1 | vento sustentado previsto ≥ 12 m/s nas próximas 12h |
 | rajada_tempestade | 2 | rajada prevista ≥ 40 km/h (era 3 até 27/12/2026, migration `20261227150000`; com 3, grip perfeito + 40 km/h em trilha natural dava MELHOR ESPERAR). Fora do teto da previsão, com os pisos acima |
 | 🔮 rajada_prevista | 1 | rajada prevista ≥ 25 km/h (aberta) ou ≥ 30 km/h (fechada/mista), abaixo de 40 |
 | vento_estrutural_alto | 2 | vento histórico nível 3 (tempestade) |
@@ -120,8 +121,9 @@ A chuva prevista passa pela mata (`chuva_penetracao`) antes de virar acúmulo na
    **Não mexe na aderência** (27/12/2026): ela é o solo de agora, e previsão não é chuva que caiu. Trilha em
    BAIXA ADERÊNCIA fica como está (já dá ESPERAR). Mudou um limiar: mudar só no módulo;
    `tests/test_regras_previsao.py` falha se o pipeline e o Hourly divergirem.
-2. **`_aplicar_override_vento_futuro`**: rajada nos dias D+1 a D+3 ≥ 50 km/h → MELHOR ESPERAR;
-   de 40 a 50 km/h → "Veja os alertas". Os overrides só pioram o veredicto.
+2. ~~`_aplicar_override_vento_futuro`~~ **removido em 28/12/2026** (regra do usuário): o vento de D+1 a
+   D+3 punha hoje em MELHOR ESPERAR. O veredicto do dia vê só o vento das próximas 12h (os dois, 12h e 48h);
+   tempestade num dia futuro deixa só o card daquele dia em MELHOR ESPERAR.
 3. **`ajustar_por_observacoes`** (relatos de riders das últimas 24h): seco −1, grip/boa 0, baixa +1,
    lama +2, teto de +2. Só piora. Vira MELHOR ESPERAR com a mesma régua do `veredicto()`: risco acima de
    `veredicto_limiares[1]` (hoje 3); antes bastava risco ≥ 3. Relato de lama põe a aderência em BAIXA e o

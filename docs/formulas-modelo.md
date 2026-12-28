@@ -186,7 +186,7 @@ chuva passada. `historico_atualizado_em` ficou no banco sem uso.
 |---|---|---|
 | `rain_mm` / `rain_12h` | 24h / 12h | Chuva prevista (crua: sinal do tempo, não do solo) |
 | `wind_ms` / `wind_12h` | 24h / 12h | Vento sustentado máximo (m/s) |
-| `rajada_max_kmh` / `rajada_12h` | 24h / 12h | Rajada máxima (km/h) |
+| `rajada_max_kmh` / `rajada_12h` | 24h / 12h | Rajada máxima (km/h). Os dois veredictos usam a de 12h desde 28/12/2026 |
 | `pop_24h` / `pop_12h` | 24h / 12h | Probabilidade máxima de chuva (%) |
 | `pico_3h` | 48h | Maior soma de 3h seguidas |
 | `fds_d1..d3_*` | dias D+1 a D+3 | Veredicto, chuva, vento (m/s), rajada (km/h), temperaturas, pop |
@@ -659,7 +659,9 @@ if (status == "BAIXA ADERÊNCIA"
 
 Com `acumulo_ef < 2.0` e sinal de garoa (OWM, código WMO ou última chuva ≤ 4h, confirmado por ar
 saturado ou umidade ≥ 85%) ou garoa persistente nas 48h, GRIP PERFEITO vira BOA ADERÊNCIA - ÚMIDO:
-raízes, pedras e folhas ficam molhadas mesmo com pouco acúmulo.
+raízes, pedras e folhas ficam molhadas mesmo com pouco acúmulo. Desde 28/12/2026, o código WMO e o
+`current` do OWM (modelo) não contam quando o METAR mais perto (até 20 km) está seco em 3 das últimas 4
+horas (Paredão e Travessão: "drizzle/fog" do OM de madrugada com aeroporto seco).
 
 ### Regras especiais bikepark
 
@@ -683,7 +685,7 @@ A tabela completa de fatores, pesos de produção, limiares e ajustes pós-model
 
 - Base pela aderência: BAIXA 4 · BOA - ÚMIDO 2 · GRIP 1 · SECO 0.
 - Chuva: pico 3h ≥ 15 mm +3, ≥ 10 mm +1; próximas 3h ≥ 10 mm +2, ≥ 5 mm +1; chuva prevista ≥ 8 mm +1.
-- Vento: sustentado ≥ 12 m/s +1; rajada prevista ≥ 40 km/h +2 (pisos: ≥ 40 nunca DROP LIBERADO limpo, ≥ 50 sempre
+- Vento (previsto só nas próximas 12h, também no veredicto de 48h, desde 28/12/2026): sustentado ≥ 12 m/s +1; rajada prevista ≥ 40 km/h +2 (pisos: ≥ 40 nunca DROP LIBERADO limpo, ≥ 50 sempre
   MELHOR ESPERAR), ≥ 25 km/h (aberta) / 30 km/h (fechada) +1;
   vento histórico nível 3 +2, nível 2 +1 (+1 com solo encharcado), nível 1 com solo encharcado +1.
 - Terreno: inclinação > 30% +2, > 20% +1 (só com BOA - ÚMIDO ou BAIXA); natural úmida +1; bikepark −1 (+2 se saturado).
@@ -694,8 +696,8 @@ A tabela completa de fatores, pesos de produção, limiares e ajustes pós-model
 - Depois: override de chuva e rajada das próximas 12h, nos veredictos de 12h e de 48h, pela regra única
   `mtb_regras_previsao.nivel_previsao_12h` (a mesma do Hourly): chuva em 12h > 20 mm, ≥ 10 mm em 3h ou rajada
   ≥ 50 km/h → MELHOR ESPERAR; chuva em 12h > 3 mm, um dos 2 primeiros blocos de 6h > 3 mm, ≥ 3 mm em 3h ou
-  rajada ≥ 40 km/h → tira o DROP LIBERADO limpo. Não mexe na aderência. Depois, override de vento futuro
-  (rajada D+1..D+3 ≥ 50 km/h → MELHOR ESPERAR), relatos de riders das últimas 24h (mesmo limiar do modelo;
+  rajada ≥ 40 km/h → tira o DROP LIBERADO limpo. Não mexe na aderência. O vento de D+1 a D+3 não mexe no
+  veredicto de hoje (override removido em 28/12/2026), só no card de cada dia. Depois, relatos de riders das últimas 24h (mesmo limiar do modelo;
   lama → MELHOR ESPERAR),
   e só então a narrativa.
 

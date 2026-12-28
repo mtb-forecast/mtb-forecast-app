@@ -18,6 +18,10 @@ tem uma ficha por trilha com rótulos FIXOS ("Status:", "Solo agora:", "Chuva de
 Não renomear rótulos sem necessidade — prompts de usuários dependem deles. Os prompts estão em
 lib/promptsAgentes.ts (página /agentes) e docs/prompt-duet-dashboard.md: mudou aqui, muda lá.
 
+Dica do app (28/12/2026): no fim do e-mail vai a dica do dia (instagram_dicas, a mesma do feed e
+do Instagram), num bloco "=== DICA DO APP ===" com "Dica:", "Sobre:", itens "- " e "Nota:", para o
+agente de IA ajudar o usuário a usar o app. Interruptor `dica_no_report`; falha = e-mail sem a dica.
+
 Uso:
   python mtb_email_html.py                     # envio normal (respeita dia/horário de cada usuário)
   python mtb_email_html.py --somente a@b.com   # só esse destinatário, ignora preferência de horário
@@ -42,6 +46,9 @@ for _fluxo in (sys.stdout, sys.stderr):
             _fluxo.reconfigure(encoding="utf-8", errors="replace")
         except (ValueError, OSError):
             pass
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts"))
+import funcionalidades as ff  # noqa: E402
 
 # ─── Config ───────────────────────────────────────────────────────────────────
 
@@ -367,6 +374,67 @@ _COR_RISCO = {
 }
 
 
+# Dica do app: a postada hoje no Instagram e no feed (ultima_postagem desde 00h BRT) ou, se o e-mail
+# sair antes do post (os dois rodam em paralelo depois do pipeline), a próxima do rodízio, a mesma
+# que scripts/post_instagram_dica.py vai postar. Assim o e-mail, o feed e o Instagram mostram a mesma.
+_CAMPOS_DICA = "id,titulo,subtitulo,itens,rodape,ultima_postagem"
+
+
+def _buscar_dica_do_dia(agora: datetime) -> dict | None:
+    inicio_dia = agora.astimezone(BRT).replace(hour=0, minute=0, second=0, microsecond=0)
+    desde = urllib.parse.quote(inicio_dia.astimezone(timezone.utc).isoformat())
+    hoje = _get(f"instagram_dicas?select={_CAMPOS_DICA}&ativo=eq.true&ultima_postagem=gte.{desde}"
+                "&order=ultima_postagem.desc&limit=1")
+    if hoje:
+        return hoje[0]
+    proxima = _get(f"instagram_dicas?select={_CAMPOS_DICA}&ativo=eq.true"
+                   "&order=ultima_postagem.asc.nullsfirst&limit=1")
+    return proxima[0] if proxima else None
+
+
+def _itens_dica(dica: dict) -> list[str]:
+    itens = dica.get("itens") or []
+    if isinstance(itens, str):  # jsonb pode vir serializado
+        try:
+            itens = json.loads(itens)
+        except ValueError:
+            itens = []
+    out = []
+    for it in itens:
+        texto = (it.get("texto") if isinstance(it, dict) else str(it) if it else "") or ""
+        if texto.strip():
+            out.append(texto.strip())
+    return out
+
+
+def _dica_texto(dica: dict | None) -> list[str]:
+    """Bloco fixo para agentes de IA: '=== DICA DO APP ===', 'Dica:', 'Sobre:', itens '- ', 'Nota:'."""
+    if not dica or not (dica.get("titulo") or "").strip():
+        return []
+    linhas = ["=== DICA DO APP ===", f"Dica: {dica['titulo'].strip()}"]
+    if (dica.get("subtitulo") or "").strip():
+        linhas.append(f"Sobre: {dica['subtitulo'].strip()}")
+    linhas += [f"- {t}" for t in _itens_dica(dica)]
+    if (dica.get("rodape") or "").strip():
+        linhas.append(f"Nota: {dica['rodape'].strip()}")
+    return linhas + [""]
+
+
+def _dica_html(dica: dict | None) -> str:
+    if not dica or not (dica.get("titulo") or "").strip():
+        return ""
+    sub = (f'<div style="font-size:13px;color:#4A5042;margin-top:4px;line-height:1.5">{_esc(dica["subtitulo"])}</div>'
+           if (dica.get("subtitulo") or "").strip() else "")
+    itens = "".join(f'<div style="font-size:13px;color:#2A2E25;line-height:1.5;margin-top:6px">• {_esc(t)}</div>'
+                    for t in _itens_dica(dica))
+    nota = (f'<div class="ts" style="margin-top:10px">{_esc(dica["rodape"])}</div>'
+            if (dica.get("rodape") or "").strip() else "")
+    return (f'<table class="card" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:14px">'
+            f'<div class="k" style="color:#6D28D9">💡 Dica do app</div>'
+            f'<div class="c" style="font-size:20px;margin-top:4px;line-height:1.1">{_esc(dica["titulo"])}</div>'
+            f'{sub}{itens}{nota}</td></tr></table>\n')
+
+
 def _buscar_alertas_risco(trilha_ids: list) -> dict:
     agora = urllib.parse.quote(datetime.now(timezone.utc).isoformat())
     rows = _get(
@@ -461,7 +529,7 @@ def _alertas_texto(f: dict) -> list:
     return [f"{r.get('titulo')}: {r.get('texto')}" for r in f["riscos"]] + list(f["alertas"])
 
 
-def _gerar_texto(apelido: str, fichas: list, data_hora: str) -> str:
+def _gerar_texto(apelido: str, fichas: list, data_hora: str, dica: dict | None = None) -> str:
     c = _resumo(fichas)
     linhas = [
         "MTB FORECASTER — REPORT DAS SUAS TRILHAS",
@@ -494,6 +562,7 @@ def _gerar_texto(apelido: str, fichas: list, data_hora: str) -> str:
             f"Detalhes: {f['link']}",
             "",
         ]
+    linhas += _dica_texto(dica)
     linhas += [
         f"App: {APP_URL}",
         f"Para desativar o report: {PREFS_URL}",
@@ -599,7 +668,7 @@ def _card(f: dict) -> str:
     )
 
 
-def _gerar_html(apelido: str, fichas: list, data_hora: str) -> str:
+def _gerar_html(apelido: str, fichas: list, data_hora: str, dica: dict | None = None) -> str:
     c = _resumo(fichas)
     blocos_resumo = "".join(
         f'<td width="33%" style="padding:3px"><div style="background:#1E211B;border:1px solid #2E3229;border-radius:12px;padding:9px 11px">'
@@ -608,7 +677,7 @@ def _gerar_html(apelido: str, fichas: list, data_hora: str) -> str:
         for rot, cor, n in (("Liberadas", "#4ADE80", c["verde"]), ("Com alerta", "#FBBF24", c["amarelo"]),
                             ("Esperar", "#F87171", c["vermelho"]))
     )
-    cards_html = "".join(_card(f) for f in fichas)
+    cards_html = "".join(_card(f) for f in fichas) + _dica_html(dica)
     return f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Report das suas trilhas — {_esc(data_hora)}</title><style>{_CSS}</style></head>
@@ -670,7 +739,7 @@ def _enviar(destinatario: str, assunto: str, html: str, texto: str) -> bool:
 # ─── Main ─────────────────────────────────────────────────────────────────────
 
 def montar_email(apelido: str, rows: list, blocos: dict, status: dict, agora: datetime,
-                 riscos: dict | None = None) -> tuple[str, str, str] | None:
+                 riscos: dict | None = None, dica: dict | None = None) -> tuple[str, str, str] | None:
     riscos = riscos or {}
     fichas = [_ficha(r, blocos.get(r.get("trilha_id"), []), status.get(r.get("trilha_id"), []), agora,
                      riscos.get(r.get("trilha_id"))) for r in rows]
@@ -680,7 +749,7 @@ def montar_email(apelido: str, rows: list, blocos: dict, status: dict, agora: da
     data_hora = agora.strftime("%d/%m/%Y %H:%M")
     c = _resumo(fichas)
     assunto = f"Suas trilhas {agora.strftime('%d/%m %Hh')}: {_resumo_texto(c)}"
-    return assunto, _gerar_html(apelido, fichas, data_hora), _gerar_texto(apelido, fichas, data_hora)
+    return assunto, _gerar_html(apelido, fichas, data_hora, dica), _gerar_texto(apelido, fichas, data_hora, dica)
 
 
 def main() -> None:
@@ -713,6 +782,18 @@ def main() -> None:
 
     print(f"  {len(usuarios)} usuário(s) com report ativado")
 
+    # Dica do app: uma consulta por rodada, igual para todos. Falha ou interruptor desligado =
+    # e-mail sem a dica (nunca segura o report).
+    dica = None
+    if ff.ligado("dica_no_report"):
+        try:
+            dica = _buscar_dica_do_dia(agora)
+            print(f"  Dica do app: #{dica['id']} {dica.get('titulo')}" if dica else "  Dica do app: nenhuma ativa")
+        except Exception as exc:
+            print(f"  [Email] Dica do app indisponível: {exc}")
+    else:
+        print("  Dica do app: desligada em /admin/funcionalidades")
+
     for u in usuarios:
         uid   = u.get("id")
         email = u.get("email")
@@ -737,7 +818,7 @@ def main() -> None:
             print(f"  [Email] Alertas de calor/fogo indisponíveis: {exc}")
             riscos = {}
 
-        email_pronto = montar_email(apelido, rows, blocos, status, agora, riscos)
+        email_pronto = montar_email(apelido, rows, blocos, status, agora, riscos, dica)
         if not email_pronto:
             print(f"  {email}: sem trilhas com dados hoje — pulando")
             continue

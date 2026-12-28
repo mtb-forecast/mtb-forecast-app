@@ -237,9 +237,9 @@ class TestOrdemNoPipeline(unittest.TestCase):
         d.update(kw)
         return d
 
-    def test_override_de_vento_chega_na_narrativa(self):
-        d = self._dados(fds={"d1": {"rajada": 55.0}, "d2": {"rajada": 0}, "d3": {"rajada": 0}})
-        d = mf._aplicar_override_vento_futuro(d)
+    def test_esperar_por_chuva_nas_12h_chega_na_narrativa(self):
+        d = self._dados(veredicto_12h={"veredicto": {"texto": "DROP LIBERADO"}, "rain": 25.0})
+        d = mf._aplicar_override_chuva_futura(d)
         d = mf.finalizar_narrativa(d)
         self.assertEqual(self.capturado["veredicto"]["texto"], "MELHOR ESPERAR")
         texto = d["veredicto"]["texto_dinamico"]
