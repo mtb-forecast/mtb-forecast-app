@@ -78,7 +78,8 @@ export type Condicao = {
   // Vento
   wind_ms: number
   wind_12h?: number | null
-  rajada_max_kmh?: number | null
+  rajada_max_kmh?: number | null   // maior rajada prevista nas 24h (só informativo)
+  rajada_12h?: number | null       // maior rajada prevista nas 12h: a dos alertas e do veredicto
 
   // Temperatura
   temp_max?: number | null

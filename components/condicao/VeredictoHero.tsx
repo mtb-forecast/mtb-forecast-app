@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react'
 import type { Condicao } from '@/lib/types'
-import { selecionarVeredicto, veredictoComAlerta } from '@/lib/veredicto'
+import { selecionarVeredicto } from '@/lib/veredicto'
 import { classificarVeredicto, SOLO_CURTO, type Tom } from '@/components/CardTrilhaAgora'
 import { recalcularSolo } from './helpers'
 
@@ -38,7 +38,7 @@ export default function VeredictoHero({ condicao, exposicao, fechada }: {
 }) {
   const base = selecionarVeredicto(condicao.veredicto, condicao.veredicto_12h) ?? condicao.veredicto
   // Mesma regra do CondicaoCard e dos cards de lista (lib/veredicto.ts)
-  const modelo = classificarVeredicto(veredictoComAlerta(base, condicao, exposicao) ?? base)
+  const modelo = classificarVeredicto(base)
   const { tom, label } = fechada ? { tom: 'vermelho' as Tom, label: 'Trilha fechada' } : modelo
   const solo = useMemo(() => recalcularSolo(condicao), [condicao])
 

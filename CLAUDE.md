@@ -369,6 +369,14 @@ removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
 
 ### Cores e prioridade de veredicto (`TrilhaCard.tsx`, `CardTrilhaAgora.tsx`)
 
+**A cor é a do pipeline, sem camada no app (28/12/2026, pedido do usuário).** `veredictoComAlerta` e
+`possuiAlertaVisivel` (`lib/veredicto.ts`) foram removidos: eles transformavam DROP LIBERADO em
+"com alerta" quando havia rajada prevista nas 24h, vento das últimas 48h, bloco de 6h com mais de 1 mm
+ou piora do solo, sinais que o modelo já pesa. Esses sinais continuam na lista de alertas da página
+(`AlertasSection`) e no e-mail, sem mudar a cor. A rajada prevista dos alertas é `rajada_12h` (próximas
+12h, a mesma janela do veredicto do dia), não `rajada_max_kmh` (24h, só informativa). Não recriar
+escalada de cor no frontend: regra de cor nova vai no pipeline.
+
 As funções de cor de veredicto (`topBarColor()`/`verdictStyle()` no TrilhaCard, `classificar()` no
 CardTrilhaAgora) devem aplicar prioridade:
 **EVITAR > ALERTA > LIBERADO** (case-insensitive, usar `.toUpperCase()`)
@@ -863,10 +871,11 @@ endpoint pago `gen.pollinations.ai/image/`, chave só no cabeçalho `Authorizati
 ## Report por e-mail (`mtb_email_html.py`) — reescrito em 24/12/2026
 
 Lido por pessoas e por agentes de IA (Claude Duet, Muse, Dots, Gemini Agent — ver `/agentes`). Regras:
-- **Mesma regra de exibição do app**, portada em Python: pior entre 12h/48h, escala pra
-  "com alerta" só pelos sinais de `possuiAlertaVisivel` (rajada histórica aparece na lista de
-  alertas mas NÃO muda o status), status `fechada` dos riders vence, solo com drift
-  (`recalcularSolo`), vento em km/h. Mudou a regra no app → mudar aqui junto.
+- **Mesma regra de exibição do app**, portada em Python: pior entre 12h/48h, sem escalada
+  (desde 28/12/2026 nenhum sinal transforma DROP LIBERADO em "com alerta"; os sinais vão só na
+  linha "Alertas:", com a rajada prevista das próximas 12h, `rajada_12h`), status `fechada` dos
+  riders vence, solo com drift (`recalcularSolo`), vento em km/h. Mudou a regra no app → mudar
+  aqui junto. O campo "Rajada máxima prevista 24h:" continua (rótulo fixo dos prompts), só informativo.
 - **HTML + texto puro**: `/api/send-email` aceita `text` opcional. O texto tem uma ficha por
   trilha com rótulos FIXOS ("Status:", "Solo agora:", "Solo bom:", "Chuva de ontem e hoje:"…) que
   os prompts dos agentes usam, junto com o cabeçalho "=== TRILHA i/N: <nome> ===", o assunto

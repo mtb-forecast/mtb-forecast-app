@@ -432,6 +432,7 @@ class TestPrevisao(_Base):
                      rajada_hist_kmh=33.0).condicoes
         self.assertAlmostEqual(c["wind_ms"], 5.0, places=1)          # m/s
         self.assertAlmostEqual(c["rajada_max_kmh"], 36.0, places=1)  # km/h
+        self.assertAlmostEqual(c["rajada_12h"], 36.0, places=1)      # km/h, alertas do app/e-mail
         self.assertAlmostEqual(c["fds_d1_wind"], 5.0, places=1)
         self.assertAlmostEqual(c["fds_d1_rajada"], 36.0, places=1)
         self.assertAlmostEqual(c["alerta_rajada_kmh"], 33.0, places=1)

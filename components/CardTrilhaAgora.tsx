@@ -3,7 +3,7 @@ import {
   IconAlertTriangle, IconArrowUpRight, IconCloudRain, IconSun, IconDroplet, IconDropletFilled,
   IconFlame, IconTemperature,
 } from '@tabler/icons-react'
-import { selecionarVeredicto, veredictoComAlerta } from '@/lib/veredicto'
+import { selecionarVeredicto } from '@/lib/veredicto'
 import { statusTrilhaLabel } from '@/lib/statusTrilha'
 import { formatLocalidade } from '@/lib/geocoding'
 import { CHUVA_RECENTE_MIN_MM, formatarChuvaRecente } from '@/lib/chuvaRecente'
@@ -92,8 +92,8 @@ export function resumirTrilha(
   status: string[] | null | undefined,
 ): CardTrilha {
   const base = cond ? selecionarVeredicto(cond.veredicto, cond.veredicto_12h) : null
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let { tom, label } = classificarVeredicto(veredictoComAlerta(base, cond as any, t.exposicao))
+  // A cor é a do pipeline, sem escalada no app (28/12/2026, lib/veredicto.ts).
+  let { tom, label } = classificarVeredicto(base)
 
   const st = status ?? []
   if (st.includes('fechada')) {

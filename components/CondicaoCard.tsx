@@ -4,7 +4,7 @@ import { memo, useMemo } from 'react'
 import dynamic from 'next/dynamic'
 import { IconSun, IconCloudRain } from '@tabler/icons-react'
 import type { Condicao } from '@/lib/types'
-import { selecionarVeredicto, veredictoComAlerta } from '@/lib/veredicto'
+import { selecionarVeredicto } from '@/lib/veredicto'
 import {
   recalcularSolo, barZone, zoneColor, verdictBorderColor,
   fmtH, fmtHAposChuva, SEC, DIV, CARD,
@@ -66,11 +66,9 @@ function CondicaoCard({ condicao, lat, lon, exposicao }: Props) {
     : zone >= 45  ? 'Solo úmido'
     : 'Monitorar chuva'
 
-  // veredictoComAlerta (lib/veredicto.ts): mesma fonte usada por CardTrilhaAgora,
-  // TrilhaCard e SuasTrilhasAgora — nunca mostra "DROP LIBERADO" limpo ao lado
-  // de um alerta visível (rajada, vento histórico, chuva prevista, piora futura),
-  // mesmo quando nenhum fator isolado bastou pra escalar o risco TOTAL no backend.
-  const veredictoDisplay = veredictoComAlerta(veredictoRaw, condicao, exposicao) ?? veredictoRaw
+  // A cor é a do pipeline (pior entre 12h e 48h), sem escalada no app (28/12/2026): os
+  // sinais (rajada, vento, chuva prevista, piora) aparecem na lista de alertas.
+  const veredictoDisplay = veredictoRaw
   const borderColor = verdictBorderColor(veredictoDisplay)
   const isAlertaVeredicto = veredictoDisplay.toUpperCase().includes('ALERTA')
   const alertas = calcularAlertas(condicao, exposicao, isAlertaVeredicto)
