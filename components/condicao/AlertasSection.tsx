@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { IconAlertTriangle, IconWind, IconDroplet, IconInfoCircle, IconUmbrella } from '@tabler/icons-react'
-import type { Condicao, PrevisaoBloco } from '@/lib/types'
+import type { Condicao } from '@/lib/types'
 import { windColor, deveAlertarRajada, rajadaSeveridade } from '@/lib/display'
 import { aderSev, SEC } from './helpers'
 
@@ -15,14 +15,14 @@ export function calcularAlertas(condicao: Condicao, exposicao: string | undefine
   const hasAlerta = !!(condicao.aderencia_futura_status && condicao.aderencia_futura_label &&
     aderSev(condicao.aderencia_futura_status) > aderSev(condicao.aderencia_status))
   const nivelVento    = condicao.alerta_vento_nivel ?? 0
-  const sevRajada     = rajadaSeveridade(condicao.rajada_max_kmh, exposicao)
+  // Rajada PREVISTA nas próximas 12h (rajada_12h, 28/12/2026): a mesma janela do veredicto do
+  // dia. Antes era rajada_max_kmh (24h), e uma rajada da noite de amanhã aparecia como alerta de hoje.
+  const rajadaPrev12h = condicao.rajada_12h ?? null
+  const sevRajada     = rajadaSeveridade(rajadaPrev12h, exposicao)
   const temRajada     = sevRajada > 0
   // Rajada HISTÓRICA (já observada nas últimas 48h) — distinta de sevRajada/rCfg
   // acima, que é a rajada PREVISTA (forecast). Campo próprio: alerta_rajada_kmh.
   const alertaRajadaHist = deveAlertarRajada(condicao.alerta_rajada_kmh, exposicao)
-  const blocoPicoRajada = (condicao.previsao_24h ?? []).reduce<PrevisaoBloco | null>(
-    (pico, b) => ((b.rajada_max ?? 0) > (pico?.rajada_max ?? 0) ? b : pico), null
-  )
   const chuvasPrev   = condicao.previsao_24h?.filter(b => b.rain_mm > 1) ?? []
   const temChuva24h  = chuvasPrev.length > 0
 
@@ -48,8 +48,8 @@ export function calcularAlertas(condicao: Condicao, exposicao: string | undefine
   const hasAlertas = nivelVento > 0 || temRajada || temChuva24h || hasAlerta || isAlertaVeredicto || alertaRajadaHist
 
   return {
-    hasAlerta, hasAlertas, sevRajada, temRajada, alertaRajadaHist,
-    blocoPicoRajada, chuvasPrev, temChuva24h, vCfg, rCfg,
+    hasAlerta, hasAlertas, sevRajada, temRajada, alertaRajadaHist, rajadaPrev12h,
+    chuvasPrev, temChuva24h, vCfg, rCfg,
   }
 }
 
@@ -63,7 +63,7 @@ export default function AlertasSection({ condicao, exposicao, isAlertaVeredicto,
 }) {
   const {
     hasAlerta, sevRajada, temRajada, alertaRajadaHist,
-    blocoPicoRajada, chuvasPrev, temChuva24h, vCfg, rCfg,
+    rajadaPrev12h, chuvasPrev, temChuva24h, vCfg, rCfg,
   } = alertas
 
   return (
@@ -113,15 +113,12 @@ export default function AlertasSection({ condicao, exposicao, isAlertaVeredicto,
         )}
 
         {/* Rajada prevista (forecast) */}
-        {rCfg && condicao.rajada_max_kmh != null && (
+        {rCfg && rajadaPrev12h != null && (
           <div style={{ background: rCfg.bg, borderLeft: `3px solid ${rCfg.border}`, borderRadius: 8, padding: '8px 12px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: rCfg.cor, fontWeight: sevRajada === 2 ? 600 : 400 }}>
-              <IconWind size={14} style={{ color: windColor(condicao.rajada_max_kmh) }} />
+              <IconWind size={14} style={{ color: windColor(rajadaPrev12h) }} />
               <span>
-                <b>{rCfg.titulo}</b>: até <b className="font-mono">{condicao.rajada_max_kmh.toFixed(0)} km/h</b>{' '}
-                {blocoPicoRajada && (blocoPicoRajada.rajada_max ?? 0) > 0
-                  ? <>entre <b className="font-mono">{blocoPicoRajada.label}</b></>
-                  : 'nas próximas 24h'}
+                <b>{rCfg.titulo}</b>: até <b className="font-mono">{rajadaPrev12h.toFixed(0)} km/h</b> nas próximas 12h
               </span>
             </div>
             {sevRajada === 2 && (

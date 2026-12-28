@@ -4,7 +4,7 @@ import Image from 'next/image'
 import { IconLock } from '@tabler/icons-react'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import FollowButton from '@/components/FollowButton'
-import { selecionarVeredicto, veredictoComAlerta } from '@/lib/veredicto'
+import { selecionarVeredicto } from '@/lib/veredicto'
 import { formatLocalidade } from '@/lib/geocoding'
 import { condicoesArray } from '@/lib/display'
 
@@ -172,8 +172,8 @@ export default async function PerfilPublicoPage({ params }: { params: Promise<{ 
             {trilhas.map(t => {
               const cond = condicoesArray(t.condicoes)[0]
               const veredictoBase = selecionarVeredicto(cond?.veredicto, cond?.veredicto_12h)
-              // Mesma fonte usada por CondicaoCard/CardTrilhaAgora/TrilhaCard/mapa.
-              const veredicto = veredictoComAlerta(veredictoBase, cond, t.exposicao)
+              // A cor é a do pipeline (pior entre 12h e 48h), igual ao CardTrilhaAgora.
+              const veredicto = veredictoBase
               const cs = chipStyle(veredicto)
               return (
                 <Link key={t.id} href={`/trilhas/${t.id}`} style={{ textDecoration: 'none' }}>

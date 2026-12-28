@@ -6,8 +6,9 @@ Lê veredictos já gravados em condicoes + previsao_blocos + favoritos do Supaba
 monta o e-mail (HTML + texto puro) e envia via proxy Vercel (/api/send-email).
 Não recalcula o modelo — é um leitor do banco. Só aplica as MESMAS regras de
 exibição do app (24/12/2026), pra o e-mail nunca divergir da tela:
-  - veredicto: o pior entre 12h e 48h (lib/veredicto.ts selecionarVeredicto) e
-    escalado pra "com alerta" quando há alerta visível (veredictoComAlerta);
+  - veredicto: o pior entre 12h e 48h (lib/veredicto.ts selecionarVeredicto), sem escalada
+    extra: desde 28/12/2026 nem o app nem o e-mail transformam DROP LIBERADO em "com alerta"
+    por sinal visível; os sinais vão só na linha "Alertas:";
   - status "fechada" relatado pelos riders nos últimos 7 dias vence o modelo
     (lib/statusTrilha.ts + CardTrilhaAgora.resumirTrilha);
   - solo com drift desde o report (components/condicao/helpers.ts recalcularSolo);
@@ -131,13 +132,14 @@ def _deve_alertar_rajada(kmh, exposicao) -> bool:
 
 
 def _alertas(row: dict, blocos: list, exposicao) -> list[str]:
-    """Alertas visíveis no app (lib/veredicto.ts possuiAlertaVisivel + AlertasSection), em texto."""
+    """Alertas visíveis no app (components/condicao/AlertasSection.tsx), em texto. Não mudam o
+    status. A rajada prevista é a das próximas 12h (rajada_12h), como no app e no veredicto."""
     out = []
-    raj = row.get("rajada_max_kmh")
+    raj = row.get("rajada_12h")
     if raj is not None and float(raj) >= _RAJADA_TEMPESTADE:
-        out.append(f"Tempestade prevista: rajadas de até {round(float(raj))} km/h (risco de queda de árvore)")
+        out.append(f"Tempestade prevista nas próximas 12h: rajadas de até {round(float(raj))} km/h (risco de queda de árvore)")
     elif _deve_alertar_rajada(raj, exposicao):
-        out.append(f"Rajada prevista de até {round(float(raj))} km/h")
+        out.append(f"Rajada prevista nas próximas 12h: até {round(float(raj))} km/h")
     raj_hist = row.get("alerta_rajada_kmh")
     if _deve_alertar_rajada(raj_hist, exposicao):
         out.append(f"Rajadas registradas nas últimas 48h: {round(float(raj_hist))} km/h (atenção a galhos e árvores)")
@@ -156,20 +158,6 @@ def _alertas(row: dict, blocos: list, exposicao) -> list[str]:
     return out
 
 
-def _possui_alerta_visivel(row: dict, blocos: list, exposicao) -> bool:
-    """lib/veredicto.ts possuiAlertaVisivel — só ESTES sinais escalam "DROP LIBERADO" pra
-    "com alerta". A rajada já registrada (alerta_rajada_kmh) aparece na lista de alertas
-    mas não muda o status, igual ao app."""
-    fut, fut_label = row.get("aderencia_futura_status"), row.get("aderencia_futura_label")
-    piora = bool(fut and fut_label and _ADER_SEV.get(fut, 0) > _ADER_SEV.get(row.get("aderencia_status") or "", 0))
-    return bool(
-        (row.get("alerta_vento_nivel") or 0) > 0
-        or _deve_alertar_rajada(row.get("rajada_max_kmh"), exposicao)
-        or any((b.get("rain_mm") or 0) > _CHUVA_MIN_MM for b in blocos)
-        or piora
-    )
-
-
 def _veredicto_exibido(row: dict, blocos: list, exposicao, status: list) -> tuple[str, str]:
     """(tom, rótulo) — mesma regra do card do app (CardTrilhaAgora.resumirTrilha)."""
     if "fechada" in status:
@@ -177,8 +165,6 @@ def _veredicto_exibido(row: dict, blocos: list, exposicao, status: list) -> tupl
     base = _selecionar_veredicto(row.get("veredicto"), row.get("veredicto_12h"))
     if not base:
         return "cinza", "Sem dados"
-    if base.strip() == "DROP LIBERADO" and _possui_alerta_visivel(row, blocos, exposicao):
-        base = "DROP LIBERADO - Veja os alertas"
     sev = _veredicto_severity(base)
     if sev == 2:
         return "vermelho", "Melhor esperar"
@@ -311,7 +297,7 @@ _CAMPOS_COND = ",".join([
     "trilha_id", "gerado_em", "veredicto", "veredicto_12h",
     "aderencia_status", "aderencia_futura_status", "aderencia_futura_label",
     "chuva_solo_48h", "ultima_chuva_h", "acumulo_ef", "meia_vida_h", "grip_threshold_ef",
-    "rajada_max_kmh", "alerta_rajada_kmh", "alerta_vento_nivel",
+    "rajada_max_kmh", "rajada_12h", "alerta_rajada_kmh", "alerta_vento_nivel",
     "texto_dinamico", "frase_secagem", "horarios_chuva",
     *[f"fds_d{n}_{c}" for n in (1, 2, 3) for c in ("veredicto", "rain", "pop", "temp", "temp_min")],
     "trilhas(name,regiao,trail_type,desnivel_m,extensao_km,exposicao,localidades(cidade,estado))",

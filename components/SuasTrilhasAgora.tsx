@@ -52,8 +52,8 @@ export default async function SuasTrilhasAgora({ favTrilhaIds }: { favTrilhaIds:
 
   const linhas = ordenarCards(trilhas.map(t => {
     const cond = condicoesArray(t.condicoes)[0]
-    // previsao_24h não é coluna: é montado a partir de previsao_blocos (usado
-    // pelo veredictoComAlerta pra detectar chuva prevista).
+    // previsao_24h não é coluna: é montado a partir de previsao_blocos (chip de
+    // chuva prevista em 24h).
     return resumirTrilha(t, cond ? { ...cond, previsao_24h: t.previsao_blocos ?? [] } : null, statusMap[t.id])
   }))
   const visiveis = linhas.slice(0, MAX_CARDS)

@@ -174,8 +174,8 @@ function TrilhasContent() {
           const mapped = (trilhasData as any[]).map((t) => {
             const arr = condicoesArray(t.condicoes)
             const condicao = arr[0] ?? undefined
-            // previsao_24h não é coluna: vem de previsao_blocos (chuva no card e no
-            // veredictoComAlerta, igual ao Feed)
+            // previsao_24h não é coluna: vem de previsao_blocos (chip de chuva no
+            // card, igual ao Feed)
             if (condicao && Array.isArray(t.previsao_blocos) && t.previsao_blocos.length) condicao.previsao_24h = t.previsao_blocos
             return { ...t, condicao } as TrilhaComCondicao
           })

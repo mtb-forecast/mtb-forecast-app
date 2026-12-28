@@ -2747,6 +2747,9 @@ def gravar_supabase(trilha_name: str, resultado: dict):
             "rain_12h":           veredicto_12h.get("rain"),
             "wind_ms":            resultado.get("wind"),
             "wind_12h":           veredicto_12h.get("wind"),
+            # Rajada das próximas 12h: a do veredicto do dia e dos alertas no app/e-mail
+            # (28/12/2026). Antes só o Hourly gravava esta coluna; o pipeline, só no log.
+            "rajada_12h":         veredicto_12h.get("rajada"),
             "pop_24h":            resultado.get("pop"),
             "pop_12h":            veredicto_12h.get("pop"),
             "temp_max":           resultado.get("temp_max"),
