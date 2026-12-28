@@ -48,6 +48,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import funcionalidades as ff  # noqa: E402 — interruptores em /admin/funcionalidades
 import mtb_grupo_clima as grupo_clima  # noqa: E402 — mesmo agrupamento do pipeline e do Hourly
 
+# Console do Windows (cp1252) não imprime emoji nem "⚠"/"→": o print levantava
+# UnicodeEncodeError. Força UTF-8 na saída quando ela permite (no Actions já é).
+for _fluxo in (sys.stdout, sys.stderr):
+    if hasattr(_fluxo, "reconfigure"):
+        try:
+            _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
 SUPABASE_URL = (os.getenv("SUPABASE_URL") or "https://eydlkvrjopffyqpdstzh.supabase.co").rstrip("/")
 SUPABASE_KEY = os.getenv("SUPABASE_SERVICE_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY") or ""
 WEATHERAPI_KEY = os.getenv("WEATHERAPI_KEY", "")

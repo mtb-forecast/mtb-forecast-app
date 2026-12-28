@@ -29,6 +29,15 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
+# Console do Windows (cp1252) não imprime emoji nem "⚠"/"→": o print levantava
+# UnicodeEncodeError. Força UTF-8 na saída quando ela permite (no Actions já é).
+for _fluxo in (sys.stdout, sys.stderr):
+    if hasattr(_fluxo, "reconfigure"):
+        try:
+            _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 MODALIDADES = {

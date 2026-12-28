@@ -29,6 +29,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import instagram_comum as ig  # noqa: E402
 import funcionalidades as ff  # noqa: E402 — interruptores em /admin/funcionalidades
 
+# Console do Windows (cp1252) não imprime emoji nem "⚠"/"→": o print levantava
+# UnicodeEncodeError. Força UTF-8 na saída quando ela permite (no Actions já é).
+for _fluxo in (sys.stdout, sys.stderr):
+    if hasattr(_fluxo, "reconfigure"):
+        try:
+            _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
 OG_API_BASE = os.environ.get("OG_API_BASE", "https://mtbforecaster.com.br").rstrip("/")
 SUPABASE_URL = (os.environ.get("SUPABASE_URL") or os.environ.get("NEXT_PUBLIC_SUPABASE_URL") or "").rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_SERVICE_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or ""
