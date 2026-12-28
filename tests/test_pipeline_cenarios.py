@@ -245,7 +245,10 @@ class TestLagFalsoDoOpenWeather(_Base):
     def test_pancada_do_modelo_vale_mesmo_com_aeroporto_seco(self):
         # 3 mm numa hora: pode ter caído na trilha e não no aeroporto
         r = self.sim(chuva_passada={1: 3.0}, nowcast={1: 3.0}, metar="seco")
-        self.assertLess(r.condicoes["ultima_chuva_h"], 2.0)
+        # 1h + os minutos da hora corrente (o pipeline mede do início do slot e arredonda em
+        # 1 casa): nos minutos 57–59 dá 2.0, então nada de limite fixo "< 2.0".
+        self.assertAlmostEqual(r.condicoes["ultima_chuva_h"], horas_desde(1), delta=0.11)
+        self.assertNotIn("garoa de modelo", r.saida)
 
     def test_garoa_de_modelo_sem_aeroporto_continua_contando(self):
         r = self.sim(chuva_passada={0: 0.4}, nowcast={0: 0.4})
