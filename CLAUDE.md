@@ -1229,9 +1229,11 @@ migrations directory"): 23 migrations aplicadas pelo MCP (`apply_migration`) tin
 o horário da aplicação, e o arquivo no repositório com outro número. Em 28/12/2026 os arquivos foram
 renomeados para a versão do banco (o SQL não mudou). Regra: depois de `apply_migration`, conferir a versão com
 `list_migrations` e dar esse número ao arquivo.
-- **Pendência**: 42 arquivos antigos (de 20260520 a 20261227) existem só no repositório. Foram aplicados no banco
-  por SQL direto, sem registro no histórico (`supabase_migrations.schema_migrations`). Até serem registrados
-  como aplicados, o Supabase pode tentar rodá-los de novo em produção quando o check deixar de falhar.
+- 42 arquivos antigos (de 20260520 a 20261227) tinham sido aplicados por SQL direto, sem registro no
+  histórico. Em 28/12/2026 foram registrados como aplicados em `supabase_migrations.schema_migrations`
+  (versão e nome, `statements` vazio, como o `supabase migration repair`), com confirmação do usuário.
+  Banco e repositório ficaram com as mesmas 116 versões. Migration aplicada por SQL direto também precisa
+  desse registro.
 
 ## INVARIANTES DO SISTEMA — nunca regredir
 
