@@ -852,7 +852,10 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
   (`recalcularSolo`), vento em km/h. Mudou a regra no app → mudar aqui junto.
 - **HTML + texto puro**: `/api/send-email` aceita `text` opcional. O texto tem uma ficha por
   trilha com rótulos FIXOS ("Status:", "Solo agora:", "Solo bom:", "Chuva de ontem e hoje:"…) que
-  o prompt do Muse usa — não renomear sem atualizar `app/muse/page.tsx`.
+  o prompt do Muse usa — não renomear sem atualizar `app/muse/page.tsx`. O Duet (agente no Gmail)
+  também lê esses rótulos, o cabeçalho "=== TRILHA i/N: <nome> ===" e o assunto "Suas trilhas DD/MM HHh:"
+  para montar o painel de trilhas do dashboard de saúde (28/12/2026). O prompt dele fica com o usuário,
+  fora do repo: mudou rótulo, cabeçalho ou assunto, avisar o usuário para atualizar o prompt.
 - **Tamanho**: Gmail corta acima de ~102 KB. Estilos em classes no `<style>`; 25 trilhas ≈ 80 KB.
 - **Report ligado por padrão, com opt-out (24/12/2026)**: `receber_email` default true (todos
   os perfis foram marcados true); o script envia a `receber_email=eq.true` com e-mail em TODA
@@ -1121,6 +1124,11 @@ e o histórico ficou sem chuva hora a hora e sem clima.
   `resumo_status()` (assunto 🟢 tudo ok / 🟡 N avisos / 🔴 N falhas; falhas e avisos detalhados, 🟢 só pelo
   nome) via `alerta_admin.py --de-arquivo`. Pedido do usuário: quer saber como estão os serviços mesmo sem
   falha. Se o script quebrar antes do painel, sai um e-mail 🔴 "o check não rodou".
+  **O Duet (agente no Gmail) lê esse e-mail** para o dashboard de saúde (28/12/2026): assunto
+  "Verificar APIs: tudo ok / N aviso(s) / N falha(s) / o check não rodou", linha "Rodada de DD/MM/AAAA HH:MM BRT.",
+  blocos "🔴 Falhas:", "🟡 Avisos:" (linhas "- <API>: <detalhe>") e "🟢 Funcionando (N): ...". Os nomes das
+  APIs são a chave do histórico: renomear uma API quebra a série dela no dashboard. O prompt fica com o usuário,
+  fora do repo: mudou `resumo_status()`, avisar o usuário para atualizar o prompt.
 - **Crédito da Anthropic** (`check_credito_anthropic`, 27/12/2026): listar modelos funciona sem saldo, então a
   linha da Anthropic ficava 🟢 com a conta zerada (a auditoria caiu com "credit balance is too low"). Agora uma
   chamada de 1 token ao Haiku em uso (`modelo_sonda_credito`) gera a linha "Anthropic (crédito)": 🔴 sem crédito
@@ -1147,7 +1155,10 @@ feito, para ser lido pelo Duet (agente de IA no Gmail). **Só lê**: não grava 
   achados montada pelo script (`resumo_local`), e o e-mail diz qual dos dois escreveu e por que o Claude
   falhou (`motivo_erro_claude`: sem crédito, chave inválida, 429, fora do ar).
 - **E-mail** pelo `alerta_admin.py --de-arquivo`, assunto 🟢/🟡/🔴. Rótulos fixos que o prompt do Duet usa:
-  "Status:", "O que fazer:", "Achados:". Não renomear sem atualizar o prompt.
+  "Status:", "O que fazer:", "Achados:". Não renomear sem atualizar o prompt. O dashboard de saúde do Duet
+  (28/12/2026) também usa a 1ª linha "AUDITORIA DIÁRIA MTB FORECASTER · DD/MM/AAAA", "Resumo feito por:" e o
+  formato de cada achado "<🔴|🟡> [<área>] <título>: <detalhe>": título + área identificam o achado entre dias,
+  então mudar um título em `checar_*` quebra a série dele. O prompt fica com o usuário, fora do repo.
 - 09h BRT pelo cron-job.org, sem schedule nativo de reserva (mandaria dois e-mails). Interruptor
   `auditoria_diaria` (grupo "Operação"). `--dry-run` imprime sem chamar o Claude.
 - Testes: `tests/test_auditoria_diaria.py`.
