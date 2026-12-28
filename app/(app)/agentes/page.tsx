@@ -37,7 +37,7 @@ const PASSOS = [
   {
     Icon: IconSparkles,
     title: 'Cole o prompt no agente',
-    desc: 'Escolha o seu agente abaixo, siga os passos e cole o prompt pronto. Ele lê os e-mails do MTB Forecaster no seu Gmail.',
+    desc: 'Escolha o seu agente abaixo, siga os passos e cole o prompt pronto. Ele lê os e-mails do MTB Forecaster na sua caixa de entrada.',
   },
   {
     Icon: IconChartBar,
@@ -48,6 +48,34 @@ const PASSOS = [
     Icon: IconMessageCircle,
     title: 'Resumo narrado',
     desc: 'Um recado curto em português, como um amigo avisando antes do pedal. No Muse, chega também em áudio.',
+  },
+]
+
+// Compatibilidade de e-mail por agente (guias e imprensa de 28/12/2026; os conectores mudam rápido,
+// revisar de tempos em tempos). 'sim' = conector oficial; 'talvez' = fontes divergem; 'nao' = só com
+// conector de terceiros ou nada.
+type Compat = 'sim' | 'talvez' | 'nao'
+const PROVEDORES = ['Gmail', 'Outlook / Hotmail', 'iCloud'] as const
+const COMPAT: { agente: string; v: [Compat, Compat, Compat] }[] = [
+  { agente: 'Claude Duet', v: ['sim', 'talvez', 'nao'] },
+  { agente: 'Muse', v: ['sim', 'sim', 'nao'] },
+  { agente: 'Dots', v: ['sim', 'talvez', 'sim'] },
+  { agente: 'Gemini Agent', v: ['sim', 'nao', 'nao'] },
+]
+const SELO: Record<Compat, { txt: string; cor: string; fundo: string }> = {
+  sim: { txt: 'Sim', cor: '#15803D', fundo: 'rgba(34,197,94,.12)' },
+  talvez: { txt: 'Talvez', cor: '#B45309', fundo: 'rgba(245,158,11,.14)' },
+  nao: { txt: 'Não', cor: '#9AA093', fundo: 'rgba(0,0,0,.05)' },
+}
+
+const ENCAMINHAR = [
+  {
+    nome: 'Outlook / Hotmail (outlook.com)',
+    passos: 'Configurações → E-mail → Regras → Adicionar nova regra. Condição: "De" noreply@mtbforecaster.com.br. Ação: "Encaminhar para" o seu Gmail.',
+  },
+  {
+    nome: 'iCloud (icloud.com/mail)',
+    passos: 'Engrenagem → Regras → Adicionar regra. Se a mensagem "é de" noreply@mtbforecaster.com.br, "Encaminhar para" o seu Gmail.',
   },
 ]
 
@@ -110,7 +138,7 @@ export default function AgentesPage() {
             <IconLock size={16} />
           </span>
           <p style={{ fontSize: 13, color: '#4A5045', lineHeight: 1.6, margin: 0 }}>
-            Tudo roda do seu lado, no seu agente. O MTB Forecaster não acessa seu Gmail nem seus dados pessoais,
+            Tudo roda do seu lado, no seu agente. O MTB Forecaster não acessa seu e-mail nem seus dados pessoais,
             e não tem ligação com essas empresas.
           </p>
         </div>
@@ -139,6 +167,66 @@ export default function AgentesPage() {
               <p style={{ fontSize: 13, color: '#6B7066', lineHeight: 1.6, margin: 0 }}>{desc}</p>
             </div>
           ))}
+        </div>
+
+        <p style={SEC}>Qual e-mail cada agente lê</p>
+        <div style={{ ...CARD, padding: '6px 4px 4px', marginBottom: 12, overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 340 }}>
+            <thead>
+              <tr>
+                <th style={{ textAlign: 'left', padding: '10px 12px', fontSize: 11, fontWeight: 600, color: '#9AA093' }}>Agente</th>
+                {PROVEDORES.map(p => (
+                  <th key={p} style={{ textAlign: 'center', padding: '10px 8px', fontSize: 11, fontWeight: 600, color: '#9AA093' }}>{p}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {COMPAT.map(({ agente, v }) => (
+                <tr key={agente} style={{ borderTop: '1px solid rgba(0,0,0,.06)' }}>
+                  <td style={{ padding: '10px 12px', fontWeight: 700, color: '#161914', whiteSpace: 'nowrap' }}>{agente}</td>
+                  {v.map((c, i) => (
+                    <td key={i} style={{ textAlign: 'center', padding: '10px 8px' }}>
+                      <span style={{
+                        display: 'inline-block', minWidth: 52, padding: '3px 9px', borderRadius: 999,
+                        fontSize: 11.5, fontWeight: 700, color: SELO[c].cor, background: SELO[c].fundo,
+                      }}>
+                        {SELO[c].txt}
+                      </span>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p style={{ fontSize: 12, color: '#9AA093', margin: '0 2px 16px', lineHeight: 1.6 }}>
+          &quot;Talvez&quot;: depende do tipo de conta ou ainda está sendo liberado. Os agentes mudam rápido;
+          se o seu não conectar, use o encaminhamento.
+        </p>
+
+        <div style={{ ...CARD, padding: '16px 18px', marginBottom: 26 }}>
+          <h3 style={{
+            fontFamily: 'var(--font-barlow-condensed)', fontWeight: 700, fontSize: 19,
+            textTransform: 'uppercase', color: '#161914', margin: '0 0 6px', lineHeight: 1.05,
+          }}>
+            Usa Outlook ou iCloud? Encaminhe para um Gmail
+          </h3>
+          <p style={{ fontSize: 13, color: '#6B7066', lineHeight: 1.6, margin: '0 0 12px' }}>
+            Crie uma regra que encaminha o report para um Gmail e conecte esse Gmail ao agente. Assim
+            funciona com qualquer um dos quatro. O prompt já reconhece o report encaminhado.
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {ENCAMINHAR.map(e => (
+              <div key={e.nome} style={{ background: '#F5F6F2', borderRadius: 12, padding: '11px 13px' }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#161914', marginBottom: 3 }}>{e.nome}</div>
+                <div style={{ fontSize: 12.5, color: '#4A5045', lineHeight: 1.6 }}>{e.passos}</div>
+              </div>
+            ))}
+          </div>
+          <p style={{ fontSize: 12, color: '#9AA093', lineHeight: 1.6, margin: '12px 0 0' }}>
+            Conta de trabalho ou escola pode bloquear o encaminhamento automático. Nesse caso, fale com o
+            suporte de TI ou use outro agente.
+          </p>
         </div>
 
         <SeletorAgentes />

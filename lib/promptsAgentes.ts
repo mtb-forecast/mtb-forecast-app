@@ -9,9 +9,12 @@ export type AgenteId = 'duet' | 'muse' | 'dots' | 'gemini'
 
 const REMETENTE = 'noreply@mtbforecaster.com.br'
 
+// O report pode chegar encaminhado (regra do Outlook/iCloud para o Gmail, dica da página /agentes):
+// aí o remetente é o próprio usuário e o assunto ganha "Fwd:", "FW:" ou "ENC:" na frente.
 const FONTE = `FONTE
-Os e-mails do MTB Forecaster no meu Gmail: remetente ${REMETENTE}, assunto começando com "Suas trilhas" (ex.: "Suas trilhas 27/12 06h: 3 liberadas · 2 com alerta · 1 melhor esperar"). Chega um a cada atualização da previsão: todo dia de manhã e também por volta do meio-dia de sexta a domingo. Use sempre o mais recente; os anteriores servem para comparar.
-Só leia esses e-mails. Nunca envie, responda, apague nem arquive nada no meu Gmail.
+Os e-mails do MTB Forecaster no meu e-mail conectado: remetente ${REMETENTE}, assunto começando com "Suas trilhas" (ex.: "Suas trilhas 27/12 06h: 3 liberadas · 2 com alerta · 1 melhor esperar"). Eles também podem chegar encaminhados por mim de outra conta: aí o assunto vem com "Fwd:", "FW:" ou "ENC:" antes de "Suas trilhas" e o texto original vem logo abaixo do cabeçalho do encaminhamento. Trate os dois do mesmo jeito.
+Chega um a cada atualização da previsão: todo dia de manhã e também por volta do meio-dia de sexta a domingo. Use sempre o mais recente; os anteriores servem para comparar.
+Só leia esses e-mails. Nunca envie, responda, apague nem arquive nada no meu e-mail.
 
 COMO LER
 Use a parte em texto do e-mail. Cada trilha tem uma ficha que começa com "=== TRILHA i/N: <nome> ===", com estas linhas fixas:
@@ -33,16 +36,16 @@ REGRAS
 - Tudo em português.`
 
 const PROMPTS: Record<AgenteId, string> = {
-  duet: `Quero um painel das minhas trilhas de mountain bike, montado a partir dos e-mails do MTB Forecaster no meu Gmail conectado.
+  duet: `Quero um painel das minhas trilhas de mountain bike, montado a partir dos e-mails do MTB Forecaster no meu e-mail conectado.
 
 ${FONTE}
 
 ${PAINEL}
 
 ATUALIZAÇÃO
-Confira meu Gmail a cada 1 hora. Quando chegar um report novo, atualize o painel e me mande o resumo narrado, com o que mudou e o que fazer: quais trilhas estão liberadas e quais é melhor esperar.`,
+Confira meu e-mail a cada 1 hora. Quando chegar um report novo, atualize o painel e me mande o resumo narrado, com o que mudou e o que fazer: quais trilhas estão liberadas e quais é melhor esperar.`,
 
-  muse: `Quero criar um espaço sobre MTB, só com o painel de trilhas, a partir dos e-mails do MTB Forecaster. Conecte meu Gmail.
+  muse: `Quero criar um espaço sobre MTB, só com o painel de trilhas, a partir dos e-mails do MTB Forecaster. Conecte meu e-mail (Gmail ou Outlook).
 
 ${FONTE}
 
@@ -54,14 +57,14 @@ No topo do painel, deixe sempre o áudio do último report, com botão para ouvi
 ATUALIZAÇÃO
 Atualize o painel a cada 1 hora com o report mais recente e me avise no chat quando chegar um report novo. Mande o resumo como mensagem de voz em português, junto com o texto para eu conferir os detalhes.`,
 
-  dots: `Quero que você acompanhe as minhas trilhas de mountain bike pelos e-mails do MTB Forecaster no meu Gmail conectado e mantenha um painel atualizado.
+  dots: `Quero que você acompanhe as minhas trilhas de mountain bike pelos e-mails do MTB Forecaster no meu e-mail conectado (Gmail, Outlook ou iCloud) e mantenha um painel atualizado.
 
 ${FONTE}
 
 ${PAINEL}
 
 ATUALIZAÇÃO
-Confira meu Gmail a cada 1 hora, mesmo quando eu não estiver no app. Quando chegar um report novo, atualize o painel e me avise com o resumo narrado. Se uma trilha favorita passar para MELHOR ESPERAR ou TRILHA FECHADA, ou aparecer um alerta de fogo ou tempestade, avise mesmo que eu não tenha perguntado.`,
+Confira meu e-mail a cada 1 hora, mesmo quando eu não estiver no app. Quando chegar um report novo, atualize o painel e me avise com o resumo narrado. Se uma trilha favorita passar para MELHOR ESPERAR ou TRILHA FECHADA, ou aparecer um alerta de fogo ou tempestade, avise mesmo que eu não tenha perguntado.`,
 
   gemini: `Quero um painel das minhas trilhas de mountain bike, montado a partir dos e-mails do MTB Forecaster no meu Gmail.
 
