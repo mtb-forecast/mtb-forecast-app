@@ -1968,11 +1968,15 @@ def _carregar_biomas() -> list:
         print(f"  [Biomas] Tabela carregada: {len(dados)} registros")
         return dados
     except Exception as exc:
-        print(f"  [Biomas] Erro: {exc} — usando fallback conservador")
+        print(f"  [Biomas] Erro: {exc} — usando fallback (cópia das linhas de Mata Atlântica do banco)")
+        # Cópia das linhas ativas de Mata Atlântica em `biomas` (conferido em 28/12/2026).
+        # Mudou a calibração no banco: mudar aqui e no fixture de calibração junto.
         return [
-            {"bioma": "Mata Atlântica", "exposicao": "fechada", "altitude_min": 1200, "chuva_penetracao": 0.180, "vento_penetracao": 0.100, "sol_penetracao": 0.025, "tolerancia_bioma": 0.50, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
-            {"bioma": "Mata Atlântica", "exposicao": "fechada", "altitude_min": None, "chuva_penetracao": 0.225, "vento_penetracao": 0.125, "sol_penetracao": 0.035, "tolerancia_bioma": 0.90, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
-            {"bioma": "Mata Atlântica", "exposicao": "aberta",  "altitude_min": None, "chuva_penetracao": 0.965, "vento_penetracao": 0.600, "sol_penetracao": 0.775, "tolerancia_bioma": 0.90, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
+            {"bioma": "Mata Atlântica", "exposicao": "fechada", "altitude_min": 1200, "cidade": None, "chuva_penetracao": 0.50, "vento_penetracao": 0.100, "sol_penetracao": 0.025, "tolerancia_bioma": 0.50, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
+            {"bioma": "Mata Atlântica", "exposicao": "fechada", "altitude_min": None, "cidade": "Jundiaí", "chuva_penetracao": 0.55, "vento_penetracao": 0.125, "sol_penetracao": 0.015, "tolerancia_bioma": 0.70, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
+            {"bioma": "Mata Atlântica", "exposicao": "fechada", "altitude_min": None, "cidade": None, "chuva_penetracao": 0.55, "vento_penetracao": 0.125, "sol_penetracao": 0.015, "tolerancia_bioma": 0.70, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
+            {"bioma": "Mata Atlântica", "exposicao": "aberta",  "altitude_min": 600, "cidade": None, "chuva_penetracao": 0.975, "vento_penetracao": 0.850, "sol_penetracao": 0.820, "tolerancia_bioma": 0.75, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
+            {"bioma": "Mata Atlântica", "exposicao": "aberta",  "altitude_min": None, "cidade": None, "chuva_penetracao": 0.965, "vento_penetracao": 0.600, "sol_penetracao": 0.775, "tolerancia_bioma": 0.90, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
         ]
 
 
