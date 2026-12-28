@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { IconCopy, IconCheck } from '@tabler/icons-react'
 
-export default function MusePromptBox({ prompt }: { prompt: string }) {
+export default function PromptBox({ prompt }: { prompt: string }) {
   const [copiado, setCopiado] = useState(false)
 
   async function copiar() {

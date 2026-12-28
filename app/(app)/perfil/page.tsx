@@ -231,7 +231,7 @@ export default function PerfilPage() {
     { id: 'conta',        label: 'Conta',        rotulo: 'Dados e report', Icon: IconUser },
     { id: 'equipamento',  label: 'Equipamento',  rotulo: 'Sua bike',       Icon: IconBike },
     { id: 'plano',        label: 'Plano',        rotulo: 'Assinatura',     Icon: IconCreditCard },
-    { id: 'integracoes',  label: 'Integrações',  rotulo: 'Muse e apps',    Icon: IconPlug },
+    { id: 'integracoes',  label: 'Integrações',  rotulo: 'Agentes e apps',    Icon: IconPlug },
   ]
 
   // ─────────────────────────────────────────────────────────────────────────────

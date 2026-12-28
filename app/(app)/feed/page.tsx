@@ -103,8 +103,8 @@ export default async function FeedPage() {
           </Suspense>
         )}
 
-        {/* ── Fixado: integração com o Muse ── */}
-        <Link href="/muse" style={{
+        {/* ── Fixado: agentes de IA (painel de trilhas a partir do report) ── */}
+        <Link href="/agentes" style={{
           display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none',
           background: '#FFFFFF', border: '1px solid #bfdbfe', borderLeft: '3px solid #2563EB',
           borderRadius: 16, padding: '14px 16px', marginBottom: 16,
@@ -125,10 +125,10 @@ export default async function FeedPage() {
               </span>
             </div>
             <span style={{ fontSize: 13, fontWeight: 700, color: '#1A1D18', display: 'block' }}>
-              Conecte o Muse ao seu report
+              Seu report num agente de IA
             </span>
             <span style={{ fontSize: 12, color: '#9AA093' }}>
-              Painel pessoal das suas trilhas com resumo em áudio
+              Painel das suas trilhas no Claude Duet, Muse, Dots ou Gemini
             </span>
           </div>
           <IconChevronRight size={16} style={{ color: '#2563EB', flexShrink: 0 }} />

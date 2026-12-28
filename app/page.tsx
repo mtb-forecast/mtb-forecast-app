@@ -421,15 +421,15 @@ export default async function LandingPage() {
               <div style={{ flex: '1 1 320px', minWidth: 0 }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
                   <span className="lp-ico" style={{ background: 'rgba(167,139,250,.18)', color: '#C4B5FD' }}><IconSparkles size={20} /></span>
-                  <h3 className="lp-h3" style={{ color: '#F4F3EF' }}>Seu report vira painel e áudio</h3>
+                  <h3 className="lp-h3" style={{ color: '#F4F3EF' }}>Seu report vira um painel</h3>
                   <span style={{ fontFamily: 'var(--font-dm-mono)', fontSize: 10, textTransform: 'uppercase', color: '#C4B5FD', background: 'rgba(124,58,237,.28)', padding: '3px 8px', borderRadius: 999 }}>IA</span>
                 </div>
                 <p className="lp-p" style={{ color: '#B5BAAE' }}>
-                  Conecte o Muse (agente de IA da Meta) ao seu Gmail e cada report vira um painel das suas
-                  trilhas com resumo em voz.
+                  Conecte o seu agente de IA (Claude Duet, Muse, Dots ou Gemini Agent) ao Gmail e cada report
+                  vira um painel das suas trilhas com resumo narrado.
                 </p>
               </div>
-              <Link href="/muse" className="lp-btn" style={{ height: 46, padding: '0 18px', borderRadius: 12, background: '#F4F3EF', color: '#12140F', fontSize: 14 }}>
+              <Link href="/agentes" className="lp-btn" style={{ height: 46, padding: '0 18px', borderRadius: 12, background: '#F4F3EF', color: '#12140F', fontSize: 14 }}>
                 Ver como conectar
               </Link>
             </div>

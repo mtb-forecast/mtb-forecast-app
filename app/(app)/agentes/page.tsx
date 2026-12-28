@@ -1,14 +1,15 @@
 import Link from 'next/link'
-import { IconMail, IconChartBar, IconMicrophone, IconSparkles, IconLock } from '@tabler/icons-react'
-import MusePromptBox from '@/components/MusePromptBox'
+import { IconMail, IconChartBar, IconSparkles, IconLock, IconMessageCircle } from '@tabler/icons-react'
+import SeletorAgentes from './_components/SeletorAgentes'
 
 export const metadata = {
-  title: 'Conecte o Muse ao seu report | MTB Forecaster',
-  description: 'Transforme o e-mail de report do MTB Forecaster num dashboard pessoal com resumo em áudio, usando o Muse (agente de IA da Meta).',
+  title: 'Agentes de IA · Painel de trilhas | MTB Forecaster',
+  description: 'Transforme o report por e-mail do MTB Forecaster num painel das suas trilhas com o Claude Duet, o Muse, o Dots ou o Gemini Agent.',
 }
 
-// Dentro do grupo (app) desde 24/12/2026: ganha o BackButton e segue o padrão das
-// páginas do app (hero escuro com curvas de nível + cartões brancos).
+// Substituiu o /muse em 28/12/2026 (redirect em next.config.mjs). Dentro do grupo (app):
+// BackButton e o padrão das páginas do app (hero escuro com curvas de nível + cartões brancos).
+// Os prompts ficam em lib/promptsAgentes.ts e dependem dos rótulos do report (mtb_email_html.py).
 
 const TOPO_SVG = `
 <svg xmlns='http://www.w3.org/2000/svg' width='900' height='500' viewBox='0 0 900 500'>
@@ -19,16 +20,6 @@ const TOPO_SVG = `
   </g>
 </svg>
 `.replace(/\s+/g, ' ').trim()
-
-const PROMPT_MUSE = `Quero criar um espaço sobre MTB, só com o painel de trilhas.
-
-Conecte meu Gmail e leia os e-mails do MTB Forecaster (noreply@mtbforecaster.com.br). Cada e-mail traz uma ficha por trilha com rótulos fixos — use esses campos: Status (Liberado / Com alerta / Melhor esperar / Trilha fechada), Solo agora, Solo bom, Chuva de ontem e hoje, Última chuva, Chuva prevista 24h, Rajada máxima prevista 24h, Alertas, Status dos riders e Próximos dias. Mostre cada trilha com esses dados, as liberadas primeiro.
-
-No topo do painel, deixe sempre o áudio do último report, com botão para ouvir, e logo abaixo o link www.mtbforecaster.com.br (site oficial do MTB Forecaster).
-
-Atualize o painel a cada 1 hora com o report mais recente e me avise no chat quando chegar um report novo, resumindo quais trilhas estão liberadas, quais é melhor esperar e como proceder.
-
-Envie o resumo também em áudio, como uma mensagem de voz em português narrando o resumo, junto com o texto para eu conferir os detalhes.`
 
 const ROXO = '#7C3AED'
 
@@ -45,18 +36,18 @@ const PASSOS = [
   },
   {
     Icon: IconSparkles,
-    title: 'Cole o prompt no Muse',
-    desc: 'Abra o Muse (app, muse.ai ou WhatsApp) e cole o prompt abaixo — ele conecta ao seu Gmail e lê os e-mails do MTB Forecaster.',
+    title: 'Cole o prompt no agente',
+    desc: 'Escolha o seu agente abaixo, siga os passos e cole o prompt pronto. Ele lê os e-mails do MTB Forecaster no seu Gmail.',
   },
   {
     Icon: IconChartBar,
-    title: 'Painel sempre atualizado',
-    desc: 'O Muse monta um painel só com suas trilhas, atualizado a cada report novo, e te avisa no chat quando chegar um.',
+    title: 'Painel das suas trilhas',
+    desc: 'Status de cada trilha, o que mudou desde o último report e os próximos 3 dias, atualizado a cada report novo.',
   },
   {
-    Icon: IconMicrophone,
-    title: 'Resumo em áudio',
-    desc: 'Além do texto, o Muse manda um resumo falado em português, tipo um recado rápido antes de pedalar.',
+    Icon: IconMessageCircle,
+    title: 'Resumo narrado',
+    desc: 'Um recado curto em português, como um amigo avisando antes do pedal. No Muse, chega também em áudio.',
   },
 ]
 
@@ -69,12 +60,12 @@ const SEC: React.CSSProperties = {
   fontWeight: 500, textTransform: 'uppercase', margin: '0 0 12px',
 }
 
-export default function MusePage() {
+export default function AgentesPage() {
   return (
     <div style={{ minHeight: '100vh', background: '#F5F6F2' }}>
       <style>{`
-        .muse-passos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-        @media (max-width: 640px) { .muse-passos { grid-template-columns: 1fr; } }
+        .ag-passos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        @media (max-width: 640px) { .ag-passos { grid-template-columns: 1fr; } }
       `}</style>
 
       {/* ── Hero ── */}
@@ -90,17 +81,19 @@ export default function MusePage() {
             color: '#C4B5FD', background: 'rgba(124,58,237,.18)', border: '1px solid rgba(167,139,250,.25)',
             padding: '4px 11px 4px 8px', borderRadius: 999, marginBottom: 14,
           }}>
-            <IconSparkles size={13} /> Integração · Muse (Meta AI)
+            <IconSparkles size={13} /> Agentes de IA · Painel de trilhas
           </span>
           <h1 style={{
             fontFamily: 'var(--font-barlow-condensed)', fontWeight: 800, fontSize: 'clamp(32px, 6vw, 50px)',
             textTransform: 'uppercase', color: '#F4F3EF', margin: 0, lineHeight: 0.98,
           }}>
-            Seu report vira um painel e uma mensagem de voz
+            Seu report vira um painel das suas trilhas
           </h1>
           <p style={{ fontSize: 14.5, color: 'rgba(209,213,219,.8)', lineHeight: 1.65, margin: '14px 0 0', maxWidth: 600 }}>
-            Com o <strong style={{ color: '#F4F3EF' }}>Muse</strong>, o agente de IA pessoal da Meta, o e-mail
-            das suas trilhas vira um painel sempre atualizado, com resumo falado em português a cada report novo.
+            Use o seu agente de IA (<strong style={{ color: '#F4F3EF' }}>Claude Duet</strong>,{' '}
+            <strong style={{ color: '#F4F3EF' }}>Muse</strong>, <strong style={{ color: '#F4F3EF' }}>Dots</strong> ou{' '}
+            <strong style={{ color: '#F4F3EF' }}>Gemini Agent</strong>) para transformar o e-mail das suas trilhas
+            num painel sempre atualizado, com um resumo narrado em português.
           </p>
         </div>
       </div>
@@ -117,12 +110,13 @@ export default function MusePage() {
             <IconLock size={16} />
           </span>
           <p style={{ fontSize: 13, color: '#4A5045', lineHeight: 1.6, margin: 0 }}>
-            Tudo roda do seu lado, no seu Muse — o MTB Forecaster não acessa seu Gmail nem seus dados pessoais.
+            Tudo roda do seu lado, no seu agente. O MTB Forecaster não acessa seu Gmail nem seus dados pessoais,
+            e não tem ligação com essas empresas.
           </p>
         </div>
 
         <p style={SEC}>Como funciona</p>
-        <div className="muse-passos" style={{ marginBottom: 26 }}>
+        <div className="ag-passos" style={{ marginBottom: 26 }}>
           {PASSOS.map(({ Icon, title, desc }, i) => (
             <div key={title} style={{ ...CARD, padding: '16px 18px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
@@ -147,11 +141,7 @@ export default function MusePage() {
           ))}
         </div>
 
-        <p style={SEC}>O prompt pronto</p>
-        <MusePromptBox prompt={PROMPT_MUSE} />
-        <p style={{ fontSize: 12, color: '#9AA093', margin: '12px 2px 0', lineHeight: 1.6 }}>
-          Cole exatamente assim no Muse. Ele mesmo pede a autorização de acesso ao seu Gmail na hora de conectar.
-        </p>
+        <SeletorAgentes />
       </div>
     </div>
   )
