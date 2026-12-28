@@ -388,17 +388,32 @@ class TestPrevisao(_Base):
         self.assertNotEqual(c["horarios_chuva"], "Sem chuva prevista nas próximas 48h")
         self.assertTextoCoerente(r)
 
-    def test_tempestade_amanha_vale_para_hoje_e_para_o_card_de_amanha(self):
+    def test_tempestade_amanha_vale_so_para_o_card_de_amanha(self):
+        # 28/12/2026 (regra do usuário): o veredicto de hoje vê só o vento das próximas 12h.
+        # Amanhã às 12h está sempre a mais de 12h; antes isso punha hoje em MELHOR ESPERAR.
         h0 = datetime.now(BRT).replace(minute=0, second=0, microsecond=0)
         amanha_12h = h0.replace(hour=12) + timedelta(days=1)
         k = int((amanha_12h - h0).total_seconds() // 3600)
         r = self.sim(rajada_futura_por_hora={k + i: 17.0 for i in range(-2, 3)})
         c = r.condicoes
-        self.assertEqual(c["veredicto"], "MELHOR ESPERAR")
+        self.assertEqual(c["veredicto"], "DROP LIBERADO")
+        self.assertEqual(c["veredicto_12h"], "DROP LIBERADO")
+        self.assertNotIn("rajada", c["motivo_veredicto"] or "")
         self.assertEqual(c["fds_d1_veredicto"], "MELHOR ESPERAR")
         self.assertAlmostEqual(c["fds_d1_rajada"], 61.2, places=1)
         self.assertAlmostEqual(c["fds_d1_wind"], 2.0, places=1)   # m/s, não km/h
         self.assertTextoCoerente(r)
+
+    def test_tempestade_nas_proximas_12h_manda_esperar_hoje(self):
+        for owm_fora in (False, True):
+            c = self.sim(rajada_futura_por_hora={k: 17.0 for k in (5, 6, 7)}, owm_fora=owm_fora).condicoes
+            self.assertEqual(c["veredicto"], "MELHOR ESPERAR", owm_fora)
+            self.assertEqual(c["veredicto_12h"], "MELHOR ESPERAR", owm_fora)
+
+    def test_rajada_entre_12h_e_24h_nao_pesa_hoje(self):
+        # Antes o veredicto de 48h usava a rajada das 24h: 45 km/h às +18h tirava o verde.
+        c = self.sim(rajada_futura_por_hora={k: 12.5 for k in (17, 18, 19)}).condicoes
+        self.assertEqual(c["veredicto"], "DROP LIBERADO")
 
     def test_chuva_da_tarde_de_d2_entra_no_d2_e_no_d3(self):
         for owm_fora in (False, True):
@@ -487,6 +502,27 @@ class TestCondicoesEspeciais(_Base):
         c = self.sim(rajada_hist_kmh=58.0, vento_hist_kmh=30.0).condicoes
         self.assertEqual(c["alerta_vento_nivel"], 3)
         self.assertNotEqual(c["veredicto"], "DROP LIBERADO")
+
+
+class TestGaroaDeModeloComAeroportoSeco(_Base):
+    """Paredão e Travessão, 28/12/2026 06h: 0.3mm no solo, última chuva há 37h, código
+    "drizzle/fog" no Open-Meteo e 87% de umidade de madrugada → ÚMIDO e MELHOR ESPERAR,
+    com o METAR seco nas mesmas horas."""
+
+    BASE = dict(chuva_passada={30: 2.0}, weather_code_hist=45, umidade=90, nuvens=50)
+
+    def test_sem_aeroporto_o_modelo_vale(self):
+        c = self.sim(**self.BASE).condicoes
+        self.assertEqual(c["aderencia_status"], "BOA ADERÊNCIA - ÚMIDO")
+
+    def test_aeroporto_seco_derruba_a_garoa_do_modelo(self):
+        r = self.sim(metar="seco", **self.BASE)
+        self.assertEqual(r.condicoes["aderencia_status"], "GRIP PERFEITO")
+        self.assertIn("garoa do modelo nas últimas 4h descartada", r.saida)
+
+    def test_aeroporto_com_chuva_mantem_a_garoa(self):
+        c = self.sim(metar="chuva", metar_chuva_h=(0, 1, 2), **self.BASE).condicoes
+        self.assertEqual(c["aderencia_status"], "BOA ADERÊNCIA - ÚMIDO")
 
 
 class TestMonotonia(_Base):

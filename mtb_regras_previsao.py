@@ -19,7 +19,7 @@ Só biblioteca padrão (o Hourly não instala dependências).
 # MELHOR ESPERAR no Mobai; a previsão sozinha agora só força ESPERAR em chuva forte de verdade.
 CHUVA_12H_ESPERAR_MM = 20.0   # total nas 12h, estritamente acima
 PICO_3H_ESPERAR_MM   = 10.0   # maior soma de 3h seguidas dentro das 12h
-RAJADA_ESPERAR_KMH   = 50.0   # tempestade (mesmo limiar de _aplicar_override_vento_futuro)
+RAJADA_ESPERAR_KMH   = 50.0   # tempestade (também o card do dia em resumo_dia_oc)
 
 CHUVA_12H_ALERTA_MM  = 3.0    # total nas 12h, estritamente acima
 BLOCO_6H_ALERTA_MM   = 3.0    # um dos 2 primeiros blocos de 6h, estritamente acima

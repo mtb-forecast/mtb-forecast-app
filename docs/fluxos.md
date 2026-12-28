@@ -32,8 +32,7 @@ flowchart TD
     BATCH[Prefetch em batch por grupo de clima\nno ponto do grupo, _clat/_clon\nOM previsão + OM histórico + ICON nowcast\nOWM onecall + day_summary\nreservas no 1º erro, disjuntor em 429] --> LOOP
     LOOP{Para cada trilha} --> PIPELINE
     PIPELINE[processar_trilha\nVer fluxo 3] --> OVR1
-    OVR1[_aplicar_override_chuva_futura\n12h e 48h, mtb_regras_previsao\n> 20 mm ou ≥ 10 mm em 3h ou rajada ≥ 50 → ESPERAR\n> 3 mm ou rajada ≥ 40 → alerta\nnão mexe na aderência] --> OVR2
-    OVR2[_aplicar_override_vento_futuro\nrajada D+1..D+3 ≥ 50 km/h → ESPERAR\n40–50 → alerta] --> OBS
+    OVR1[_aplicar_override_chuva_futura\n12h e 48h, mtb_regras_previsao\n> 20 mm ou ≥ 10 mm em 3h ou rajada ≥ 50 → ESPERAR\n> 3 mm ou rajada ≥ 40 → alerta\nnão mexe na aderência] --> OBS
     OBS[ajustar_por_observacoes\nrelatos das últimas 24h, teto +2\nESPERAR acima do limiar do modelo\nlama → MELHOR ESPERAR] --> NARR
     NARR[finalizar_narrativa\ntexto_dinamico gerado por último\nconferido por _narrativa_contradiz] --> GRAVAR
     GRAVAR[gravar_supabase\ncondicoes + previsao_blocos\ncondicoes_log com veredicto_12h,\naderencia_status, motivo e rajada_12h] --> MAIS
@@ -168,7 +167,7 @@ flowchart TD
     ENSO[_enso_mult_regional\nfase_raw × macro-região] --> MEIAVIDA
     MEIAVIDA[meia-vida: base por solo/exposição/região\n× clima × trail_type, clamp 4–72h] --> ACUMULO
     ACUMULO[acumulo_ef = Σ p × chuva_penetracao × 0.5^t/τ\n+ lag] --> ADERENCIA
-    ADERENCIA[calcular_aderencia\nsó chuva caída e sinais observados\nef_normalizado = ef / fator_tolerancia\nrecuperação < limiar × 1.5\ngaroa ativa: GRIP → BOA] --> FUTURA
+    ADERENCIA[calcular_aderencia\nsó chuva caída e sinais observados\nef_normalizado = ef / fator_tolerancia\nrecuperação < limiar × 1.5\ngaroa ativa: GRIP → BOA\nsem garoa de modelo com METAR seco] --> FUTURA
     FUTURA[aderência futura por blocos de 6h\nchuva prevista × chuva_penetracao] --> VEREDICTO
     VEREDICTO[veredicto\nver fluxo 3b e docs/veredicto.md] --> RESULTADO([resultado + _narrativa_ctx])
 ```

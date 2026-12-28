@@ -492,8 +492,8 @@ era de hora em hora; o nome "Hourly" ficou) que só atualiza colunas de previsã
   O log mostra `[fonte] <grupo>: owm|om|weatherapi`. Grupo sem nenhuma das três → grava o resto e
   termina com exit 1.
 - **Checklist ao mudar o pipeline principal (27/12/2026, pedido do usuário)**: (1) o Hourly calcula
-  o mesmo número? (`veredicto_12h_simples` × `_aplicar_override_chuva_futura` /
-  `_aplicar_override_vento_futuro`; `compute_fds_*` × `resumo_dia_*`); (2) mesmas unidades e mesmo
+  o mesmo número? (`veredicto_12h_simples` × `_aplicar_override_chuva_futura`;
+  `compute_fds_*` × `resumo_dia_*`); (2) mesmas unidades e mesmo
   campo de chuva (`precipitation`); (3) o Hourly continua sem tocar em `aderencia_status`,
   `acumulo_ef`, histórico de chuva e `texto_dinamico`; (4) a cadeia de fontes é a mesma.
 - Testes: `python -m unittest discover -s tests -v` (sem rede e sem banco).
@@ -537,9 +537,9 @@ Bugs que os cenários pegaram e que não podem voltar:
   senão usa o OM. Vale no pipeline (`resumo_dia_oc`) e no Hourly (`compute_fds_owm`). A chuva acumulada
   até cada dia (`acumulo_ate`) usa a série OWM e, depois dela, o OM. Antes, a chuva da tarde de D+2
   sumia.
-- **Tempestade no dia futuro.** Rajada ≥ 50 km/h no dia → card do dia em MELHOR ESPERAR, mesmo limiar
-  de `_aplicar_override_vento_futuro`. Antes, hoje dava ESPERAR por causa de amanhã e o card de
-  amanhã dava "Veja os alertas".
+- **Tempestade no dia futuro.** Rajada ≥ 50 km/h no dia → card do dia em MELHOR ESPERAR
+  (`RAJADA_ESPERAR_KMH`). Desde 28/12/2026 é só ali que o vento de amanhã em diante aparece: o
+  veredicto de hoje não vê (ver "Vento do veredicto do dia").
 - **Chuva prevista passa pela mata.** Ela só vira acúmulo no solo multiplicada por
   `chuva_penetracao`, como a chuva passada (invariante 2). Vale para `aderencia_futura`,
   `acumulo_ate`, `ef_pos_chuva` dos cards D+N e `estimar_horas_para_grip`. `rain`/`pico_3h` seguem
@@ -632,6 +632,22 @@ manhã de sol, com a régua dizendo seco e o texto "a trilha ainda está úmida"
 há 40h). A chuva prevista aparece no veredicto, no chip "chuva 24h", na `aderencia_futura` e nos
 cards D+N. O score continua usando a previsão, porque ele alimenta só o veredicto.
 
+**Vento do veredicto do dia = só as próximas 12h (28/12/2026, regra do usuário).** O veredicto de 48h
+usa a rajada e o vento sustentado das 12h (`rajada_vered_kmh`/`wind_vered` em `processar_trilha`, a
+mesma janela do de 12h); antes usava as 24h. O `_aplicar_override_vento_futuro`, que olhava a rajada de
+D+1 a D+3 e punha hoje em MELHOR ESPERAR (≥ 50 km/h) ou tirava o verde (40–50), foi REMOVIDO: na rodada de
+28/12 06h, 5 trilhas estavam em ESPERAR por rajada prevista para daqui a 3 dias e o motivo citava vento
+de 2–3 dias em 20 de 56. O vento dos dias seguintes fica no card de cada dia. Fonte sem série horária
+(WeatherAPI/MET Norway) fica com o resumo de 24h. O vento HISTÓRICO (48h passadas, `vento_hist`) continua.
+Não recriar override de vento de dias futuros no veredicto de hoje.
+
+**Garoa de modelo com aeroporto seco (28/12/2026).** O sinal de garoa do código WMO do Open-Meteo e do
+`current` do OWM (modelo) é descartado quando o METAR mais perto (até 20 km, `_horas_secas_metar`) está
+seco em pelo menos 3 das últimas 4 horas. Paredão e Travessão às 06h: 0.3 mm no solo, última chuva há 37h,
+"drizzle/fog" no OM e 87% de umidade de madrugada viravam ÚMIDO e MELHOR ESPERAR, com o aeroporto mais perto seco.
+Sem aeroporto perto (ou fechado de madrugada), vale o modelo. Log: `[METAR] ... garoa do modelo nas últimas
+4h descartada`.
+
 **Teto do lag sem METAR (27/12/2026, `LAG_TETO_SO_MODELO`)**: quando só o histórico horário
 confirma o OWM, o OWM vale no máximo 4× o que o histórico viu. Se nem isso passa do limiar de
 1 mm, o lag é descartado (Asa Racing: 0.3 mm do modelo confirmavam 8.7 mm do OWM).
@@ -661,7 +677,7 @@ Em 25/12, 6 de 57 textos contradiziam os dados. Em 4 deles o veredicto era MELHO
 texto dizia "drop liberado". Em 2, a aderência era BOA - ÚMIDO e o texto dizia "aderência
 perfeita". Houve ainda um "solo saturado" com GRIP PERFEITO em 24/12. Regras:
 - **O texto é gerado por último.** `finalizar_narrativa()` roda no loop principal depois de
-  `_aplicar_override_chuva_futura`, `_aplicar_override_vento_futuro` e `ajustar_por_observacoes`,
+  `_aplicar_override_chuva_futura` e `ajustar_por_observacoes`,
   e antes de `gravar_supabase`. `processar_trilha` só guarda os dados fixos em `_narrativa_ctx`.
   Nunca voltar a gerar dentro de `processar_trilha`: os overrides mudam veredicto e aderência
   depois dela.
@@ -1195,3 +1211,4 @@ feito, para ser lido pelo Duet (agente de IA no Gmail). **Só lê**: não grava 
 17. **Previsão nunca muda o solo de agora** (`aderencia_status`, `acumulo_ef`): previsão não é confirmação. Ela entra no veredicto, na `aderencia_futura` e nos cards D+N
 18. **Mudou o pipeline principal (`mtb-forecast.py`), validar o `mtb-forecast-only.py` no mesmo PR**: limiares de chuva e rajada do veredicto de 12h, unidades, fontes e fallbacks, colunas gravadas e o que nunca pode tocar (solo, texto). Dizer no PR o que foi conferido, mesmo quando nada mudou no Hourly
 19. **Tempo sempre pelo ponto do grupo de clima** (`mtb_grupo_clima`, agrupado com todas as trilhas aprovadas): nunca agrupar por nome de bairro nem consultar tempo pela coordenada da trilha. Solo, bioma e METAR seguem por trilha
+20. **Vento previsto no veredicto do dia só nas próximas 12h**: vento de amanhã em diante fica no card do dia, nunca muda a cor de hoje

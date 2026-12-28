@@ -185,8 +185,7 @@ flowchart TD
     subgraph LOOP[3 · Para cada trilha com favorito]
         P[processar_trilha<br/>chuva × chuva_penetracao<br/>meia-vida → acumulo_ef → aderência → score]
         P --> O1[override chuva futura<br/>mtb_regras_previsao.py]
-        O1 --> O2[override vento futuro]
-        O2 --> O3[ajustar_por_observacoes<br/>relatos dos riders]
+        O1 --> O3[ajustar_por_observacoes<br/>relatos dos riders]
         O3 --> N{finalizar_narrativa<br/>DeepSeek → Claude → Gemini<br/>→ Groq → texto local}
         N --> G[(gravar_supabase<br/>condicoes · previsao_blocos<br/>condicoes_log)]
     end
@@ -390,7 +389,7 @@ Regras que valem para toda a tela:
 3. Prefetch em batch por grupo de clima (102 grupos: trilhas a até 2 km juntas, ponto no centro do grupo, `mtb_grupo_clima.py`): Open-Meteo previsão + histórico (`past_hours=48+hora_atual`,
    de anteontem 00h até agora) + nowcast ICON (últimas 6h), OpenWeather One Call e `day_summary`, e os METARs
    dos aeroportos próximos (`prefetch_metar`, NOAA) para confirmar a chuva do `day_summary`.
-4. Para cada trilha: `processar_trilha` → `_aplicar_override_chuva_futura` → `_aplicar_override_vento_futuro`
+4. Para cada trilha: `processar_trilha` → `_aplicar_override_chuva_futura`
    → `ajustar_por_observacoes` → `finalizar_narrativa` (texto gerado por último) → `gravar_supabase`
    (`condicoes`, `previsao_blocos`, `condicoes_log`).
 5. Pump tracks (só previsão), disparo do `mtb-email.yml`, registro em `pipeline_runs` e `api_usage_log`.

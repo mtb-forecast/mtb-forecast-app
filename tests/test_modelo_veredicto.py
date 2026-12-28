@@ -180,7 +180,6 @@ class TestOverrides(_Base):
                 (0.0, 4.0, 12.0), (0.0, 4.0), (0.0, 45.0, 55.0)):
             r = self._res(status, texto, rain_12h, (bloco, 0.0), rajada)
             r = mf._aplicar_override_chuva_futura(r)
-            r = mf._aplicar_override_vento_futuro(r)
             caso = (status, texto, rain_12h, bloco, rajada)
             self.assertGreaterEqual(_sev_v(r["veredicto"]["texto"]), _sev_v(texto), caso)
             self.assertGreaterEqual(ADER_SEV[r["aderencia"]["status"]], ADER_SEV[status], caso)
@@ -216,9 +215,11 @@ class TestOverrides(_Base):
                 com = mf.calcular_aderencia(25.0, trail, ef, 15.0, 12, NEUTRO)["status"]
                 self.assertEqual(sem, com, (trail["name"], ef))
 
-    def test_tempestade_prevista_manda_esperar_mesmo_com_solo_seco(self):
-        r = mf._aplicar_override_vento_futuro(self._res("SECO", "DROP LIBERADO", rajada=55.0))
-        self.assertEqual(r["veredicto"]["texto"], "MELHOR ESPERAR")
+    def test_vento_dos_proximos_dias_nao_muda_o_veredicto_de_hoje(self):
+        # 28/12/2026: rajada de 55 km/h prevista para daqui a 2-3 dias punha hoje em ESPERAR.
+        self.assertFalse(hasattr(mf, "_aplicar_override_vento_futuro"))
+        r = mf._aplicar_override_chuva_futura(self._res("SECO", "DROP LIBERADO", rajada=55.0))
+        self.assertEqual(r["veredicto"]["texto"], "DROP LIBERADO")
 
 
 if __name__ == "__main__":

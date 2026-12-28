@@ -1,7 +1,7 @@
 """Simulador do pipeline completo (mtb-forecast.py) — sem rede, com a calibração de produção.
 
 Roda o mesmo caminho do loop principal para uma trilha:
-    processar_trilha → _aplicar_override_chuva_futura → _aplicar_override_vento_futuro
+    processar_trilha → _aplicar_override_chuva_futura
     → ajustar_por_observacoes → finalizar_narrativa → gravar_supabase
 e devolve o que seria gravado no banco (condicoes, previsao_blocos, condicoes_log).
 
@@ -294,7 +294,6 @@ def simular(c: Cenario, *, gravar: bool = True) -> Resultado:
         try:
             dados = mf.processar_trilha(trail, mf.proximos_dias())
             dados = mf._aplicar_override_chuva_futura(dados)
-            dados = mf._aplicar_override_vento_futuro(dados)
             dados = mf.ajustar_por_observacoes(dados, trail)
             dados = mf.finalizar_narrativa(dados)
             if gravar:
