@@ -328,7 +328,7 @@ estáticos. Qualquer outra rota sem sessão vai para `/login`.
 | `/mantenedores/[id]` | Página pública do mantenedor/bike park com as trilhas dele |
 | `/perfil`, `/perfil/[id]`, `/perfil/minhas-trilhas` | Conta (report por e-mail), equipamento, plano, integrações; perfil público; trilhas cadastradas |
 | `/selecoes`, `/selecoes/nova`, `/selecoes/[id]`, `/selecoes/convite/[token]` | Grupos de trilhas compartilhados por convite |
-| `/muse` | Como ligar o report por e-mail a agentes de IA (Muse, Duet) |
+| `/agentes` | Agentes de IA · Painel de trilhas: passos e prompt para Claude Duet, Muse, Dots e Gemini Agent (o antigo `/muse` redireciona para cá) |
 | `/planos` | Planos de assinatura (Stripe) |
 | `/admin`, `/admin/funcionalidades`, `/admin/trilhas`, `/admin/mantenedores`, `/admin/provas`, `/admin/importar-strava` | Painel administrativo |
 
@@ -508,7 +508,7 @@ depois de favoritar: a trilha entra no pipeline na rodada seguinte.
 
 `mtb_email_html.py` manda o report para todo perfil com `receber_email = true` (padrão) que tenha favoritas, a
 cada rodada do pipeline. Usa a mesma regra de exibição do app (pior entre 12h/48h, `fechada` vence, solo com
-drift, vento em km/h) e manda HTML + texto puro com rótulos fixos, lido também por agentes de IA (`/muse`).
+drift, vento em km/h) e manda HTML + texto puro com rótulos fixos, lido também por agentes de IA (`/agentes`, prompts em `lib/promptsAgentes.ts`).
 Envio por `/api/send-email` (Resend → Brevo). Opt-out no card da aba Conta do `/perfil`.
 Teste local: `python mtb_email_html.py --preview pasta/` (não envia) ou `--somente <email>`.
 

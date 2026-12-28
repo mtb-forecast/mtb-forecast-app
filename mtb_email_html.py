@@ -13,9 +13,10 @@ exibição do app (24/12/2026), pra o e-mail nunca divergir da tela:
   - solo com drift desde o report (components/condicao/helpers.ts recalcularSolo);
   - vento/rajada em km/h.
 
-Agentes de IA (Muse, Duet…) leem este e-mail: a parte em texto puro tem uma ficha
-por trilha com rótulos FIXOS ("Status:", "Solo agora:", "Chuva de ontem e hoje:"…).
-Não renomear rótulos sem necessidade — prompts de usuários dependem deles.
+Agentes de IA (Claude Duet, Muse, Dots, Gemini Agent) leem este e-mail: a parte em texto puro
+tem uma ficha por trilha com rótulos FIXOS ("Status:", "Solo agora:", "Chuva de ontem e hoje:"…).
+Não renomear rótulos sem necessidade — prompts de usuários dependem deles. Os prompts estão em
+lib/promptsAgentes.ts (página /agentes) e docs/prompt-duet-dashboard.md: mudou aqui, muda lá.
 
 Uso:
   python mtb_email_html.py                     # envio normal (respeita dia/horário de cada usuário)

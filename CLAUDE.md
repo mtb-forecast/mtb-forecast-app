@@ -418,7 +418,7 @@ carregam via `next/dynamic` (não aparecem no primeiro paint).
 
 As duas páginas mantêm **estado e ações** no `page.tsx`; as seções são componentes de
 apresentação em `_components/` ao lado, que recebem valores e setters por props:
-- `app/(app)/perfil/_components/`: `ContaTab` (+ `ReportEmailCard`), `PlanoTab`, `IntegracoesTab` (Muse + em breve),
+- `app/(app)/perfil/_components/`: `ContaTab` (+ `ReportEmailCard`), `PlanoTab`, `IntegracoesTab` (Agentes de IA + em breve),
   `PerfilHero` (hero escuro ponta a ponta no padrão da trilha, 24/12/2026: avatar, região, nome e
   blocos Monitoradas X de 10 / Cadastradas / Seguidores; as abas no `page.tsx` seguem o visual dos chips `FiltroChip` de `/trilhas`) e `ui.tsx` (tokens, `Toggle`, `InfoRow`, `ProfileSection`…).
 - `app/(app)/trilhas/cadastrar/_components/`: `TipoSelector`, `LocalizacaoSection`,
@@ -846,17 +846,21 @@ endpoint pago `gen.pollinations.ai/image/`, chave só no cabeçalho `Authorizati
 
 ## Report por e-mail (`mtb_email_html.py`) — reescrito em 24/12/2026
 
-Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
+Lido por pessoas e por agentes de IA (Claude Duet, Muse, Dots, Gemini Agent — ver `/agentes`). Regras:
 - **Mesma regra de exibição do app**, portada em Python: pior entre 12h/48h, escala pra
   "com alerta" só pelos sinais de `possuiAlertaVisivel` (rajada histórica aparece na lista de
   alertas mas NÃO muda o status), status `fechada` dos riders vence, solo com drift
   (`recalcularSolo`), vento em km/h. Mudou a regra no app → mudar aqui junto.
 - **HTML + texto puro**: `/api/send-email` aceita `text` opcional. O texto tem uma ficha por
   trilha com rótulos FIXOS ("Status:", "Solo agora:", "Solo bom:", "Chuva de ontem e hoje:"…) que
-  o prompt do Muse usa — não renomear sem atualizar `app/muse/page.tsx`. O Duet (agente no Gmail)
-  também lê esses rótulos, o cabeçalho "=== TRILHA i/N: <nome> ===" e o assunto "Suas trilhas DD/MM HHh:"
-  para montar o painel de trilhas do dashboard de saúde (28/12/2026). O prompt está em
-  `docs/prompt-duet-dashboard.md`: mudou rótulo, cabeçalho ou assunto, atualizar o arquivo e avisar o usuário para colar de novo no Duet.
+  os prompts dos agentes usam, junto com o cabeçalho "=== TRILHA i/N: <nome> ===", o assunto
+  "Suas trilhas DD/MM HHh:" e o remetente `noreply@mtbforecaster.com.br`. São dois lugares:
+  - **Usuário final**: `lib/promptsAgentes.ts` (página `/agentes`, 28/12/2026), um prompt de painel de
+    trilhas por agente, com o mesmo núcleo (`FONTE` + `PAINEL`) e só abertura e fecho diferentes.
+  - **Admin**: `docs/prompt-duet-dashboard.md`, o dashboard de saúde do Duet (fonte 3 = este e-mail).
+  Mudou rótulo, cabeçalho, assunto ou remetente: atualizar os dois no mesmo PR e avisar o usuário para
+  colar de novo no Duet. Quem já colou um prompt antigo no seu agente continua com ele: mudar rótulo
+  quebra o painel desses usuários, então só renomear com motivo forte.
 - **Tamanho**: Gmail corta acima de ~102 KB. Estilos em classes no `<style>`; 25 trilhas ≈ 80 KB.
 - **Report ligado por padrão, com opt-out (24/12/2026)**: `receber_email` default true (todos
   os perfis foram marcados true); o script envia a `receber_email=eq.true` com e-mail em TODA
@@ -865,8 +869,10 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
   o report é o card `_components/ReportEmailCard.tsx` na aba Conta, com o quadro "Quando chega"
   (lido de `lib/schedule.ts` `REPORT_SCHEDULE`, que espelha o cron-job.org) e o botão
   "Desativar/Reativar report por e-mail", que salva na hora. O rodapé do e-mail linka
-  `/perfil?aba=report` (abre a Conta rolada até o card). O Muse fica em Integrações; a página
-  `/muse` vive em `app/(app)/muse` (BackButton, hero escuro + cartões brancos). E-mail é
+  `/perfil?aba=report` (abre a Conta rolada até o card). Os agentes ficam em Integrações; a página
+  `/agentes` ("Agentes de IA · Painel de trilhas", 28/12/2026) vive em `app/(app)/agentes` (BackButton,
+  hero escuro + cartões brancos, seletor dos 4 agentes com passos e prompt; `?agente=` ou `#id` abre um
+  deles). Substituiu o `/muse`, que redireciona para `/agentes?agente=muse` (`next.config.mjs`). E-mail é
   obrigatório no cadastro e `profiles.email` é NOT NULL (migration
   `20261224130000_email_report_obrigatorio.sql`). Não remover o opt-out (LGPD + reputação do
   domínio no Resend).
