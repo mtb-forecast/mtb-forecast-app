@@ -140,7 +140,8 @@
    "mes_sazonal_inicio": null,
    "sol_penetracao_sazonal": null,
    "chuva_penetracao_sazonal": null,
-   "vento_penetracao_sazonal": null
+   "vento_penetracao_sazonal": null,
+   "cidade": null
   },
   {
    "bioma": "Mata Atlântica",
@@ -154,7 +155,8 @@
    "mes_sazonal_inicio": null,
    "sol_penetracao_sazonal": null,
    "chuva_penetracao_sazonal": null,
-   "vento_penetracao_sazonal": null
+   "vento_penetracao_sazonal": null,
+   "cidade": null
   },
   {
    "bioma": "Cerrado",
@@ -168,7 +170,8 @@
    "mes_sazonal_inicio": 4,
    "sol_penetracao_sazonal": 0.97,
    "chuva_penetracao_sazonal": 0.99,
-   "vento_penetracao_sazonal": 0.93
+   "vento_penetracao_sazonal": 0.93,
+   "cidade": null
   },
   {
    "bioma": "Caatinga",
@@ -182,7 +185,8 @@
    "mes_sazonal_inicio": 6,
    "sol_penetracao_sazonal": 0.99,
    "chuva_penetracao_sazonal": 0.997,
-   "vento_penetracao_sazonal": 0.95
+   "vento_penetracao_sazonal": 0.95,
+   "cidade": null
   },
   {
    "bioma": "Pantanal",
@@ -196,7 +200,8 @@
    "mes_sazonal_inicio": 4,
    "sol_penetracao_sazonal": 0.96,
    "chuva_penetracao_sazonal": 0.992,
-   "vento_penetracao_sazonal": 0.92
+   "vento_penetracao_sazonal": 0.92,
+   "cidade": null
   },
   {
    "bioma": "Pampa",
@@ -210,7 +215,8 @@
    "mes_sazonal_inicio": 3,
    "sol_penetracao_sazonal": 0.97,
    "chuva_penetracao_sazonal": 0.992,
-   "vento_penetracao_sazonal": 0.97
+   "vento_penetracao_sazonal": 0.97,
+   "cidade": null
   },
   {
    "bioma": "Mata Atlântica",
@@ -224,7 +230,8 @@
    "mes_sazonal_inicio": null,
    "sol_penetracao_sazonal": null,
    "chuva_penetracao_sazonal": null,
-   "vento_penetracao_sazonal": null
+   "vento_penetracao_sazonal": null,
+   "cidade": null
   },
   {
    "bioma": "Cerrado",
@@ -238,7 +245,8 @@
    "mes_sazonal_inicio": 4,
    "sol_penetracao_sazonal": 0.95,
    "chuva_penetracao_sazonal": 0.99,
-   "vento_penetracao_sazonal": 0.95
+   "vento_penetracao_sazonal": 0.95,
+   "cidade": null
   },
   {
    "bioma": "Amazônia",
@@ -252,12 +260,13 @@
    "mes_sazonal_inicio": null,
    "sol_penetracao_sazonal": null,
    "chuva_penetracao_sazonal": null,
-   "vento_penetracao_sazonal": null
+   "vento_penetracao_sazonal": null,
+   "cidade": null
   },
   {
    "bioma": "Mata Atlântica",
    "exposicao": "fechada",
-   "altitude_min": 600,
+   "altitude_min": 1200,
    "sol_penetracao": 0.025,
    "mes_sazonal_fim": null,
    "chuva_penetracao": 0.5,
@@ -266,7 +275,8 @@
    "mes_sazonal_inicio": null,
    "sol_penetracao_sazonal": null,
    "chuva_penetracao_sazonal": null,
-   "vento_penetracao_sazonal": null
+   "vento_penetracao_sazonal": null,
+   "cidade": null
   },
   {
    "bioma": "Cerrado",
@@ -280,7 +290,8 @@
    "mes_sazonal_inicio": 4,
    "sol_penetracao_sazonal": 0.45,
    "chuva_penetracao_sazonal": 0.75,
-   "vento_penetracao_sazonal": 0.55
+   "vento_penetracao_sazonal": 0.55,
+   "cidade": null
   },
   {
    "bioma": "Caatinga",
@@ -294,7 +305,8 @@
    "mes_sazonal_inicio": 6,
    "sol_penetracao_sazonal": 0.55,
    "chuva_penetracao_sazonal": 0.85,
-   "vento_penetracao_sazonal": 0.65
+   "vento_penetracao_sazonal": 0.65,
+   "cidade": null
   },
   {
    "bioma": "Pantanal",
@@ -308,7 +320,8 @@
    "mes_sazonal_inicio": 4,
    "sol_penetracao_sazonal": 0.14,
    "chuva_penetracao_sazonal": 0.38,
-   "vento_penetracao_sazonal": 0.22
+   "vento_penetracao_sazonal": 0.22,
+   "cidade": null
   },
   {
    "bioma": "Pampa",
@@ -322,7 +335,8 @@
    "mes_sazonal_inicio": 3,
    "sol_penetracao_sazonal": 0.18,
    "chuva_penetracao_sazonal": 0.42,
-   "vento_penetracao_sazonal": 0.27
+   "vento_penetracao_sazonal": 0.27,
+   "cidade": null
   },
   {
    "bioma": "Cerrado",
@@ -336,7 +350,8 @@
    "mes_sazonal_inicio": 4,
    "sol_penetracao_sazonal": 0.22,
    "chuva_penetracao_sazonal": 0.46,
-   "vento_penetracao_sazonal": 0.32
+   "vento_penetracao_sazonal": 0.32,
+   "cidade": null
   },
   {
    "bioma": "Mata Atlântica",
@@ -350,7 +365,8 @@
    "mes_sazonal_inicio": null,
    "sol_penetracao_sazonal": null,
    "chuva_penetracao_sazonal": null,
-   "vento_penetracao_sazonal": null
+   "vento_penetracao_sazonal": null,
+   "cidade": null
   },
   {
    "bioma": "Mata Atlântica",
@@ -364,7 +380,8 @@
    "mes_sazonal_inicio": null,
    "sol_penetracao_sazonal": null,
    "chuva_penetracao_sazonal": null,
-   "vento_penetracao_sazonal": null
+   "vento_penetracao_sazonal": null,
+   "cidade": "Jundiaí"
   }
  ],
  "configuracoes_sistema": [

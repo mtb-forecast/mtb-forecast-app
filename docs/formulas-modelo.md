@@ -636,8 +636,8 @@ for thr in _carregar_aderencia_thresholds():
 
 | Trilha | tolerancia_bioma | GRIP → BOA | BOA → BAIXA |
 |---|---|---|---|
-| Mata Atlântica fechada ≥ 600 m (id=9) | 0.50 | > 1.5 mm | > 3.5 mm |
-| Mata Atlântica fechada < 600 m (id=8) | 0.70 | > 2.1 mm | > 4.9 mm |
+| Mata Atlântica fechada ≥ 1200 m (id=9) | 0.50 | > 1.5 mm | > 3.5 mm |
+| Mata Atlântica fechada < 1200 m e Jundiaí (id=8/17) | 0.70 | > 2.1 mm | > 4.9 mm |
 | Mata Atlântica aberta | 0.90 | > 2.7 mm | > 6.3 mm |
 | Outros biomas abertos | 1.00 | > 3.0 mm | > 7.0 mm |
 
@@ -755,7 +755,7 @@ Onde `base_sazonal` vem de `_threshold_tabela(regiao, mes)` com cascata UF → m
 2. Prioriza linha com `altitude_min` preenchido quando `trail.altitude_m >= altitude_min`
 3. Se mês atual está no intervalo sazonal, sobrescreve coeficientes pelos valores sazonais
 4. Fallback: `{chuva_penetracao: 1.0, vento_penetracao: 1.0, sol_penetracao: 1.0, tolerancia_bioma: 1.0}` (neutro)
-5. Ordem `altitude_min DESC NULLS LAST`: a linha específica de altitude vence (ex: Mata Atlântica fechada id=9 ≥ 600 m, id=8 abaixo)
+5. Ordem `altitude_min DESC NULLS LAST`: a linha específica de altitude vence (ex: Mata Atlântica fechada id=9 ≥ 1200 m desde 28/12/2026, id=8 abaixo; override de cidade vence os dois)
 
 ### Efeitos no modelo
 

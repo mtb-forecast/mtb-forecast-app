@@ -579,17 +579,32 @@ Bugs que os cenários pegaram e que não podem voltar:
 
 ### Split por altitude_min
 A tabela `biomas` tem **duas linhas** para Mata Atlântica fechada:
-- **id=9**: `altitude_min=600`, `tolerancia_bioma=0.50`, `sol_penetracao=0.025`
-  (alto: Serra da Mantiqueira, Campos do Jordão — solo drena menos, mais conservador)
-- **id=8**: `altitude_min=NULL` (fallback <600m), `tolerancia_bioma=0.70`, `sol_penetracao=0.015`
-  (litoral/baixada — neblina marítima, umidade permanente)
+- **id=9**: `altitude_min=1200`, `tolerancia_bioma=0.50`, `chuva_penetracao=0.50`, `sol_penetracao=0.025`
+  (serra: Mantiqueira, Campos do Jordão, Vagalume/Gomeral — solo drena menos, mais conservador)
+- **id=8**: `altitude_min=NULL` (abaixo de 1200 m), `tolerancia_bioma=0.70`, `chuva_penetracao=0.55`,
+  `sol_penetracao=0.015` (litoral/baixada e planalto paulista)
+- **id=17**: override de cidade (Jundiaí/Serra do Japi), mesmos valores do id=8; vence a altitude.
+
+**Corte subiu de 600 para 1200 m em 28/12/2026** (migration `20261228174439`, decisão do usuário). Em 600 m
+a faixa da serra pegava o planalto paulista inteiro (São Paulo a 780 m, Cantareira 800–1100 m, Atibaia,
+Mogi, Bragança, SJC/Jacareí) e Nova Friburgo: 37 das 46 trilhas monitoradas de mata fechada. Com 0.50, a
+BAIXA começava em 3.5 mm no solo (≈ 7 mm de chuva recente) e o vermelho durava ~2,5 dias depois de uma
+pancada de 15 mm (com 0.70, ~1,5 dia). Na rodada de 28/12 06h a simulação não mudava nenhum vermelho (a
+chuva de domingo foi forte, e a penetração de 0.55 põe ~10% a mais no solo): o efeito é a volta mais
+rápida depois da chuva. A `sensibilidade` por trilha (0.7–0.8 em 6 trilhas de Mairiporã/São Paulo) NÃO
+foi mexida. Acompanhar pelo `condicoes_log` e pelos relatos antes de qualquer outro ajuste.
 
 `_lookup_bioma()` ordena `ORDER BY altitude_min DESC NULLS LAST` → altitude-específico vence.
 
 ### Regras invioláveis do bioma
 - NUNCA aumentar `tolerancia_bioma` do id=8 acima de 0.70 sem benchmarking real
 - NUNCA aumentar `sol_penetracao` do id=8 acima de 0.020 — dossel fecha quase 100% da luz
-- O split altitude_min=600 é calibrado; não alterar sem dados de campo
+- O corte altitude_min=1200 (28/12/2026) não muda de novo sem dados de campo (relatos ou `condicoes_log`)
+- **Reserva no código (`_BIOMAS_RESERVA`, 28/12/2026)**: se a consulta a `biomas` falhar, o pipeline usa a cópia
+  das 17 linhas ativas, guardada no cache (o banco é consultado uma vez por rodada, não por trilha). Antes a
+  reserva tinha só 3 linhas de Mata Atlântica com a calibração antiga, e Cerrado, Caatinga etc. ficavam sem
+  dossel. Mudou a tabela: mudar a reserva e o fixture de calibração juntos (`tests/test_biomas_reserva.py`
+  compara os dois).
 
 ---
 
