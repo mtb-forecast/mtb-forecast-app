@@ -8,6 +8,7 @@
 | `docs/formulas-modelo.md` | Fórmulas do modelo de solo, grupo de clima, detector de lag, aderência | Mudou cálculo, limiar ou fonte do modelo |
 | `docs/veredicto.md` | Pesos, limiares, overrides e veredicto exibido | Mudou `veredicto_pesos`, override ou `mtb_regras_previsao.py` |
 | `docs/supabase-tabelas.md` | Inventário das tabelas (58 em 27/12/2026), colunas, RLS e matriz de uso | Migration nova (conferir no banco, não só no código) |
+| `docs/prompt-duet-dashboard.md` | Prompt do Duet (Gmail) para o dashboard de saúde: auditoria, check de APIs e report das trilhas | Mudou o formato de um desses e-mails |
 | `CLAUDE.md` | Regras, lições e invariantes | Toda decisão ou incidente que não pode voltar |
 
 Mudança que altera o comportamento atualiza o doc correspondente no mesmo PR. Os docs citam nomes de
@@ -854,8 +855,8 @@ Lido por pessoas e por agentes de IA (Muse, Duet — ver `/muse`). Regras:
   trilha com rótulos FIXOS ("Status:", "Solo agora:", "Solo bom:", "Chuva de ontem e hoje:"…) que
   o prompt do Muse usa — não renomear sem atualizar `app/muse/page.tsx`. O Duet (agente no Gmail)
   também lê esses rótulos, o cabeçalho "=== TRILHA i/N: <nome> ===" e o assunto "Suas trilhas DD/MM HHh:"
-  para montar o painel de trilhas do dashboard de saúde (28/12/2026). O prompt dele fica com o usuário,
-  fora do repo: mudou rótulo, cabeçalho ou assunto, avisar o usuário para atualizar o prompt.
+  para montar o painel de trilhas do dashboard de saúde (28/12/2026). O prompt está em
+  `docs/prompt-duet-dashboard.md`: mudou rótulo, cabeçalho ou assunto, atualizar o arquivo e avisar o usuário para colar de novo no Duet.
 - **Tamanho**: Gmail corta acima de ~102 KB. Estilos em classes no `<style>`; 25 trilhas ≈ 80 KB.
 - **Report ligado por padrão, com opt-out (24/12/2026)**: `receber_email` default true (todos
   os perfis foram marcados true); o script envia a `receber_email=eq.true` com e-mail em TODA
@@ -1127,8 +1128,8 @@ e o histórico ficou sem chuva hora a hora e sem clima.
   **O Duet (agente no Gmail) lê esse e-mail** para o dashboard de saúde (28/12/2026): assunto
   "Verificar APIs: tudo ok / N aviso(s) / N falha(s) / o check não rodou", linha "Rodada de DD/MM/AAAA HH:MM BRT.",
   blocos "🔴 Falhas:", "🟡 Avisos:" (linhas "- <API>: <detalhe>") e "🟢 Funcionando (N): ...". Os nomes das
-  APIs são a chave do histórico: renomear uma API quebra a série dela no dashboard. O prompt fica com o usuário,
-  fora do repo: mudou `resumo_status()`, avisar o usuário para atualizar o prompt.
+  APIs são a chave do histórico: renomear uma API quebra a série dela no dashboard. O prompt está em
+  `docs/prompt-duet-dashboard.md`: mudou `resumo_status()`, atualizar o arquivo e avisar o usuário para colar de novo no Duet.
 - **Crédito da Anthropic** (`check_credito_anthropic`, 27/12/2026): listar modelos funciona sem saldo, então a
   linha da Anthropic ficava 🟢 com a conta zerada (a auditoria caiu com "credit balance is too low"). Agora uma
   chamada de 1 token ao Haiku em uso (`modelo_sonda_credito`) gera a linha "Anthropic (crédito)": 🔴 sem crédito
@@ -1158,7 +1159,7 @@ feito, para ser lido pelo Duet (agente de IA no Gmail). **Só lê**: não grava 
   "Status:", "O que fazer:", "Achados:". Não renomear sem atualizar o prompt. O dashboard de saúde do Duet
   (28/12/2026) também usa a 1ª linha "AUDITORIA DIÁRIA MTB FORECASTER · DD/MM/AAAA", "Resumo feito por:" e o
   formato de cada achado "<🔴|🟡> [<área>] <título>: <detalhe>": título + área identificam o achado entre dias,
-  então mudar um título em `checar_*` quebra a série dele. O prompt fica com o usuário, fora do repo.
+  então mudar um título em `checar_*` quebra a série dele. O prompt está em `docs/prompt-duet-dashboard.md`.
 - 09h BRT pelo cron-job.org, sem schedule nativo de reserva (mandaria dois e-mails). Interruptor
   `auditoria_diaria` (grupo "Operação"). `--dry-run` imprime sem chamar o Claude.
 - Testes: `tests/test_auditoria_diaria.py`.
