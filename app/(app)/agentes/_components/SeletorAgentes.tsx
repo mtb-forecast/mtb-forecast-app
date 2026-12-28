@@ -23,10 +23,10 @@ const AGENTES: Agente[] = [
     cor: '#C2410C',
     passos: [
       'Abra o Claude Duet: app para iPhone, Android ou Mac, ou claude.ai/duet no navegador.',
-      'Confira se o Gmail está conectado nos conectores do Claude (Configurações → Conectores). Os apps conectados no Claude já valem no Duet.',
+      'Confira se o seu e-mail está conectado nos conectores do Claude (Configurações → Conectores). Os apps conectados no Claude já valem no Duet.',
       'Cole o prompt abaixo numa conversa nova.',
     ],
-    nota: 'Precisa de um plano pago do Claude. O Duet lê só Gmail por enquanto (Outlook ainda não).',
+    nota: 'Precisa de um plano pago do Claude. Gmail funciona; Outlook/Hotmail ainda é incerto no Duet e iCloud não tem conector oficial. Fora do Gmail, use o encaminhamento abaixo.',
   },
   {
     id: 'muse',
@@ -35,10 +35,10 @@ const AGENTES: Agente[] = [
     cor: '#7C3AED',
     passos: [
       'Abra o Muse: app, muse.ai ou WhatsApp.',
-      'Cole o prompt abaixo. Ele mesmo pede a autorização de acesso ao seu Gmail na hora de conectar.',
+      'Cole o prompt abaixo. Ele mesmo pede a autorização de acesso ao seu e-mail (Gmail ou Outlook) na hora de conectar.',
       'Pronto: o painel fica num espaço próprio, com o resumo em áudio a cada report novo.',
     ],
-    nota: 'É o único dos quatro que manda o resumo como mensagem de voz.',
+    nota: 'É o único dos quatro que manda o resumo como mensagem de voz. Lê Gmail e Outlook/Hotmail; iCloud não tem conector oficial.',
   },
   {
     id: 'dots',
@@ -47,7 +47,7 @@ const AGENTES: Agente[] = [
     cor: '#0F766E',
     passos: [
       'No ChatGPT, abra Dots e crie um Dot novo.',
-      'Conecte o Gmail no painel de conectores do Dot.',
+      'Conecte o seu e-mail no painel de conectores do Dot: Gmail, Outlook ou iCloud (no iCloud, com uma senha de app criada em account.apple.com).',
       'Cole o prompt abaixo. O Dot fica de olho no seu e-mail mesmo com o app fechado.',
     ],
     nota: 'Disponível nos planos pagos do ChatGPT, com liberação aos poucos: se ainda não aparecer para você, tente outro agente.',
@@ -62,7 +62,7 @@ const AGENTES: Agente[] = [
       'Ative as tarefas e conecte o Google Workspace (Gmail) quando ele pedir.',
       'Cole o prompt abaixo. Ele cria uma tarefa agendada; os resultados aparecem na conversa do agente e na lista de tarefas agendadas.',
     ],
-    nota: 'Não funciona com conta Google de trabalho ou escola. No plano gratuito, a tarefa agendada roda no máximo 1 vez por dia.',
+    nota: 'Lê só Gmail: com Outlook ou iCloud, use o encaminhamento abaixo. Não funciona com conta Google de trabalho ou escola. No plano gratuito, a tarefa agendada roda no máximo 1 vez por dia.',
   },
 ]
 
@@ -152,7 +152,7 @@ export default function SeletorAgentes() {
       <PromptBox prompt={promptAgente(a.id)} />
       <p style={{ fontSize: 12, color: '#9AA093', margin: '12px 2px 0', lineHeight: 1.6 }}>
         Cole exatamente assim. O prompt pede só leitura dos e-mails do MTB Forecaster: o agente não envia,
-        apaga nem arquiva nada no seu Gmail.
+        apaga nem arquiva nada no seu e-mail.
       </p>
     </>
   )

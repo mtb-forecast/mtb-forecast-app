@@ -857,6 +857,10 @@ Lido por pessoas e por agentes de IA (Claude Duet, Muse, Dots, Gemini Agent — 
   "Suas trilhas DD/MM HHh:" e o remetente `noreply@mtbforecaster.com.br`. São dois lugares:
   - **Usuário final**: `lib/promptsAgentes.ts` (página `/agentes`, 28/12/2026), um prompt de painel de
     trilhas por agente, com o mesmo núcleo (`FONTE` + `PAINEL`) e só abertura e fecho diferentes.
+    A página tem a tabela de qual e-mail cada agente lê (`COMPAT` em `app/(app)/agentes/page.tsx`: Gmail em
+    todos; Outlook/Hotmail certo só no Muse; iCloud oficial só no Dots) e a dica de encaminhar o report do
+    Outlook/iCloud para um Gmail. Por isso a `FONTE` aceita o report encaminhado ("Fwd:", "FW:", "ENC:"
+    antes de "Suas trilhas"). Os conectores mudam rápido: revisar a tabela de tempos em tempos.
   - **Admin**: `docs/prompt-duet-dashboard.md`, o dashboard de saúde do Duet (fonte 3 = este e-mail).
   Mudou rótulo, cabeçalho, assunto ou remetente: atualizar os dois no mesmo PR e avisar o usuário para
   colar de novo no Duet. Quem já colou um prompt antigo no seu agente continua com ele: mudar rótulo
