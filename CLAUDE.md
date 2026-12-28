@@ -600,6 +600,11 @@ foi mexida. Acompanhar pelo `condicoes_log` e pelos relatos antes de qualquer ou
 - NUNCA aumentar `tolerancia_bioma` do id=8 acima de 0.70 sem benchmarking real
 - NUNCA aumentar `sol_penetracao` do id=8 acima de 0.020 — dossel fecha quase 100% da luz
 - O corte altitude_min=1200 (28/12/2026) não muda de novo sem dados de campo (relatos ou `condicoes_log`)
+- **Reserva no código (`_BIOMAS_RESERVA`, 28/12/2026)**: se a consulta a `biomas` falhar, o pipeline usa a cópia
+  das 17 linhas ativas, guardada no cache (o banco é consultado uma vez por rodada, não por trilha). Antes a
+  reserva tinha só 3 linhas de Mata Atlântica com a calibração antiga, e Cerrado, Caatinga etc. ficavam sem
+  dossel. Mudou a tabela: mudar a reserva e o fixture de calibração juntos (`tests/test_biomas_reserva.py`
+  compara os dois).
 
 ---
 

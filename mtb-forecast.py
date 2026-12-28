@@ -1943,6 +1943,33 @@ def _carregar_meia_vida_clima_mult() -> list:
         ]
 
 
+# Reserva da tabela `biomas` quando a consulta falha: cópia das 17 linhas ativas do banco
+# (conferida em 28/12/2026). Mudou a calibração no banco: mudar aqui e no fixture
+# tests/fixtures/calibracao_modelo_25dez2026.json; tests/test_biomas_reserva.py compara os dois.
+_BIOMAS_CAMPOS = ('bioma', 'exposicao', 'altitude_min', 'cidade', 'chuva_penetracao', 'vento_penetracao', 'sol_penetracao', 'tolerancia_bioma', 'mes_sazonal_inicio', 'mes_sazonal_fim', 'chuva_penetracao_sazonal', 'vento_penetracao_sazonal', 'sol_penetracao_sazonal')
+_BIOMAS_RESERVA = [dict(zip(_BIOMAS_CAMPOS, t)) for t in [
+    # (bioma, exposicao, altitude_min, cidade, chuva, vento, sol, tolerancia,
+    #  mes_sazonal_inicio, mes_sazonal_fim, chuva_sazonal, vento_sazonal, sol_sazonal)
+    ('Amazônia', 'aberta', None, None, 0.965, 0.575, 0.8, 1.0, None, None, None, None, None),
+    ('Amazônia', 'fechada', None, None, 0.25, 0.1, 0.02, 1.0, None, None, None, None, None),
+    ('Caatinga', 'aberta', None, None, 0.995, 0.9, 0.975, 1.0, 6, 11, 0.997, 0.95, 0.99),
+    ('Caatinga', 'fechada', None, None, 0.65, 0.325, 0.225, 1.0, 6, 9, 0.85, 0.65, 0.55),
+    ('Cerrado', 'aberta', 900, None, 0.99, 0.92, 0.9, 1.0, 4, 9, 0.99, 0.95, 0.95),
+    ('Cerrado', 'aberta', None, None, 0.99, 0.85, 0.925, 1.0, 4, 9, 0.99, 0.93, 0.97),
+    ('Cerrado', 'fechada', 900, None, 0.58, 0.26, 0.16, 1.0, 4, 9, 0.46, 0.32, 0.22),
+    ('Cerrado', 'fechada', None, None, 0.6, 0.275, 0.175, 1.0, 4, 9, 0.75, 0.55, 0.45),
+    ('Mata Atlântica', 'aberta', 600, None, 0.975, 0.85, 0.82, 0.75, None, None, None, None, None),
+    ('Mata Atlântica', 'aberta', None, None, 0.965, 0.6, 0.775, 0.9, None, None, None, None, None),
+    ('Mata Atlântica', 'fechada', 1200, None, 0.5, 0.1, 0.025, 0.5, None, None, None, None, None),
+    ('Mata Atlântica', 'fechada', None, 'Jundiaí', 0.55, 0.125, 0.015, 0.7, None, None, None, None, None),
+    ('Mata Atlântica', 'fechada', None, None, 0.55, 0.125, 0.015, 0.7, None, None, None, None, None),
+    ('Pampa', 'aberta', None, None, 0.99, 0.95, 0.94, 1.0, 3, 8, 0.992, 0.97, 0.97),
+    ('Pampa', 'fechada', None, None, 0.55, 0.225, 0.14, 1.0, 3, 8, 0.42, 0.27, 0.18),
+    ('Pantanal', 'aberta', None, None, 0.99, 0.8, 0.9, 1.0, 4, 9, 0.992, 0.92, 0.96),
+    ('Pantanal', 'fechada', None, None, 0.5, 0.175, 0.1, 1.0, 4, 9, 0.38, 0.22, 0.14),
+]]
+
+
 def _carregar_biomas() -> list:
     """Fonte única de verdade para coeficientes de dossel por bioma × exposição.
     Substitui microclima_config para drying logic (chuva_penetracao, vento_penetracao, sol_penetracao, tolerancia_bioma)."""
@@ -1968,16 +1995,11 @@ def _carregar_biomas() -> list:
         print(f"  [Biomas] Tabela carregada: {len(dados)} registros")
         return dados
     except Exception as exc:
-        print(f"  [Biomas] Erro: {exc} — usando fallback (cópia das linhas de Mata Atlântica do banco)")
-        # Cópia das linhas ativas de Mata Atlântica em `biomas` (conferido em 28/12/2026).
-        # Mudou a calibração no banco: mudar aqui e no fixture de calibração junto.
-        return [
-            {"bioma": "Mata Atlântica", "exposicao": "fechada", "altitude_min": 1200, "cidade": None, "chuva_penetracao": 0.50, "vento_penetracao": 0.100, "sol_penetracao": 0.025, "tolerancia_bioma": 0.50, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
-            {"bioma": "Mata Atlântica", "exposicao": "fechada", "altitude_min": None, "cidade": "Jundiaí", "chuva_penetracao": 0.55, "vento_penetracao": 0.125, "sol_penetracao": 0.015, "tolerancia_bioma": 0.70, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
-            {"bioma": "Mata Atlântica", "exposicao": "fechada", "altitude_min": None, "cidade": None, "chuva_penetracao": 0.55, "vento_penetracao": 0.125, "sol_penetracao": 0.015, "tolerancia_bioma": 0.70, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
-            {"bioma": "Mata Atlântica", "exposicao": "aberta",  "altitude_min": 600, "cidade": None, "chuva_penetracao": 0.975, "vento_penetracao": 0.850, "sol_penetracao": 0.820, "tolerancia_bioma": 0.75, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
-            {"bioma": "Mata Atlântica", "exposicao": "aberta",  "altitude_min": None, "cidade": None, "chuva_penetracao": 0.965, "vento_penetracao": 0.600, "sol_penetracao": 0.775, "tolerancia_bioma": 0.90, "mes_sazonal_inicio": None, "mes_sazonal_fim": None, "chuva_penetracao_sazonal": None, "vento_penetracao_sazonal": None, "sol_penetracao_sazonal": None},
-        ]
+        print(f"  [Biomas] Erro: {exc} — usando a reserva do código (cópia da tabela)")
+        # Guarda a reserva no cache: sem isso, cada trilha tentaria o banco de novo
+        # (até 10 s de espera por trilha com o banco fora do ar).
+        _CACHE_BIOMAS = [dict(r) for r in _BIOMAS_RESERVA]
+        return _CACHE_BIOMAS
 
 
 # Bioma dominante por macro-região, usado só quando trilhas.bioma vem nulo/desconhecido.
