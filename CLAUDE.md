@@ -881,6 +881,14 @@ Lido por pessoas e por agentes de IA (Claude Duet, Muse, Dots, Gemini Agent — 
   Mudou rótulo, cabeçalho, assunto ou remetente: atualizar os dois no mesmo PR e avisar o usuário para
   colar de novo no Duet. Quem já colou um prompt antigo no seu agente continua com ele: mudar rótulo
   quebra o painel desses usuários, então só renomear com motivo forte.
+- **Dica do app no report (28/12/2026)**: pedido do usuário, para os agentes de IA ajudarem a usar o app.
+  No fim do e-mail (depois das fichas), a dica do dia de `instagram_dicas`: a postada hoje (`ultima_postagem`
+  desde 00h BRT) ou, se o e-mail sair antes do post (os dois rodam em paralelo depois do pipeline), a próxima
+  do rodízio, a mesma que `post_instagram_dica.py` vai postar. Texto em bloco fixo "=== DICA DO APP ===" com
+  "Dica:", "Sobre:", itens "- " e "Nota:" (`_dica_texto`); cartão "Dica do app" no HTML. Vai dentro do report,
+  não em e-mail próprio: não gasta cota do Resend (200/dia). Uma consulta por rodada; falha = e-mail sem a dica.
+  Interruptor `dica_no_report` (grupo Conteúdo). Os prompts de `/agentes` e do Duet sabem ler o bloco.
+  Testes: `tests/test_email_dica.py`.
 - **Tamanho**: Gmail corta acima de ~102 KB. Estilos em classes no `<style>`; 25 trilhas ≈ 80 KB.
 - **Report ligado por padrão, com opt-out (24/12/2026)**: `receber_email` default true (todos
   os perfis foram marcados true); o script envia a `receber_email=eq.true` com e-mail em TODA

@@ -335,9 +335,10 @@ flowchart TD
 ```mermaid
 flowchart TD
     PIPE([Pipeline completo termina]) --> DISP[dispara mtb-email.yml]
-    DISP --> Q[profiles com receber_email = true e e-mail]
+    DISP --> DICA[dica do app, 1 consulta por rodada\npostada hoje ou próxima do rodízio\ninterruptor dica_no_report; falha = sem dica]
+    DICA --> Q[profiles com receber_email = true e e-mail]
     Q --> FAV{Tem favoritas?} -->|Não| SKIP[pula]
-    FAV -->|Sim| MONTA[mtb_email_html.py\nmesma regra do app: pior 12h/48h,\nfechada vence, solo com drift,\nalertas de calor e fogo]
+    FAV -->|Sim| MONTA[mtb_email_html.py\nmesma regra do app: pior 12h/48h,\nfechada vence, solo com drift,\nalertas de calor e fogo,\ndica do app no fim]
     MONTA --> API[/api/send-email\nHTML + texto puro para agentes de IA]
     API --> RESEND{Resend ok?}
     RESEND -->|Sim| OK([enviado])
@@ -346,6 +347,9 @@ ou cota do dia > 200| BREVO[Brevo] --> OK
 ```
 
 Opt-out no card "Report por e-mail" da aba Conta (`/perfil?aba=report`). Não remover (LGPD).
+
+A dica do app (28/12/2026) vai no fim do mesmo e-mail, no bloco "=== DICA DO APP ===", para os agentes de IA
+de `/agentes` ajudarem o usuário a usar o app. É a mesma dica do feed e do Instagram; não há e-mail separado.
 
 ---
 

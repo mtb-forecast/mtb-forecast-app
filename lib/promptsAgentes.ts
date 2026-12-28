@@ -4,6 +4,7 @@
 // aqui ("Status:", "Solo agora:"…), o cabeçalho "=== TRILHA i/N: <nome> ===" e o assunto
 // "Suas trilhas DD/MM HHh:" são fixos: mudou lá, muda aqui junto.
 // O núcleo (PAINEL) é o mesmo para os quatro agentes; só a abertura e o fecho mudam.
+// A dica do app ("=== DICA DO APP ===", 28/12/2026) vem no fim do mesmo e-mail (mtb_email_html.py, _dica_texto).
 
 export type AgenteId = 'duet' | 'muse' | 'dots' | 'gemini'
 
@@ -18,7 +19,8 @@ Só leia esses e-mails. Nunca envie, responda, apague nem arquive nada no meu e-
 
 COMO LER
 Use a parte em texto do e-mail. Cada trilha tem uma ficha que começa com "=== TRILHA i/N: <nome> ===", com estas linhas fixas:
-"Local:", "Status:" (LIBERADO, COM ALERTA, MELHOR ESPERAR, TRILHA FECHADA ou SEM DADOS), "Solo agora:", "Solo bom:" (ex.: "já está bom", "~6h", "em 1d 4h"), "Chuva de ontem e hoje:", "Última chuva:", "Chuva prevista 24h:", "Rajada máxima prevista 24h:", "Alertas:" (itens separados por "; ", ou "nenhum"), "Status dos riders (7 dias):", "Próximos dias:" (dias separados por " | "), "Análise:" e "Detalhes:" (link da trilha).`
+"Local:", "Status:" (LIBERADO, COM ALERTA, MELHOR ESPERAR, TRILHA FECHADA ou SEM DADOS), "Solo agora:", "Solo bom:" (ex.: "já está bom", "~6h", "em 1d 4h"), "Chuva de ontem e hoje:", "Última chuva:", "Chuva prevista 24h:", "Rajada máxima prevista 24h:", "Alertas:" (itens separados por "; ", ou "nenhum"), "Status dos riders (7 dias):", "Próximos dias:" (dias separados por " | "), "Análise:" e "Detalhes:" (link da trilha).
+No fim do e-mail pode vir a dica do app, num bloco "=== DICA DO APP ===" com "Dica:" (título), "Sobre:", itens começando com "- " e "Nota:".`
 
 const PAINEL = `PAINEL
 1. RESUMO NARRADO: no topo, um texto curto em português, como um amigo avisando antes do pedal. No máximo 6 frases, nesta ordem: quantas trilhas estão liberadas, com alerta e para esperar; o que mudou desde o report anterior; a melhor opção para hoje e para os próximos dias; e os alertas sérios (fogo, calor extremo, tempestade, trilha fechada por relato de rider).
@@ -26,7 +28,8 @@ const PAINEL = `PAINEL
 3. O QUE MUDOU: trilhas que mudaram de status desde o report anterior (ex.: "Liberado → Melhor esperar"), alertas novos e alertas que sumiram. Compare pelo nome da trilha.
 4. PRÓXIMOS 3 DIAS: para cada trilha, os dias de "Próximos dias:" na cor do rótulo do dia, para eu escolher quando pedalar.
 5. HISTÓRICO DA SEMANA: grade com as trilhas nas linhas e os reports dos últimos 7 dias nas colunas, na cor do status.
-6. Abaixo de tudo, o link www.mtbforecaster.com.br (site oficial do MTB Forecaster).
+6. DICA DO APP: a dica do último report, curta, no fim do painel. Guarde as dicas que chegarem: quando eu tiver dúvida sobre como usar o MTB Forecaster, responda com base nelas e diga se nenhuma cobre a dúvida.
+7. Abaixo de tudo, o link www.mtbforecaster.com.br (site oficial do MTB Forecaster).
 
 REGRAS
 - Use só o que está nos e-mails. Não invente trilhas, números nem previsões.

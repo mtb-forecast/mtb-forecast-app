@@ -63,6 +63,7 @@ Corpo em texto (rótulos fixos):
   "Rajada máxima prevista 24h:", "Alertas:" (itens separados por "; ", ou "nenhum"),
   "Status dos riders (7 dias):", "Próximos dias:" (dias separados por " | "),
   "Análise:" (texto do app) e "Detalhes:" (link da trilha).
+- No fim pode vir a dica do app ("=== DICA DO APP ===" com "Dica:", "Sobre:", itens "- " e "Nota:"). Não é trilha: ignore no painel e não conte como "não consegui ler".
 Use a versão em texto do e-mail. Se só houver HTML, leia os mesmos rótulos nele.
 
 ═══ O QUE EXTRAIR (últimos 30 dias) ═══
