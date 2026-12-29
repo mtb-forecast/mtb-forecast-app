@@ -489,8 +489,8 @@ Features novas ficam fora do pipeline principal: script, tabela e interruptor pr
 | Stories das provas (`instagram_provas`) | `scripts/post_instagram_provas.py` |
 | Story de condição, Story do mapa, Dica do dia | `scripts/post_instagram.py`, `post_instagram_mapa.py`, `post_instagram_dica.py` |
 
-Os **alertas de risco** cobrem só as trilhas monitoradas: fogo por focos de satélite (≤ 5 km perto, 5–15 km na
-região) e calor (sensação ≥ 40°C ou máxima ≥ 37°C extremo; ≥ 37°C / ≥ 34°C forte). São só aviso: não mudam
+Os **alertas de risco** cobrem só as trilhas monitoradas: fogo por focos de satélite (só até 5 km
+desde 29/12/2026) e calor (sensação ≥ 40°C ou máxima ≥ 37°C extremo; ≥ 37°C / ≥ 34°C forte). São só aviso: não mudam
 status, cor nem ordem. O mesmo texto aparece no card, no mapa, na página, no feed, no e-mail e no Story.
 
 As **trilhas sem favorito** não passam pelo modelo de solo (`aderencia_status = 'SEM FAVORITO'`), mas mostram o

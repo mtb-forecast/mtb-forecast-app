@@ -360,7 +360,7 @@ flowchart TD
     START([Fim do pipeline e de cada Hourly]) --> FF{ff.ligado alertas_risco?}
     FF -->|Não| END0([sai])
     FF -->|Sim| TR[Trilhas monitoradas]
-    TR --> FOGO[Focos de satélite das últimas 24h\nINPE Queimadas → NASA FIRMS\n≤ 5 km perto · 5–15 km região]
+    TR --> FOGO[Focos de satélite das últimas 24h\nINPE Queimadas → NASA FIRMS\nsó até 5 km (região 5–15 km saiu em 29/12/2026)]
     TR --> CALOR[Calor hoje/amanhã/depois, 6h–20h\num ponto por grupo de clima, pontos_de_calor\nOpen-Meteo → WeatherAPI\nextremo: sensação ≥ 40 ou máx ≥ 37\nforte: sensação ≥ 37 ou máx ≥ 34]
     FOGO & CALOR --> GRAVA[alertas_trilha\nválido por 9h]
     GRAVA --> FEED[feed_eventos se novo ou pior\ncalor forte não vai ao feed]

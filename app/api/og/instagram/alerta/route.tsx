@@ -40,20 +40,21 @@ function local(t: Trilha): { cidade: string | null; uf: string | null; texto: st
 const AGORA = () => encodeURIComponent(new Date().toISOString())
 const CAMPOS_TRILHA = 'id,name,regiao,localidades(cidade,estado)'
 
-// Mapa de distância: trilha no centro, anéis de 5 e 15 km, focos pelo rumo e pela distância.
+// Mapa de distância: trilha no centro, anel de 5 km (o alcance do alerta desde 29/12/2026) e
+// anel tracejado de 2,5 km, focos pelo rumo e pela distância.
 function MapaFocos({ focos, cor, t }: { focos: Foco[]; cor: string; t: Tema }) {
   const R = 300
   const c = R + 20
-  const esc = R / 15
-  const r5 = 5 * esc
+  const esc = R / 5
+  const rMeio = 2.5 * esc
   const vermelho = acento(FOGO.cor, FOGO.rgb, t)
   return (
     <svg width={c * 2} height={c * 2} viewBox={`0 0 ${c * 2} ${c * 2}`}>
-      <circle cx={c} cy={c} r={R} fill={`rgba(${t.textoRgb},0.04)`} stroke={`rgba(${t.textoRgb},0.28)`} strokeWidth="3" strokeDasharray="12 12" />
-      <circle cx={c} cy={c} r={r5} fill={`rgba(${vermelho.rgb},0.12)`} stroke={vermelho.cor} strokeWidth="3" />
+      <circle cx={c} cy={c} r={R} fill={`rgba(${vermelho.rgb},0.12)`} stroke={vermelho.cor} strokeWidth="3" />
+      <circle cx={c} cy={c} r={rMeio} fill="none" stroke={`rgba(${vermelho.rgb},0.45)`} strokeWidth="3" strokeDasharray="12 12" />
       {focos.map((f, i) => {
         const ang = (f.rumo * Math.PI) / 180
-        const d = Math.min(f.km, 15) * esc
+        const d = Math.min(f.km, 5) * esc
         return (
           <circle key={i} cx={c + Math.sin(ang) * d} cy={c - Math.cos(ang) * d} r={16}
             fill={f.km <= 5 ? (t.claro ? '#dc2626' : '#ef4444') : (t.claro ? '#78716c' : '#a8a29e')} stroke={t.fundo} strokeWidth="5" />

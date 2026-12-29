@@ -73,27 +73,24 @@ class TestIncendio(unittest.TestCase):
     def _avaliar(self, focos):
         return ar.avaliar_incendio(TRILHA[0], TRILHA[1], ar.agrupar_focos(focos), self.agora)
 
-    def test_sem_foco_ate_15km(self):
+    def test_sem_foco_ate_5km(self):
+        # Desde 29/12/2026 não há mais "focos na região" (5–15 km): foco a 12 km não alerta.
         self.assertIsNone(self._avaliar([_foco(20, 0)]))
+        self.assertIsNone(self._avaliar([_foco(0, 12)]))
 
-    def test_regiao(self):
-        a = self._avaliar([_foco(0, 12)])
-        self.assertEqual(a["nivel"], "regiao")
-        self.assertEqual(a["chip"], "Focos a 12 km")
-        self.assertIn("a leste", a["texto"])
-
-    def test_perto_vence_regiao(self):
+    def test_perto_ignora_focos_alem_de_5km(self):
         a = self._avaliar([_foco(3, 0, horas=2.2), _foco(4.2, 0, horas=5), _foco(0, 11)])
         self.assertEqual(a["nivel"], "perto")
         self.assertEqual(a["titulo"], "Fogo perto da trilha")
         self.assertEqual(a["chip"], "Fogo a 3 km · há 2h")
         self.assertIn("2 focos de fogo a 3–4 km ao norte", a["texto"])
-        self.assertIn("Mais 1 foco a até 15 km", a["texto"])
+        self.assertNotIn("Mais", a["texto"])
+        self.assertEqual(len(a["dados"]["focos"]), 2)
         self.assertEqual(a["dados"]["km_mais_perto"], 3.0)
 
     def test_limite_5km_e_menos_de_1km(self):
         self.assertEqual(self._avaliar([_foco(4.9, 0)])["nivel"], "perto")
-        self.assertEqual(self._avaliar([_foco(5.3, 0)])["nivel"], "regiao")
+        self.assertIsNone(self._avaliar([_foco(5.3, 0)]))
         a = self._avaliar([_foco(0.4, 0, horas=0.5)])
         self.assertEqual(a["chip"], "Fogo a menos de 1 km · há menos de 1h")
 

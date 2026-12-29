@@ -68,8 +68,9 @@ HORA_INI, HORA_FIM = 6, 20          # janela de pedal (inclusive)
 SENS_FRESCA = 30.0                  # sugestão de horário: sensação abaixo disso
 DIAS_CALOR = 3                      # hoje, amanhã e depois
 
+# Só fogo a até 5 km (29/12/2026, pedido do usuário). O nível "focos na região" (5–15 km) saiu;
+# "regiao" continua em NIVEL_ORDEM/TITULO só para comparar com alertas e eventos antigos.
 FOGO_PERTO_KM = 5.0
-FOGO_REGIAO_KM = 15.0
 FOCOS_JANELA_H = 24
 AGRUPAR_KM = 1.0                    # focos a menos de 1 km entre si contam como um
 
@@ -235,32 +236,24 @@ def avaliar_incendio(lat: float, lon: float, grupos: list, agora: datetime,
     perto = []
     for g in grupos:
         d = distancia_km(lat, lon, g["lat"], g["lon"])
-        if d <= FOGO_REGIAO_KM:
+        if d <= FOGO_PERTO_KM:
             perto.append({**g, "km": d, "rumo": rumo_graus(lat, lon, g["lat"], g["lon"]),
                           "horas": max(0.0, (agora - g["hora"]).total_seconds() / 3600)})
     if not perto:
         return None
     perto.sort(key=lambda x: x["km"])
     mais_perto = perto[0]
-    nivel = "perto" if mais_perto["km"] <= FOGO_PERTO_KM else "regiao"
-    foco_nivel = [p for p in perto if p["km"] <= FOGO_PERTO_KM] if nivel == "perto" else perto
-    resto = len(perto) - len(foco_nivel)
+    nivel = "perto"
+    foco_nivel = perto
     recente = min(p["horas"] for p in foco_nivel)
     km_txt = "menos de 1 km" if mais_perto["km"] < 1 else f"{round(mais_perto['km'])} km"
     direcao = direcao_texto(mais_perto["rumo"])
     n = len(foco_nivel)
 
-    if nivel == "perto":
-        chip = f"Fogo a {km_txt} · {_ha_quanto(recente)}"
-        texto = (f"{_plural(n, 'foco', 'focos')} de fogo a {_faixa_km([p['km'] for p in foco_nivel])} "
-                 f"{direcao}, {'visto' if n == 1 else 'vistos'} por satélite {_ha_quanto(recente)}. "
-                 "Pode ter fumaça e acesso fechado. Confirme com quem está no local antes de sair.")
-        if resto:
-            texto += f" Mais {_plural(resto, 'foco', 'focos')} a até {int(FOGO_REGIAO_KM)} km."
-    else:
-        chip = f"Focos a {km_txt}"
-        texto = (f"{_plural(n, 'foco', 'focos')} de fogo a {_faixa_km([p['km'] for p in foco_nivel])} "
-                 f"{direcao} nas últimas {FOCOS_JANELA_H}h. Pode ter fumaça na trilha.")
+    chip = f"Fogo a {km_txt} · {_ha_quanto(recente)}"
+    texto = (f"{_plural(n, 'foco', 'focos')} de fogo a {_faixa_km([p['km'] for p in foco_nivel])} "
+             f"{direcao}, {'visto' if n == 1 else 'vistos'} por satélite {_ha_quanto(recente)}. "
+             "Pode ter fumaça e acesso fechado. Confirme com quem está no local antes de sair.")
 
     riscos = [p["risco"] for p in perto if p["risco"] is not None]
     dias = [p["dias_sem_chuva"] for p in perto if p["dias_sem_chuva"] is not None]
