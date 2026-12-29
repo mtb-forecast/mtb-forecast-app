@@ -947,7 +947,7 @@ Uma linha por rodada do pipeline completo (`iniciado_em`, `concluido_em`, `trilh
 
 ## Grupo 10 — Provas
 
-Stories de provas de Enduro, Downhill e Mountain Bike (migration `20261227120000_provas.sql`). Isolado do
+Stories de provas de Enduro, Downhill e Mountain Bike (migration `20261227003401_provas.sql`). Isolado do
 pipeline: não lê nem grava `condicoes`.
 
 ### `provas`

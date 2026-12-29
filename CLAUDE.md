@@ -355,7 +355,7 @@ removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
   popup das trilhas com aviso. Ainda não vale para a vitrine da landing.
 - **Limite de 10 trilhas monitoradas (favoritas) por usuário, todos os planos (24/12/2026)**:
   `LIMITE_FAVORITAS` em `lib/limites.ts` + trigger `favoritos_limite` no banco (migration
-  `20261224120000_favoritos_limite.sql`) — mudar os dois juntos. `favoritarTrilha()` retorna
+  `20261224112835_favoritos_limite.sql`) — mudar os dois juntos. `favoritarTrilha()` retorna
   `{ ok: false, motivo: 'limite' }` e a tela mostra `<AvisoLimiteFavoritas />`; trechos de trilha
   composta contam no limite (se não couberem todos, a composta não entra). Quem já passava de 10
   mantém as suas, só não adiciona novas.
@@ -926,7 +926,7 @@ Lido por pessoas e por agentes de IA (Claude Duet, Muse, Dots, Gemini Agent — 
   hero escuro + cartões brancos, seletor dos 4 agentes com passos e prompt; `?agente=` ou `#id` abre um
   deles). Substituiu o `/muse`, que redireciona para `/agentes?agente=muse` (`next.config.mjs`). E-mail é
   obrigatório no cadastro e `profiles.email` é NOT NULL (migration
-  `20261224130000_email_report_obrigatorio.sql`). Não remover o opt-out (LGPD + reputação do
+  `20261224113832_email_report_obrigatorio.sql`). Não remover o opt-out (LGPD + reputação do
   domínio no Resend).
 - Teste: `--preview pasta/` (não envia) e `--somente email` (só esse destinatário).
 - O workflow `mtb-email.yml` faz checkout do `main`: mudança no e-mail só vale após o merge.
@@ -1000,7 +1000,7 @@ pipeline (não lê nem grava `condicoes`, não gasta OWM). Decisões do usuário
   07/2025). Se o Instagram recusar o container com a marcação, publica sem ela e avisa no log.
 
 Peças:
-- **Tabela `provas`** (migration `20261227120000_provas.sql`): chave = nome normalizado; `instagram` = usernames
+- **Tabela `provas`** (migration `20261227003401_provas.sql`): chave = nome normalizado; `instagram` = usernames
   sem @; `lat/lon` da cidade; `ativo` (liga/desliga a prova em `/admin/provas`). Leitura pública.
   **`provas_instagram`**: (prova, tipo, dia de referência) já postado; post que falha não é gravado e volta
   na execução seguinte.
@@ -1070,7 +1070,7 @@ calculou; as outras, uma API gratuita. Ao ser favoritada, a trilha entra no pipe
   dentro da página da trilha, não no card. Vitrine da landing e `/t/[id]` tratam `azul` como não monitorada.
   O mapa do Instagram também: ponto azul menor (#5b9bd5, mais forte por causa dos fundos claros) e legenda
   "X com previsão climática".
-- Desligar: interruptor `clima_sem_favorito` (migration `20261227100000_funcionalidade_clima_sem_favorito.sql`).
+- Desligar: interruptor `clima_sem_favorito` (migration `20261226165340_funcionalidade_clima_sem_favorito.sql`).
   `--dry-run` calcula sem gravar. Testes: `tests/test_clima_sem_favorito.py` e `tests/test_forecast_only.py`.
 
 ## Interruptores de funcionalidades (`/admin/funcionalidades`, 26/12/2026)
@@ -1080,7 +1080,7 @@ repositório (`ALERTAS_*_ENABLED`) e os `*_ENABLED` de ambiente, que nenhum work
 prática não dava para desligar notícia, Reels (removido em 27/12/2026) nem trilhas compostas).
 - **Tabela `funcionalidades`** (chave, nome, descrição, grupo, onde roda, ligado, quem mudou e quando).
   RLS: só admin lê e altera pelo app; os scripts leem com a chave de serviço. Migration
-  `20261226220000_funcionalidades.sql` com as 12 linhas (+ `clima_sem_favorito` em migration própria): alertas_risco, alertas_instagram,
+  `20261226142908_funcionalidades.sql` com as 12 linhas (+ `clima_sem_favorito` em migration própria): alertas_risco, alertas_instagram,
   instagram_story_condicao, instagram_dica, noticia_clima(_instagram), noticia_externa(_instagram),
   reels_clima_extremo, reels_instagram (removidas em 27/12/2026), trilhas_compostas, texto_composta.
 - **Scripts** perguntam a `scripts/funcionalidades.py` (`ff.ligado("chave")`): uma consulta por
@@ -1221,6 +1221,19 @@ feito, para ser lido pelo Duet (agente de IA no Gmail). **Só lê**: não grava 
 - 09h BRT pelo cron-job.org, sem schedule nativo de reserva (mandaria dois e-mails). Interruptor
   `auditoria_diaria` (grupo "Operação"). `--dry-run` imprime sem chamar o Claude.
 - Testes: `tests/test_auditoria_diaria.py`.
+
+## Migrations: nome do arquivo = versão do banco (28/12/2026)
+
+O check "Supabase Preview" falhava em todo push na `main` ("Remote migration versions not found in local
+migrations directory"): 23 migrations aplicadas pelo MCP (`apply_migration`) tinham sido gravadas no banco com
+o horário da aplicação, e o arquivo no repositório com outro número. Em 28/12/2026 os arquivos foram
+renomeados para a versão do banco (o SQL não mudou). Regra: depois de `apply_migration`, conferir a versão com
+`list_migrations` e dar esse número ao arquivo.
+- 42 arquivos antigos (de 20260520 a 20261227) tinham sido aplicados por SQL direto, sem registro no
+  histórico. Em 28/12/2026 foram registrados como aplicados em `supabase_migrations.schema_migrations`
+  (versão e nome, `statements` vazio, como o `supabase migration repair`), com confirmação do usuário.
+  Banco e repositório ficaram com as mesmas 116 versões. Migration aplicada por SQL direto também precisa
+  desse registro.
 
 ## INVARIANTES DO SISTEMA — nunca regredir
 
