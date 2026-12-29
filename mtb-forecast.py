@@ -782,12 +782,25 @@ def fetch_onecall_historico(trail: dict) -> dict:
     # Captura o cenário frio+nublado+garoando que o acumulo_ef (filtrado por chuva_penetracao) não enxerga.
     # Conta horas passadas com umidade ≥ 85%, nuvens ≥ 70% e precipitação > 0.05mm/h simultaneamente.
     # Mesma correção: times_garoa/humidity_garoa/clouds_garoa/precip_garoa incluem hoje.
+    # Hora que o METAR já descartou como garoa de modelo (menos de METAR_SECO_MAX_MM com o
+    # aeroporto seco, mesma regra de fetch_historico_chuva_om) não conta (29/12/2026: Paredão
+    # e Travessão, 1.9mm descartados no solo e "persistente 6h/48h" com as mesmas horas → GRIP
+    # virou ÚMIDO e MELHOR ESPERAR). Sem aeroporto perto, o conjunto vem vazio e vale o modelo.
+    horas_secas_metar = _horas_secas_metar(trail)
+
+    def _hora_seca_metar(t: str, p: float) -> bool:
+        if not horas_secas_metar or not (0 < p < METAR_SECO_MAX_MM):
+            return False
+        dt_utc = datetime.fromisoformat(t).replace(tzinfo=BRT).astimezone(timezone.utc)
+        return dt_utc in horas_secas_metar
+
     garoa_horas_hist = sum(
         1 for i, t in enumerate(times_garoa)
         if t <= agora_str
         and i < len(humidity_garoa) and humidity_garoa[i] is not None and float(humidity_garoa[i]) >= 85
         and i < len(clouds_garoa)   and clouds_garoa[i]   is not None and float(clouds_garoa[i])   >= 70
         and i < len(precip_garoa)  and precip_garoa[i]  is not None and float(precip_garoa[i])  > 0.05
+        and not _hora_seca_metar(t, float(precip_garoa[i]))
     )
     is_garoa_persistente = garoa_horas_hist >= 6
 

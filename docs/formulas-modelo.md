@@ -661,7 +661,12 @@ Com `acumulo_ef < 2.0` e sinal de garoa (OWM, código WMO ou última chuva ≤ 4
 saturado ou umidade ≥ 85%) ou garoa persistente nas 48h, GRIP PERFEITO vira BOA ADERÊNCIA - ÚMIDO:
 raízes, pedras e folhas ficam molhadas mesmo com pouco acúmulo. Desde 28/12/2026, o código WMO e o
 `current` do OWM (modelo) não contam quando o METAR mais perto (até 20 km) está seco em 3 das últimas 4
-horas (Paredão e Travessão: "drizzle/fog" do OM de madrugada com aeroporto seco).
+horas (Paredão e Travessão: "drizzle/fog" do OM de madrugada com aeroporto seco). Desde 29/12/2026, a
+garoa persistente (≥ 6 horas nas 48h com umidade ≥ 85%, nuvens ≥ 70% e mais de 0.05 mm no modelo) não conta
+as horas que o METAR já descartou no histórico de chuva (menos de `METAR_SECO_MAX_MM` com o aeroporto seco
+naquela hora). Antes, as mesmas horas saíam do solo e entravam na garoa: Paredão e Travessão, com 1.9 mm
+descartados, foram de GRIP PERFEITO para ÚMIDO e MELHOR ESPERAR. A janela do METAR começa ontem 00h; as horas
+de anteontem continuam contando pelo modelo.
 
 ### Regras especiais bikepark
 
