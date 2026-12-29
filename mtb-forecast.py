@@ -2535,7 +2535,9 @@ def veredicto(aderencia: dict, rain_mm: float, wind_ms: float, pico_3h: float = 
             risco_prev += peso_por_fator.get("trilha_natural_inclinada", 1)
             motivos.append("trilha natural inclinada com chuva prevista")
 
-    # Vento histórico: impacto no veredicto por nível graduado
+    # Vento histórico: impacto no veredicto por nível graduado. O motivo diz "nas últimas 48h"
+    # (29/12/2026): sem isso, "vento de tempestade" parecia previsão (Descida Bananal, rajada
+    # prevista de 19 km/h).
     if vento_hist is not None:
         nivel = vento_hist.get("nivel_vento", 0)
         solo_encharcado = aderencia.get("solo_descansado") is False  # acumulo_ef >= threshold
@@ -2543,20 +2545,20 @@ def veredicto(aderencia: dict, rain_mm: float, wind_ms: float, pico_3h: float = 
         if nivel >= 3:
             # Tempestade (>60 km/h sustentado ou >55 km/h rajada): sobe veredicto automaticamente
             risco += peso_por_fator.get("vento_estrutural_alto", 2)
-            motivos.append("vento de tempestade — risco alto de queda de árvores")
+            motivos.append("vento de tempestade nas últimas 48h — risco de árvores caídas na trilha")
         elif nivel == 2:
             # Ventos fortes (55–60 km/h sustentado ou 50–55 km/h rajada)
             risco += peso_por_fator.get("vento_estrutural_med", 1)
-            motivos.append("ventos fortes — árvores saudáveis em risco")
+            motivos.append("ventos fortes nas últimas 48h — atenção a galhos e árvores na trilha")
             # Combinação solo encharcado + ventos fortes: raízes instáveis → adicional
             if solo_encharcado:
                 risco += peso_por_fator.get("solo_encharcado", 1)
-                motivos.append("solo encharcado agrava risco de queda")
+                motivos.append("solo encharcado aumenta o risco de queda de árvores")
         elif nivel == 1:
             # Moderado a forte (45–55 km/h sustentado ou 40–50 km/h rajada): impacto só se solo encharcado
             if solo_encharcado:
                 risco += peso_por_fator.get("solo_encharcado", 1)
-                motivos.append("vento moderado com solo encharcado — galhos comprometidos")
+                motivos.append("vento moderado nas últimas 48h com solo encharcado — atenção a galhos")
 
     rajada_kmh = trail.get("rajada_max_kmh", 0.0) if trail else 0.0
     exposicao = (trail or {}).get("exposicao", "aberta")
