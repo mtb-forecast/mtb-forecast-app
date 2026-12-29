@@ -196,7 +196,11 @@ class TestHistoricoDeChuva(_Base):
     def test_sem_lag_quando_as_fontes_batem_com_dossel_nos_dois_lados(self):
         """Invariante 2: OW e OM comparados já interceptados — mesma chuva não vira lag."""
         chuva = {3: 10.0}
-        r = self.sim(chuva_passada=chuva, ow_hoje=10.0)
+        # Até as 02h59 a chuva de 3h atrás é de ontem: o OWM a mostra no dia certo
+        # (antes o teste falhava de madrugada, com os 10mm em "hoje" e o histórico vazio).
+        ontem = datetime.now(BRT).hour < 3
+        r = self.sim(chuva_passada=chuva, ow_hoje=0.0 if ontem else 10.0,
+                     ow_ontem=10.0 if ontem else 0.0)
         c = r.condicoes
         pen = coef_bioma(Cenario())["chuva_penetracao"]
         self.assertAlmostEqual(c["acumulo_ef"], ef_esperado(chuva, pen, c["meia_vida_h"]), delta=0.11)
@@ -506,6 +510,8 @@ class TestCondicoesEspeciais(_Base):
         c = self.sim(rajada_hist_kmh=58.0, vento_hist_kmh=30.0).condicoes
         self.assertEqual(c["alerta_vento_nivel"], 3)
         self.assertNotEqual(c["veredicto"], "DROP LIBERADO")
+        # O motivo diz que o vento já passou: não pode parecer previsão.
+        self.assertIn("vento de tempestade nas últimas 48h", c["motivo_veredicto"])
 
 
 class TestGaroaDeModeloComAeroportoSeco(_Base):

@@ -69,7 +69,7 @@ SENS_FRESCA = 30.0                  # sugestão de horário: sensação abaixo d
 DIAS_CALOR = 3                      # hoje, amanhã e depois
 
 FOGO_PERTO_KM = 5.0
-FOGO_REGIAO_KM = 15.0
+FOGO_REGIAO_KM = 7.0             # era 15 km até 29/12/2026 (pedido do usuário)
 FOCOS_JANELA_H = 24
 AGRUPAR_KM = 1.0                    # focos a menos de 1 km entre si contam como um
 

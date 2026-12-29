@@ -40,11 +40,11 @@ function local(t: Trilha): { cidade: string | null; uf: string | null; texto: st
 const AGORA = () => encodeURIComponent(new Date().toISOString())
 const CAMPOS_TRILHA = 'id,name,regiao,localidades(cidade,estado)'
 
-// Mapa de distância: trilha no centro, anéis de 5 e 15 km, focos pelo rumo e pela distância.
+// Mapa de distância: trilha no centro, anéis de 5 e 7 km (a região era até 15 km até 29/12/2026), focos pelo rumo e pela distância.
 function MapaFocos({ focos, cor, t }: { focos: Foco[]; cor: string; t: Tema }) {
   const R = 300
   const c = R + 20
-  const esc = R / 15
+  const esc = R / 7
   const r5 = 5 * esc
   const vermelho = acento(FOGO.cor, FOGO.rgb, t)
   return (
@@ -53,7 +53,7 @@ function MapaFocos({ focos, cor, t }: { focos: Foco[]; cor: string; t: Tema }) {
       <circle cx={c} cy={c} r={r5} fill={`rgba(${vermelho.rgb},0.12)`} stroke={vermelho.cor} strokeWidth="3" />
       {focos.map((f, i) => {
         const ang = (f.rumo * Math.PI) / 180
-        const d = Math.min(f.km, 15) * esc
+        const d = Math.min(f.km, 7) * esc
         return (
           <circle key={i} cx={c + Math.sin(ang) * d} cy={c - Math.cos(ang) * d} r={16}
             fill={f.km <= 5 ? (t.claro ? '#dc2626' : '#ef4444') : (t.claro ? '#78716c' : '#a8a29e')} stroke={t.fundo} strokeWidth="5" />

@@ -85,6 +85,11 @@ MELHOR ESPERAR por previsão vem só das regras fortes (override das 12h e pisos
 | vento_estrutural_med | 1 | vento histórico nível 2 (ventos fortes) |
 | solo_encharcado | 1 | vento histórico nível 1 ou 2 com solo não descansado |
 
+O vento histórico é o das 48h passadas, e o motivo diz isso (29/12/2026): "vento de tempestade nas
+últimas 48h — risco de árvores caídas na trilha", "ventos fortes nas últimas 48h — atenção a galhos e
+árvores na trilha", "vento moderado nas últimas 48h com solo encharcado — atenção a galhos". Antes, "vento
+de tempestade — risco alto de queda de árvores" parecia previsão (Descida Bananal, com rajada prevista de 19 km/h).
+
 ### Terreno e tipo de trilha
 
 | Fator | Peso | Condição |

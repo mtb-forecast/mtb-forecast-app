@@ -949,7 +949,7 @@ o chip de chuva desde o report: não muda status, cor, ordem nem o modelo.
   `lib/alertasRisco.ts` (`ESTILO_ALERTA`). Mudou regra ou texto: muda no script, vale pra tudo.
 - **Fogo**: focos de satélite do INPE Queimadas, CSV diário do Brasil (hoje e ontem, data UTC;
   atualizado ao longo do dia com ~1h30 de atraso; focos recentes vêm sem `risco_fogo`). Últimas 24h,
-  focos a menos de 1 km entre si contam como um. **Fogo perto** ≤ 5 km, **focos na região** 5–15 km.
+  focos a menos de 1 km entre si contam como um. **Fogo perto** ≤ 5 km, **focos na região** 5–7 km (era 5–15 km até 29/12/2026, pedido do usuário).
   A API do Sisfogo/Ibama (gov.br) NÃO serve: só publica ocorrências finalizadas, dias depois
   (o incêndio de 14/12 em Parintins entrou em 22/12).
 - **Calor**: Open-Meteo, sensação térmica e máxima por hora, hoje/amanhã/depois, só das 6h às 20h e,

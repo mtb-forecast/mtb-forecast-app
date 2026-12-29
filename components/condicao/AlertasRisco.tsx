@@ -9,7 +9,7 @@ import { ESTILO_ALERTA, type AlertaRisco } from '@/lib/alertasRisco'
 // os itens entram na AlertasSection, no mesmo molde (borda à esquerda) dos outros alertas.
 
 const RAIO_PX = 58
-const RAIO_KM = 15
+const RAIO_KM = 7   // alcance dos "focos na região" (era 15 km até 29/12/2026)
 
 function MapaFocos({ alerta }: { alerta: AlertaRisco }) {
   const focos = alerta.dados.focos ?? []
@@ -18,11 +18,11 @@ function MapaFocos({ alerta }: { alerta: AlertaRisco }) {
   const r5 = 5 * escala
   return (
     <svg width={c * 2} height={c * 2} viewBox={`0 0 ${c * 2} ${c * 2}`} role="img" style={{ flexShrink: 0 }}
-      aria-label={`Trilha no centro; ${focos.length} foco(s) de fogo até 15 km`}>
+      aria-label={`Trilha no centro; ${focos.length} foco(s) de fogo até 7 km`}>
       <circle cx={c} cy={c} r={RAIO_PX} fill="#FFFFFF" stroke="#D6D3D1" strokeDasharray="3 3" />
       <circle cx={c} cy={c} r={r5} fill="rgba(220,38,38,.07)" stroke="#F87171" />
       <text x={c} y={c - r5 - 3} textAnchor="middle" fontSize="8" fill="#B91C1C">5 km</text>
-      <text x={c} y={10} textAnchor="middle" fontSize="8" fill="#A8A29E">15 km</text>
+      <text x={c} y={10} textAnchor="middle" fontSize="8" fill="#A8A29E">7 km</text>
       {focos.map((f, i) => {
         const ang = (f.rumo * Math.PI) / 180
         const d = Math.min(f.km, RAIO_KM) * escala
