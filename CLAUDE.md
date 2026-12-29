@@ -669,7 +669,10 @@ Não recriar override de vento de dias futuros no veredicto de hoje.
 seco em pelo menos 3 das últimas 4 horas. Paredão e Travessão às 06h: 0.3 mm no solo, última chuva há 37h,
 "drizzle/fog" no OM e 87% de umidade de madrugada viravam ÚMIDO e MELHOR ESPERAR, com o aeroporto mais perto seco.
 Sem aeroporto perto (ou fechado de madrugada), vale o modelo. Log: `[METAR] ... garoa do modelo nas últimas
-4h descartada`.
+4h descartada`. **Garoa persistente (29/12/2026)**: a contagem `garoa_horas_hist` (≥ 6h nas 48h) também pula as
+horas que o METAR descartou no histórico (`_hora_seca_metar`, mesma regra de `METAR_SECO_MAX_MM`). Na rodada de
+29/12 06h, Paredão e Travessão tiveram 1.9 mm descartados no solo e "persistente 6h/48h" com as mesmas horas:
+GRIP das 00h virou ÚMIDO e MELHOR ESPERAR. Sinal de garoa novo tem que passar pelo mesmo filtro do METAR.
 
 **Teto do lag sem METAR (27/12/2026, `LAG_TETO_SO_MODELO`)**: quando só o histórico horário
 confirma o OWM, o OWM vale no máximo 4× o que o histórico viu. Se nem isso passa do limiar de

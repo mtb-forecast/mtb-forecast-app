@@ -534,6 +534,27 @@ class TestGaroaDeModeloComAeroportoSeco(_Base):
         c = self.sim(metar="chuva", metar_chuva_h=(0, 1, 2), **self.BASE).condicoes
         self.assertEqual(c["aderencia_status"], "BOA ADERÊNCIA - ÚMIDO")
 
+    # Paredão e Travessão, 29/12/2026 06h: o METAR descartou 1.9mm de garoa do modelo no solo,
+    # mas a "garoa persistente" contou as mesmas horas (6h/48h, 90% de umidade) → GRIP PERFEITO
+    # das 00h virou BOA - ÚMIDO e MELHOR ESPERAR.
+    PERSISTENTE = dict(chuva_passada={k: 0.3 for k in range(5, 13)}, umidade=90, nuvens=85)
+
+    def test_garoa_persistente_sem_aeroporto_vale(self):
+        r = self.sim(**self.PERSISTENTE)
+        self.assertIn("persistente", r.saida)
+        self.assertNotIn(r.condicoes["aderencia_status"], ("SECO", "GRIP PERFEITO"))
+
+    def test_garoa_persistente_ignora_horas_que_o_metar_descartou(self):
+        r = self.sim(metar="seco", **self.PERSISTENTE)
+        self.assertIn("garoa de modelo", r.saida)
+        self.assertNotIn("persistente", r.saida)
+        self.assertIn(r.condicoes["aderencia_status"], ("SECO", "GRIP PERFEITO"))
+
+    def test_garoa_persistente_com_chuva_no_aeroporto_vale(self):
+        r = self.sim(metar="chuva", metar_chuva_h=tuple(range(5, 13)), **self.PERSISTENTE)
+        self.assertIn("persistente", r.saida)
+        self.assertNotIn(r.condicoes["aderencia_status"], ("SECO", "GRIP PERFEITO"))
+
 
 class TestMonotonia(_Base):
     def test_mais_chuva_passada_nunca_melhora_nada(self):
