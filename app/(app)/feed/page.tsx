@@ -7,7 +7,6 @@ import FeedEventCard from '@/components/FeedEventCard'
 import FeedLoadMore from './FeedLoadMore'
 import SuasTrilhasAgora, { SuasTrilhasAgoraSkeleton } from '@/components/SuasTrilhasAgora'
 import PWAInstallPrompt from '@/components/PWAInstallPrompt'
-import AtualizarAoVoltar from '@/components/AtualizarAoVoltar'
 import { getFeedContext, fetchFeedItems, brtDayRange } from '@/lib/feed'
 
 const TOPO_SVG = `
@@ -47,7 +46,6 @@ export default async function FeedPage() {
 
   return (
     <div style={{ minHeight: '100vh', background: '#F5F6F2' }}>
-      <AtualizarAoVoltar />
 
       {/* ── Hero ── */}
       <div style={{

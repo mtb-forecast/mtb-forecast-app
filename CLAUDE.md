@@ -360,11 +360,6 @@ removidos em 23/12/2026 (redirects permanentes em `next.config.mjs`):
   composta contam no limite (se não couberem todos, a composta não entra). Quem já passava de 10
   mantém as suas, só não adiciona novas.
 - **Landing `/` (24/12/2026)**: mesmo padrão (hero escuro com curvas de nível, cartões brancos). O topo mostra trilhas REAIS: `buscarVitrine()` em `app/page.tsx` pega as condições com `texto_dinamico` (só trilhas monitoradas têm), monta os cards com `resumirTrilha`, escolhe uma de cada cor + completa até 6, girando de hora em hora, e mostra a análise da primeira. Cards e link da análise apontam pra `/t/[id]` (pública; `/trilhas/[id]` exige login) via prop `href` do `CardTrilhaAgora`. `/t/[id]` (também usada nos links do WhatsApp, ISR 1h) tem o topo da página real + status atual, e a condição como esqueleto borrado (sem dado real) sob um convite pra criar conta; `?ref=trilha|whatsapp&trilha=<uuid>` no cadastro volta pra trilha depois. Falha na busca = topo sem vitrine, nunca quebra a página. Horários do report vêm de `REPORT_SCHEDULE`, limite de `LIMITE_FAVORITAS`.
-- **Feed se atualiza sozinho (29/12/2026, `components/AtualizarAoVoltar.tsx`)**: `router.refresh()` só quando a
-  última busca dos dados foi há 10 min ou mais, conferido quando o app volta para a tela, quando a página volta do
-  cache do navegador (`pageshow` persisted) e a cada 30 min com a tela visível. Antes, o PWA congelado mostrava os
-  cards de quando a página abriu. Não recarregar em todo "voltar": a primeira versão fazia isso e deixou a
-  navegação lenta.
 - Avisos (alertas desligados > perfil incompleto, um por vez) e `PWAInstallPrompt` no Feed;
   Seleções acessadas pelo Perfil.
 - Trilhas novas entram por import de GPX em `/trilhas/cadastrar` (gravação GPS no PWA foi
